@@ -43,6 +43,47 @@ local function SetSetting(key, value)
     GTMouseDB[key] = value
 end
 
+local NUMBER_RANGES = {
+    gtmoveArrowSize = { 16, 128, 4 },
+    gtmoveNoteTop = { 40, 400, 10 },
+    gtmoveNoteSecs = { 1, 10, 1 },
+    gtmoveCursorSpotSize = { 1, 4, 1 },
+    gtmoveTrailOpacity = { 10, 100, 5 },
+    gtmoveSpotOpacity = { 10, 100, 5 },
+}
+
+local function FiniteNumber(value)
+    local number = tonumber(value)
+    if not number or number ~= number or number == math.huge or number == -math.huge then return nil end
+    return number
+end
+
+local function NormalizeSavedSettings()
+    for key, default in pairs(DEFAULTS) do
+        local value = GTMouseDB[key]
+        if type(default) == "boolean" then
+            if type(value) ~= "boolean" then GTMouseDB[key] = default end
+        elseif type(default) == "number" then
+            local number = FiniteNumber(value) or default
+            local range = NUMBER_RANGES[key]
+            if range then
+                number = math.max(range[1], math.min(range[2], number))
+                number = range[1] + math.floor((number - range[1]) / range[3] + 0.5) * range[3]
+            end
+            GTMouseDB[key] = number
+        elseif type(default) == "table" then
+            local color = {}
+            for i = 1, 3 do
+                local channel = type(value) == "table" and FiniteNumber(value[i]) or nil
+                color[i] = channel and math.max(0, math.min(1, channel)) or default[i]
+            end
+            GTMouseDB[key] = color
+        end
+    end
+end
+
+NormalizeSavedSettings()
+
 -- colour settings come back as r, g, b (0-1); opacity settings as a fraction (0-1)
 local function GetColor(key)
     local c = GetSetting(key)
@@ -63,6 +104,7 @@ resetFrame:SetScript("OnEvent", function(self, _, addonName)
     if addonName ~= "GTMouse" then return end
     self:UnregisterEvent("ADDON_LOADED")
     if type(GTMouseDB) ~= "table" then GTMouseDB = {} end
+    NormalizeSavedSettings()
     GTMouseDB.gtmoveWasOn, GTMouseDB.gtmoveRemember = nil, nil
     GTMouseDB.gtmoveCursor, GTMouseDB.gtmoveCursorSize = nil, nil
 end)
@@ -126,6 +168,7 @@ end
 -- True only while GTMouse itself has mouse-look on. The game's IsMouselooking() also reports true while the
 -- player's own turn keys steer, so this tracks GTMouse's state.
 local ownLook = false
+local mountStarted = false
 
 -- WoW cannot move the mouse cursor, so there are two aids:
 --   cursor trail : when mouse-look ends, a pulsing ring follows the cursor for about 1.5 s
@@ -339,54 +382,58 @@ end
 -- quiet = true suppresses the notice (used for automatic mounting and for UI-driven stops)
 function SetMouseLooking(enabled, quiet)
     if enabled then
-        if not IsEnabled() then return end
-        if not IsMouseLooking() and MouselookStart then
-            local x, y = GetCursorPosition()
-            MouselookStart()
-            ShowSpot(x, y)
+        if not IsEnabled() then return false end
+        if ownLook and IsMouseLooking() then
+            if not quiet then Note("Mouse-look |cff40ff40ON|r") end
+            return true
         end
+        if IsMouseLooking() or not MouselookStart then return false end
+        local x, y = GetCursorPosition()
+        MouselookStart()
+        if not IsMouseLooking() then return false end
+        ShowSpot(x, y)
         ownLook = true
         rearm, rightPressed = false, false
         lastRightSeen = 0
         rightWatch:Show()
         monitor:Show()
         UpdateArrow()
-        if IsMouseLooking() and not quiet then
-            Note("Mouse-look |cff40ff40ON|r")
-        end
+        if not quiet then Note("Mouse-look |cff40ff40ON|r") end
+        return true
     else
         local wasOn = ownLook
         DisarmRight()
-        if IsMouseLooking() and MouselookStop then MouselookStop() end
+        if wasOn and IsMouseLooking() and MouselookStop then MouselookStop() end
         ownLook = false
         monitor:Hide()
         HideSpot()
         UpdateArrow()
         if wasOn then ShowTrail() end
         if not quiet then Note("Mouse-look |cffff4040OFF|r") end
+        return wasOn
     end
 end
 
 local function ToggleMouseLooking()
     if not RequireEnabled() then return end
+    mountStarted = false
     SetMouseLooking(not ownLook)
 end
 
 -- opening the game menu, closing windows, starting to type in chat, or pressing Esc in the chat box ends mouse-look
 local function StopMouseLookForUI()
-    if IsEnabled() and IsMouseLooking() then SetMouseLooking(false, true) end
+    if IsEnabled() and ownLook and IsMouseLooking() then SetMouseLooking(false, true) end
 end
 for _, name in ipairs({ "ToggleGameMenu", "CloseWindows", "ChatEdit_ActivateChat", "ChatEdit_OnEscapePressed" }) do
     if type(_G[name]) == "function" then hooksecurefunc(name, StopMouseLookForUI) end
 end
 
 -- mount auto-toggle: MountOn starts mouse-look only if it is not already on, and MountOff ends only what it started
-local mountStarted = false
+local MountCheck
 
 local function MountOn()
     if ownLook or not IsEnabled() then return end
-    mountStarted = true
-    SetMouseLooking(true, true)
+    mountStarted = SetMouseLooking(true, true)
 end
 
 local function MountOff()
@@ -397,7 +444,9 @@ end
 
 local function SetEnabled(value)
     SetSetting("gtmoveEnabled", value == true)
-    if value ~= true then
+    if value == true then
+        if MountCheck then MountCheck() end
+    else
         DisarmRight()
         mountStarted = false
         if ownLook then SetMouseLooking(false, true) end     -- only GTMouse's own mouse-look; the player's own is left alone
@@ -444,7 +493,7 @@ end
 local function TurnArrow()
     local rotates = GetCVar and GetCVar("rotateMinimap") == "1"
     local facing = (not rotates) and GetPlayerFacing and GetPlayerFacing() or 0
-    arrowTexture:SetRotation(facing or 0)
+    arrowTexture:SetRotation(-(facing or 0))
 end
 
 -- Turning the arrow needs a per-frame update, so this frame only runs while the red arrow is shown.
@@ -461,6 +510,7 @@ end)
 -- Our own calls are flagged, so they are never taken for the stock arrow. Calls by other addons are remembered,
 -- blanks included: GatherTimes hides the arrow with a blank and expects to restore it. Red is kept while it is wanted.
 local settingArrow = false
+local stockArrow = ARROW_DEFAULT
 local function SetArrow(texture)
     settingArrow = true
     Minimap:SetPlayerTexture(texture)
@@ -470,7 +520,14 @@ end
 if Minimap and Minimap.SetPlayerTexture then
     hooksecurefunc(Minimap, "SetPlayerTexture", function(_, texture)
         if settingArrow then return end
-        lastArrow = texture
+        if texture == ARROW_BLANK then
+            if not arrowRed then
+                stockArrow = lastArrow and lastArrow ~= ARROW_BLANK and lastArrow or stockArrow
+            end
+        else
+            lastArrow = texture
+            stockArrow = texture
+        end
         if arrowRed then SetArrow(ARROW_BLANK) end     -- another addon changed it while red is wanted: hide it again
     end)
 end
@@ -522,7 +579,7 @@ UpdateArrow = function()
         arrowRed = false
         arrowFrame:Hide()
         arrowTurner:Hide()
-        SetArrow(lastArrow or ARROW_DEFAULT)
+        SetArrow(stockArrow or lastArrow or ARROW_DEFAULT)
     end
 end
 
@@ -534,6 +591,7 @@ local AFTER_CHANGE = {
     gtmoveFarmArrow = function() UpdateArrow() end,
     gtmoveCharMarker = function() UpdateArrow() end,
     gtmoveArrowSize = function() UpdateArrow() end,
+    gtmoveMount = function() if MountCheck then MountCheck() end end,
 }
 
 local api = {
@@ -585,9 +643,15 @@ local function Slash(message)
     message = string.lower(strtrim(message or ""))
     local sensitivityArg = message:match("^sensitivity%s+(.+)$")
     if message == "on" or message == "enable" then
-        if RequireEnabled() then SetMouseLooking(true) end
+        if RequireEnabled() then
+            mountStarted = false
+            SetMouseLooking(true)
+        end
     elseif message == "off" or message == "disable" then
-        if RequireEnabled() then SetMouseLooking(false) end
+        if RequireEnabled() then
+            mountStarted = false
+            SetMouseLooking(false)
+        end
     elseif message == "toggle" then
         ToggleMouseLooking()
     elseif message == "" or message == "options" or message == "menu" or message == "config" then
@@ -620,8 +684,11 @@ SlashCmdList.GTMOUSE = Slash
 
 local restoreDone = false
 local graceUntil = 0
-local function MountCheck()
-    if not IsEnabled() or GetSetting("gtmoveMount") ~= true then return end
+MountCheck = function()
+    if not IsEnabled() or GetSetting("gtmoveMount") ~= true then
+        MountOff()
+        return
+    end
     if IsMounted and IsMounted() then
         if GetTime() < graceUntil then return end       -- right after login, do not switch look on by itself
         MountOn()
@@ -637,6 +704,7 @@ watcher:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" and not restoreDone then
         restoreDone = true
         graceUntil = GetTime() + 5
+        C_Timer.After(5.2, MountCheck)
     end
     MountCheck()
 end)

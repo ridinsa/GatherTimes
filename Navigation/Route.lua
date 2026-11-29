@@ -16,6 +16,10 @@ local visitedSid = GT.visitedSid
 -- Two alternating buffers, because last run's winner (GT.routeTarget) is still being read during this run.
 local candLists, candPools, candFlip, candN = { {}, {} }, { {}, {} }, 1, 0
 local scratchEntries = {}
+local inventoryCosts = {}
+local function ClearInventoryCosts()
+    for key in pairs(inventoryCosts) do inventoryCosts[key] = nil end
+end
 local function NewCand(ref, kind, key, mapID, x, y, left, dist, cost)
     candN = candN + 1
     local pool = candPools[candFlip]
@@ -30,10 +34,14 @@ end
 
 local function InventoryCost(key, c)
     if not c.routeLowStock or type(GetItemCount) ~= "function" then return 0 end
+    local cached = inventoryCosts[key]
+    if cached ~= nil then return cached end
     local def = nodes[key]
     local itemID = def.countId or def.id
     local count = GetItemCount(itemID) or 0
-    return math.min(120, count / c.routeStockTarget * 90)
+    local cost = math.min(120, count / c.routeStockTarget * 90)
+    inventoryCosts[key] = cost
+    return cost
 end
 
 -- A timer that is still running: the spot may well be taken by someone else by the time it is ready and you are there.
@@ -86,6 +94,7 @@ local function GroupCandidates(key, curMap, c, cands)
 end
 
 function GT.ComputeNext()
+    ClearInventoryCosts()
     -- A route you planned (Nav > Build route) owns the target until it is finished or cleared; the automatic
     -- suggestion below would replace the current step within two seconds.
     local ro = UI.RouteOptimizer
@@ -157,6 +166,20 @@ do
     local RouteOptimizer = {}
     local currentRoute = nil
     local currentStep = 1
+
+    function GT.InvalidateRoute(reason)
+        if not currentRoute then
+            GT.routeTarget = nil
+            if UI.UpdateTomTom then UI.UpdateTomTom() end
+            return false
+        end
+        currentRoute = nil
+        currentStep = 1
+        GT.routeTarget = nil
+        if RouteOptimizer.ClearMap then RouteOptimizer:ClearMap() end
+        if UI.ClearTomTom then UI.ClearTomTom() end
+        return true
+    end
 
     -- Every pair distance is computed ONCE into a matrix (world coordinates are converted once per node, not once per
     -- pair and per 2-opt step).  Nodes in different instances / continents, or without coordinates, are 1e9 apart.
@@ -248,6 +271,7 @@ do
     end
 
     local function CollectRouteCandidates()
+        ClearInventoryCosts()
         local c = GT.cfg()
         local curMap = C_Map.GetBestMapForUnit("player")
         if not curMap then return {} end
@@ -329,6 +353,14 @@ do
     end
 
     function RouteOptimizer:IsActive() return currentRoute ~= nil end
+
+    function GT.RouteOptimizerGuidance()
+        if not currentRoute then return nil end
+        local idx = currentRoute.order[currentStep]
+        local cand = idx and currentRoute.nodes[idx]
+        if not cand then return nil end
+        return { step = currentStep, total = #currentRoute.order, key = cand.key }
+    end
 
     function RouteOptimizer:GetGuidanceInfo()
         if not currentRoute then return nil end

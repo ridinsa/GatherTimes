@@ -88,10 +88,14 @@ GTBagKnownBagAddons = {
 local function BagAddonEnabled(folder, character)
     if C_AddOns and C_AddOns.GetAddOnEnableState then
         local ok, state = pcall(C_AddOns.GetAddOnEnableState, folder, character)
-        return ok and tonumber(state) == 2
+        if ok and tonumber(state) == 2 then return true end
+        ok, state = pcall(C_AddOns.GetAddOnEnableState, character, folder)
+        if ok and tonumber(state) == 2 then return true end
     elseif GetAddOnEnableState then
         local ok, state = pcall(GetAddOnEnableState, character, folder)
-        return ok and tonumber(state) == 2
+        if ok and tonumber(state) == 2 then return true end
+        ok, state = pcall(GetAddOnEnableState, folder, character)
+        if ok and tonumber(state) == 2 then return true end
     end
     return false
 end

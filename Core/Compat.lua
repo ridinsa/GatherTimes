@@ -10,6 +10,7 @@ if CI then
     if not _G.GetItemInfoInstant and CI.GetItemInfoInstant then _G.GetItemInfoInstant = CI.GetItemInfoInstant end
 end
 
+
 -- MouseIsOver(frame) is gone on the newest clients; Frame:IsMouseOver() does the same
 if not _G.MouseIsOver then
     _G.MouseIsOver = function(frame)

@@ -34,10 +34,6 @@ function ns.IsNew(id)
     return fresh[tonumber(id) or -1] == true and ns.Opt("newGlow")
 end
 
-function ns.AnyNew()
-    return next(fresh) ~= nil
-end
-
 function ns.ClearNew(id)
     id = tonumber(id)
     if id then

@@ -68,10 +68,19 @@ local function InitDB()
     if type(GatherTimesDB.hud) ~= "table" then GatherTimesDB.hud = {} end
     local root = GatherTimesDB.hud
     HUD.root = root
-    root.ver = math.max(tonumber(root.ver) or 0, DB_VERSION)   -- an older version never lowers the stamp
+    local ver = tonumber(root.ver)
+    if not ver or ver ~= ver or ver == math.huge or ver == -math.huge then ver = 0 end
+    root.ver = math.max(ver, DB_VERSION)   -- an older version never lowers the stamp
 
     if type(root.profiles) ~= "table" then root.profiles = {} end
     if type(root.chars) ~= "table" then root.chars = {} end
+    for charKey, char in pairs(root.chars) do
+        if type(charKey) ~= "string" or charKey == "" then
+            root.chars[charKey] = nil
+        elseif type(char) ~= "table" then
+            root.chars[charKey] = nil
+        end
+    end
     root.ui = nil                       -- (the settings are a fixed panel now; no window position to keep)
     if type(root.deepScan) ~= "boolean" then root.deepScan = false end
     if type(root.debug) ~= "boolean" then root.debug = false end

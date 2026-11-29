@@ -77,8 +77,9 @@ local function NodePosition(mapID, px, py)
     local facing = GetPlayerFacing()
     local w, h = GT.HBD:GetZoneSize(mapID)
     if not facing or not w or not h or w <= 0 or h <= 0 then return px, py end
-    -- facing: 0 = north, grows counter-clockwise.  map x grows east, map y grows south.
-    return px - math.sin(facing) * yd / w, py - math.cos(facing) * yd / h
+    -- facing: 0 = north, grows counter-clockwise. map x grows east, map y grows south.
+    -- Move forward in the facing direction in both axes, instead of moving backwards.
+    return px + math.sin(facing) * yd / w, py - math.cos(facing) * yd / h
 end
 
 local function AddNode(key, source, qty)
@@ -247,24 +248,40 @@ end
 local lastLootChat = {}
 local pendingLoot = {}          -- item -> { t, n }: what the loot window already added to the session stats
 local PENDING_WINDOW = 5        -- seconds in which the chat line of that loot is matched to it
+
+function GT.ResetLootDedup()
+    wipe(lastLootChat)
+    wipe(pendingLoot)
+end
+
 function GT.HandleItem(itemName, itemID, source, qty)
+    local now = GetTime()
+    if source == "chat" or source == "loot" then
+        for key, pending in pairs(pendingLoot) do
+            if now - pending.t > PENDING_WINDOW then pendingLoot[key] = nil end
+        end
+        for key, chatAt in pairs(lastLootChat) do
+            if now - chatAt > 5 then lastLootChat[key] = nil end
+        end
+    end
     GT.dprint(source .. " item:", itemName or "?", itemID or "?")
     local key, resolvedID = MatchNode(itemName, itemID)
+    local fromNode = key and GT.LootFromNode()
     -- every other item you loot (mob drops, chests, a node's extra items ...) goes in the session summary too.
     -- The chat line is used: it is only the player's own loot and carries the exact amount.
-    if source == "chat" and itemID and (not key or not CountsAsGathered(key, itemID)) then
+    if source == "chat" and itemID
+        and (not key or not CountsAsGathered(key, itemID) or not fromNode) then
         pcall(GT.AddOtherLoot, itemID, qty)
     end
     if not key then return end
     itemID = itemID or resolvedID
     GT.dprint("matched:", key)
     -- only loot that comes from a node counts (not mob drops, trades, mail, vendors)
-    if not GT.LootFromNode() then
+    if not fromNode then
         GT.dprint("not from a node (no gather attempt / loot source is not a node), ignored")
         return
     end
     local dedupeKey = tostring(itemID or itemName or "?")
-    local now = GetTime()
     if source == "chat" then
         -- LOOT_OPENED comes BEFORE the chat line, so the loot window has usually counted this already:
         -- the chat line then only corrects the difference (it carries the exact amount) instead of adding it again

@@ -57,7 +57,7 @@ SlashCmdList["GATHERTIMES"] = function(msg)
         GT.cprint(GT.TR(GT.debugLoot and "Loot debug ON" or "Loot debug OFF"))
     elseif arg == "profile" then
         local action = (msg or ""):match("^%s*%S+%s*(%S*)") or ""
-        if GT.ProfileTimerLoop then GT.ProfileTimerLoop(action) else GT.cprint("Timer-loop profiler is unavailable.") end
+        if GT.ProfileTimerLoop then GT.ProfileTimerLoop(action) else GT.cprint(GT.TR("Timer-loop profiler is unavailable.")) end
     elseif arg == "export" then
         -- /gt export : a window with your own spots as text to copy and send to a friend (GatherTimes_Share, loaded on demand)
         GT.OpenShare("export")

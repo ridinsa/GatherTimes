@@ -4,12 +4,14 @@ local HUD = GT.HUD
 local S = HUD.S
 local HBD = GT.HBD
 
-local POLL_INTERVAL = 0.1
+local POLL_INTERVAL = 0.03           -- was 0.1: a tooltip appeared up to a tenth of a second late
 local HOVER_RADIUS = 12
 local KEEP_RADIUS = 24          -- once a unit tooltip is up, the cursor may drift this far before it counts as left
-local MISS_POLLS = 3            -- polls (0.1 s each) without a hovered marker before the tooltip is hidden
+local MISS_POLLS = 10           -- polls (0.03 s each, about 0.3 s) without a hovered marker before the tooltip is hidden
 local MAX_NAMEPLATES = 40
 local markers = {}
+local visibleUnits, seenUnits = {}, {}
+local visibleUnitsDirty = true
 local elapsed = 0
 local hoveredMarker, hoveredGUID
 local misses = 0
@@ -42,24 +44,34 @@ local function AddUnit(units, seen, unit)
     units[#units + 1] = unit
 end
 
-local function VisibleUnits()
-    local units, seen = {}, {}
-    AddUnit(units, seen, "target")
-    AddUnit(units, seen, "focus")
+local function RebuildVisibleUnits()
+    wipe(visibleUnits)
+    wipe(seenUnits)
+    AddUnit(visibleUnits, seenUnits, "target")
+    AddUnit(visibleUnits, seenUnits, "focus")
     if IsInRaid and IsInRaid() then
         for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do
-            AddUnit(units, seen, "raid" .. i)
+            AddUnit(visibleUnits, seenUnits, "raid" .. i)
         end
     else
         local count = GetNumSubgroupMembers and GetNumSubgroupMembers()
             or math.max(0, (GetNumGroupMembers and GetNumGroupMembers() or 1) - 1)
-        for i = 1, count do AddUnit(units, seen, "party" .. i) end
+        for i = 1, count do AddUnit(visibleUnits, seenUnits, "party" .. i) end
     end
-    for i = 1, MAX_NAMEPLATES do AddUnit(units, seen, "nameplate" .. i) end
+    for i = 1, MAX_NAMEPLATES do AddUnit(visibleUnits, seenUnits, "nameplate" .. i) end
     -- last: the game's own "mouseover" unit is only a fallback, so a unit that also has a nameplate / party token keeps
     -- that stable token (a tooltip bound to "mouseover" is hidden by the game whenever the mouse focus changes)
-    AddUnit(units, seen, "mouseover")
-    return units
+    AddUnit(visibleUnits, seenUnits, "mouseover")
+    visibleUnitsDirty = false
+end
+
+function HUD.InvalidateUnitList()
+    visibleUnitsDirty = true
+end
+
+local function VisibleUnits()
+    if visibleUnitsDirty then RebuildVisibleUnits() end
+    return visibleUnits
 end
 
 local function UnitColor(unit)

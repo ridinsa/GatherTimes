@@ -197,14 +197,6 @@ function P.HiddenSlotCount(kind)
     return count
 end
 
-function P.ShowAllHiddenSlots(kind)
-    if kind == "bags" and GTBagDB then GTBagDB.hiddenItems = nil end
-    local all = GTBagDB and GTBagDB.hiddenSlots
-    if type(all) ~= "table" then return end
-    all[SlotScope(kind)] = nil
-    if next(all) == nil then GTBagDB.hiddenSlots = nil end
-end
-
 function P.SlotVisibilityButton(button)
     if button.gtSlotVisibilityButton then return button.gtSlotVisibilityButton end
     local toggle = CreateFrame("Button", nil, button)

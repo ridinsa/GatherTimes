@@ -17,7 +17,7 @@ local MAX_TEXT, MAX_LINES = 200000, 5000
 -- ---------------------------------------------------------------------------------------------- export
 function ns.BackupExport()
     local out = {
-        "# GTBag backup v1",
+        "# GTBag backup v2",
         "# Paste this into /gtbag backup on another install (or after a reinstall) and press Import.",
         "",
     }
@@ -75,7 +75,30 @@ function ns.BackupExport()
     return table.concat(out, "\n")
 end
 
--- ---------------------------------------------------------------------------------------------- import
+-- ---------------------------------------------------------------------------------------------- preview
+function ns.BackupPreview(text)
+    text = tostring(text or "")
+    if #text > MAX_TEXT then return false, "Backup text exceeds " .. tostring(MAX_TEXT) .. " characters." end
+    local counts = {}
+    local lines = 0
+    local unknown = 0
+    for line in text:gsub("\r", "\n"):gmatch("[^\n]+") do
+        line = line:match("^%s*(.-)%s*$")
+        if line ~= "" and line:sub(1, 1) ~= "#" then
+            lines = lines + 1
+            if lines > MAX_LINES then return false, "Backup contains more than " .. tostring(MAX_LINES) .. " lines." end
+            local kind = line:match("^(%a+)") or "unknown"
+            if kind ~= "unknown" then counts[kind] = (counts[kind] or 0) + 1
+            else unknown = unknown + 1 end
+        end
+    end
+    local parts = {}
+    for _, kind in ipairs({ "nick", "cat", "keep", "pin", "hide", "hideslot", "charopt" }) do
+        if counts[kind] then parts[#parts + 1] = tostring(counts[kind]) .. " " .. kind end
+    end
+    if unknown > 0 then parts[#parts + 1] = tostring(unknown) .. " unknown" end
+    return true, (#parts > 0 and table.concat(parts, ", ") or "no importable entries") .. "."
+end
 -- returns ok, message
 function ns.BackupImport(text)
     text = tostring(text or "")
@@ -254,6 +277,14 @@ local function Build()
     local importBtn = UI.Button(win, "Import", 80)
     importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 6, 0)
     importBtn:SetScript("OnClick", function()
+        if ns.BackupPreview then
+            local previewOK, preview = ns.BackupPreview(edit:GetText())
+            if not previewOK then
+                status:SetText("|cffff4040" .. preview .. "|r")
+                return
+            end
+            status:SetText("|cffaaaaaaPreview: " .. preview .. "|r")
+        end
         local ok, msg = ns.BackupImport(edit:GetText())
         status:SetText((ok and "|cff44dd44" or "|cffffd100") .. msg .. "|r")
         print("|cffffd100GTBag|r: " .. msg)

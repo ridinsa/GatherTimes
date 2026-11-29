@@ -92,13 +92,31 @@ end
 
 -- Fill the main-window dropdown: nodes CHECKED in the Nodes panel that also have learned spots in the
 -- CURRENT zone (a checked node with nothing in this zone is left out).
--- Entry 1 is "All checked"; the choice is saved in _ui.mainItem and drives the table AND the map / minimap
--- labels (GT.ViewMode / GT.IsShown).
--- Runs every second, so it compares in place and only builds new lists when the content changed.
+-- "All checked" restores the default; otherwise each item can be selected independently.
+-- Runs every second, so it only rebuilds the rows when the list or its selection changes.
 local keysNow, keysShown = { "all" }, { "all" }
+-- colour mark in front of each item in the item dropdowns (main window, minimized bar, Groups frame)
+local KIND_DOT = { herb = { 0.45, 0.85, 0.40 }, ore = { 0.55, 0.75, 1.00 } }
+local function MainSelection(ui)
+    if type(ui.mainItems) == "table" then
+        for key, value in pairs(ui.mainItems) do
+            if type(key) ~= "string" or not GT.nodes[key] or value ~= true then ui.mainItems[key] = nil end
+        end
+        return ui.mainItems
+    end
+    local old = ui.mainItem
+    if old and old ~= "all" and GT.nodes[old] then
+        ui.mainItems = { [old] = true }
+        return ui.mainItems
+    end
+    ui.mainItem = "all"
+end
+
 function GT:RefreshMainDropdown()
     local f, ui = self.main, GatherTimesDB._ui
     if not (f and f.dropdown) then return end
+    local selected = MainSelection(ui)
+    local allChecked = selected == nil
     local present = self:NodesInZone(C_Map.GetBestMapForUnit("player"))
     local n = 1
     keysNow[1] = "all"
@@ -110,45 +128,89 @@ function GT:RefreshMainDropdown()
     end
     for i = #keysNow, n + 1, -1 do keysNow[i] = nil end
 
-    local index = 1
-    for i = 1, n do if keysNow[i] == ui.mainItem then index = i end end
-    ui.mainItem = keysNow[index]     -- a node that dropped out of the list falls back to "All checked"
+    local checks, count, onlyKey = {}, 0, nil
+    checks[1] = allChecked
+    for i = 2, n do
+        local checked = allChecked or selected[keysNow[i]] == true
+        checks[i] = checked
+        if checked then count, onlyKey = count + 1, keysNow[i] end
+    end
+    local label = not selected and GT.TR("All checked")
+        or count == 1 and self.nodes[onlyKey].label
+        or string.format("%d selected", count)
 
-    local same = (#keysShown == n) and (f._ddIndex == index)
+    local same = (#keysShown == n) and (f._ddAll == allChecked) and (f._ddLabel == label)
     if same then
         for i = 1, n do
-            if keysShown[i] ~= keysNow[i] then same = false; break end
+            if keysShown[i] ~= keysNow[i] or f._ddChecks[i] ~= checks[i] then same = false; break end
         end
     end
     if same then return end
 
-    -- The node list changes rarely.
-    local names, keys = { { text = GT.TR("All checked") } }, {}
+    local names = { { text = GT.TR("All checked"), checkable = false } }
+    local keys = {}
     for i = 1, n do
         keys[i] = keysNow[i]
         if i > 1 then
-            names[i] = { text = self.nodes[keysNow[i]].label }
+            local node = self.nodes[keysNow[i]]
+            names[i] = { text = node.label, checked = checks[i], dot = KIND_DOT[node.kind] }
         end
     end
     keysShown = keys
     self.mainKeys = keys
-    f._ddIndex = index
+    f._ddAll, f._ddLabel, f._ddChecks = allChecked, label, checks
     f.dropdown:SetItems(names)
-    f.dropdown:SetSelected(index)
+    f.dropdown:SetMultiLabel(label)
 end
 
--- An entry picked in the main-window dropdown or in the minimized bar's dropdown (UI\MiniBar.lua).
-function GT:PickMainItem(index)
-    local ui = GatherTimesDB._ui
-    if GT.MiniXP then GT.MiniXP.SetOn(false) end      -- picking an item brings the gathering timers back
-    local key = self.mainKeys and self.mainKeys[index]
-    if not key then return end
-    ui.mainItem = key
+-- everything that depends on the picked items: the table, the map pins, the timers and the dropdowns
+local function AfterItemPick(self)
     if self.main and self.main.table then self.main.table:Update() end
     pcall(GT.SyncSpawnPins)           -- the map / minimap follow the dropdown
     pcall(GT.RefreshTimers)
     self:RefreshMainDropdown()        -- both dropdowns show the new pick
     if self.bar then self:UpdateMiniBar() end
+end
+
+-- "All" / "None" in a dropdown: checks or unchecks the listed items (keys are the dropdown's indices)
+function GT:SetMainItemsChecked(indices, checked)
+    local ui = GatherTimesDB._ui
+    if GT.MiniXP then GT.MiniXP.SetOn(false) end
+    local keys = self.mainKeys or {}
+    local selected = MainSelection(ui)
+    if not selected then                       -- "All checked" was on: start from every item
+        selected = {}
+        for i = 2, #keys do selected[keys[i]] = true end
+    end
+    for _, index in ipairs(indices or {}) do
+        local key = keys[index]
+        if key and key ~= "all" then selected[key] = checked and true or nil end
+    end
+    ui.mainItems = selected
+    ui.mainItem = "all"
+    AfterItemPick(self)
+end
+
+-- An entry checked in any of the three item dropdowns.
+function GT:PickMainItem(index, checked)
+    local ui = GatherTimesDB._ui
+    if GT.MiniXP then GT.MiniXP.SetOn(false) end      -- picking an item brings the gathering timers back
+    local key = self.mainKeys and self.mainKeys[index]
+    if not key then return end
+    if key == "all" then
+        ui.mainItems = nil
+        ui.mainItem = "all"
+    else
+        local selected = MainSelection(ui)
+        if not selected then
+            selected = {}
+            for i = 2, #(self.mainKeys or {}) do selected[self.mainKeys[i]] = true end
+        end
+        if checked then selected[key] = true else selected[key] = nil end
+        ui.mainItems = selected
+        ui.mainItem = "all"
+    end
+    AfterItemPick(self)
 end
 
 -- call after anything that changes which nodes are checked
@@ -287,10 +349,10 @@ function GT:CreateMainFrame()
     end
     UpdateServer()
 
-    -- dropdown: the nodes checked in the Nodes panel; the table below shows only the picked one
-    f.dropdown = self:CreateDropdown(f, 288, 22, { GT.TR("All checked") }, function(index)
-        GT:PickMainItem(index)
-    end, 12)
+    -- dropdown: narrow the checked nodes to any combination of item types
+    f.dropdown = self:CreateDropdown(f, 288, 22, { GT.TR("All checked") }, function(index, _, checked)
+        GT:PickMainItem(index, checked)
+    end, 12, 18, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end })
     f.dropdown:SetPoint("TOPLEFT", f.header, "BOTTOMLEFT", 6, -6)
     -- always rebuild the list from the current checkboxes when it is opened
     f.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown() end)

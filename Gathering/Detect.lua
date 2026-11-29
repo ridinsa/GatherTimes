@@ -75,6 +75,12 @@ function GT.NoteLootClosed()
     if lootCtx then lootCtx.open = false; lootCtx.closedAt = GetTime() end
 end
 
+function GT.ResetLootContext()
+    lootCtx = nil
+    lastGatherAt = 0
+    if GT.ResetLootDedup then GT.ResetLootDedup() end
+end
+
 -- Is this item pickup (a chat line or a loot window slot) the result of gathering a node?
 -- 1. a loot window of the last moments with a known source decides on its own (node: yes, anything else: no)
 -- 2. otherwise (no source info on this client) a gather attempt of the last few seconds is required

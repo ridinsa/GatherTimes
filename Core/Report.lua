@@ -53,6 +53,11 @@ function GT.BuildDebugReport()
             tostring(bdate or "?"), tostring(toc or "?"))
         out[#out + 1] = "Client locale: " .. tostring(Safe(_G.GetLocale) or "?") .. ",  addon language: " .. tostring(GT.Lang and GT.Lang() or "?")
         out[#out + 1] = "Hardcore: " .. tostring(GT.IsHardcore and GT.IsHardcore() or false)
+        out[#out + 1] = "Client flavor: " .. tostring(GT.flavor or "unknown")
+        out[#out + 1] = "API availability: C_Map=" .. tostring(type(_G.C_Map) == "table")
+            .. ", C_Spell=" .. tostring(type(_G.C_Spell) == "table")
+            .. ", C_Item=" .. tostring(type(_G.C_Item) == "table")
+            .. ", C_Timer=" .. tostring(type(_G.C_Timer) == "table")
         out[#out + 1] = "Saved-data layout: " .. tostring(GatherTimesDB and GatherTimesDB._dbVersion or "?")
     end)
 
@@ -72,6 +77,12 @@ function GT.BuildDebugReport()
         out[#out + 1] = "Used by GatherTimes: distances " .. (GT.HBD and "OK" or "MISSING") .. ", map pins " .. (GT.HBDPins and "OK" or "MISSING")
         local _, late = GT.MissingLibs()
         if #late > 0 then out[#out + 1] = "Loaded after GatherTimes (needs /reload): " .. table.concat(late, ", ") end
+    end)
+
+    Section(L, "Locales", function(out)
+        local audit = GT.LocaleAudit and GT.LocaleAudit() or {}
+        if #audit == 0 then out[#out + 1] = "No missing or whitespace-only locale entries detected"
+        else for i = 1, #audit do out[#out + 1] = audit[i] end end
     end)
 
     Section(L, "Helper and minimap addons", function(out)
@@ -98,6 +109,12 @@ function GT.BuildDebugReport()
         end
         table.sort(names)
         out[#out + 1] = (#names > 0) and (#names .. ": " .. table.concat(names, ", ")) or "(none, or the client does not list them)"
+        for i = 1, n do
+            if InfoName(api, i) == (GT.addonName or "GatherTimes") then
+                out[#out + 1] = "GatherTimes addon index: " .. tostring(i) .. " of " .. tostring(n)
+                break
+            end
+        end
     end)
 
     Section(L, "Data", function(out)
@@ -127,6 +144,12 @@ function GT.BuildDebugReport()
         end
         out[#out + 1] = "Spawn index rebuilds: " .. tostring(GT.spawnIndexRebuilds or 0)
         out[#out + 1] = "Spawn evictions: " .. tostring(GT.spawnEvictions or 0)
+        if GT.RouteOptimizerGuidance then
+            local guidance = GT.RouteOptimizerGuidance()
+            out[#out + 1] = guidance and ("Active route: " .. tostring(guidance.step) .. "/" .. tostring(guidance.total)) or "Active route: none"
+        else
+            out[#out + 1] = "Active route: unavailable"
+        end
         out[#out + 1] = "GatherMate2 import: " .. tostring(GT.ImportRunning and GT.ImportRunning() and "running" or "idle")
         out[#out + 1] = "Modules: " .. tostring(GT.ModuleDiagnostics and GT.ModuleDiagnostics() or "?")
         local c = GT.cfg()

@@ -67,6 +67,7 @@ function GT.TrimLocales()
             if code ~= keep then GT.helpText[code] = nil end
         end
     end
+
 end
 
 -- Fonts: the default Blizzard font of a Western client may lack glyphs for some selected languages. For languages
@@ -213,6 +214,34 @@ local function SameFormatTokens(a, b)
         if at[i] ~= bt[i] then return false end
     end
     return true
+end
+
+function GT.LocaleAudit()
+    local out = {}
+    for _, lang in ipairs(GT.LANGS) do
+        local code = lang[1]
+        if code ~= "enUS" then
+            local aliased = GT.LANG_ALIAS[code]
+            local tableLang = type(GT.locales[aliased or code]) == "table"
+                and GT.locales[aliased or code] or nil
+            local malformed, whitespace, total = 0, 0, 0
+            if tableLang then
+                for text, translated in pairs(tableLang) do
+                    if type(text) == "string" and type(translated) == "string" then
+                        total = total + 1
+                        if translated:match("^%s*$") then whitespace = whitespace + 1
+                        elseif not SameFormatTokens(text, translated) then malformed = malformed + 1 end
+                    end
+                end
+            end
+            if whitespace > 0 or malformed > 0 then
+                out[#out + 1] = code .. ": entries=" .. tostring(total)
+                    .. ", whitespace=" .. tostring(whitespace)
+                    .. ", malformed_formats=" .. tostring(malformed)
+            end
+        end
+    end
+    return out
 end
 
 function GT.TRF(fmt, ...)

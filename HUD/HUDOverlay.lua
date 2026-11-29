@@ -273,13 +273,17 @@ do
             if GT.IsShown(key) then
                 local def = GT.nodes[key]
                 local list = GatherTimesDB[key]
+                local enabled = GT.IsEnabled(key)
                 if list then
                     for i = 1, #list do
                         local node = list[i]
                         if node.mapID == mapID and (not c.groupMode or node._primary ~= false) then
                             local left = def.timer - (now - node.time)
                             if left > -readyLinger then
-                                local distance = GT.GetDistance(node)
+                                local distance = node._dist
+                                if distance == nil or not enabled then
+                                    distance = GT.GetDistance(node)
+                                end
                                 if distance and distance < 0 then distance = nil end
                                 local d = distance or math.huge
                                 if left <= 0 then
@@ -360,6 +364,10 @@ do
     end
 
     -- Called from HUD.OnUpdate (GatherTimes' update loop) on every frame.
+    function Overlay.IsShown()
+        return frame and frame:IsShown() or false
+    end
+
     function Overlay.OnUpdate(dt)
         if not (frame and frame:IsShown()) then return end
         local cfg = HUD.Cfg()

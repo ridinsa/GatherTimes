@@ -7,6 +7,7 @@ local order = GT.order
 
 GT.UpdateList = function() end
 local errorShown = {}
+GT.groupTimersDirty = true
 
 -- A timer whose update raises an error is QUARANTINED: it is left alone for a while (its map label is removed,
 -- its saved data is kept) instead of failing again every second.  It is tried again after QUARANTINE_FIRST
@@ -50,22 +51,22 @@ function GT.ProfileTimerLoop(action)
             quarantined = 0,
             active = true,
         }
-        GT.cprint("Timer-loop profiling started. Leave the addon idle, then use /gt profile report.")
+        GT.cprint(GT.TR("Timer-loop profiling started. Leave the addon idle, then use /gt profile report."))
         return
     end
     if action == "stop" then
-        if not timerProfile then GT.cprint("Timer-loop profiling is not active."); return end
+        if not timerProfile then GT.cprint(GT.TR("Timer-loop profiling is not active.")); return end
         timerProfile.stoppedAt = GetTime()
         timerProfile.memoryAtStop = collectgarbage("count")
         timerProfile.active = false
-        GT.cprint("Timer-loop profiling stopped. Use /gt profile report to view the captured results.")
+        GT.cprint(GT.TR("Timer-loop profiling stopped. Use /gt profile report to view the captured results."))
         return
     end
     if action ~= "report" then
         GT.cprint("/gt profile start | report | stop")
         return
     end
-    if not timerProfile then GT.cprint("No timer-loop profile. Use /gt profile start first."); return end
+    if not timerProfile then GT.cprint(GT.TR("No timer-loop profile. Use /gt profile start first.")); return end
 
     local p = timerProfile
     local elapsed = math.max(0, (p.stoppedAt or GetTime()) - p.startedAt)
@@ -116,18 +117,38 @@ function GT.UpsertTimer(key, sp, opts)
     local now = GT.IsFiniteNumber(opts.time) and opts.time or GetServerTime()
     local list = GatherTimesDB[key]
     local node
+    local duplicates = {}
     for i = 1, #list do
         local n = list[i]
-        if n.sid == sp.sid or (n.mapID == sp.mapID
-            and math.sqrt((n.x - sp.x)^2 + (n.y - sp.y)^2) < GT.MERGE_DIST) then
-            node = n
-            break
+        if type(n) == "table" then
+            local sameSid = sp.sid ~= nil and n.sid == sp.sid
+            local sameSpot = GT.IsFiniteNumber(n.mapID) and GT.IsFiniteNumber(n.x)
+                and GT.IsFiniteNumber(n.y) and n.mapID == sp.mapID
+                and math.sqrt((n.x - sp.x)^2 + (n.y - sp.y)^2) < GT.MERGE_DIST
+            if sameSid or sameSpot then
+                if not node then
+                    node = n
+                else
+                    duplicates[#duplicates + 1] = i
+                end
+            end
         end
     end
     if node then
+        quarantine[node] = nil
         node.mapID, node.x, node.y, node.sid = sp.mapID, sp.x, sp.y, sp.sid
         node.time = now
         node.realm = GT.RealmName()
+        if GT.InvalidateRoute then GT.InvalidateRoute("timer update") end
+        for i = #duplicates, 1, -1 do
+            local idx = duplicates[i]
+            local old = list[idx]
+            if old then
+                quarantine[old] = nil
+                if GT.RemoveTextTimer then pcall(GT.RemoveTextTimer, old) end
+            end
+            table.remove(list, idx)
+        end
     else
         node = { mapID = sp.mapID, x = sp.x, y = sp.y, sid = sp.sid,
             time = now, realm = GT.RealmName() }
@@ -136,6 +157,8 @@ function GT.UpsertTimer(key, sp, opts)
     node.qty = opts.qty
     node.est = opts.est == true or nil
     node.taken = opts.taken == true or nil
+    GT.groupTimersDirty = true
+    if GT.InvalidateSpawnPins then GT.InvalidateSpawnPins() end
     if opts.resetAlerts ~= false then
         node._hasAlerted, node._soundDone = nil, nil
         node._leaveAlerted = nil
@@ -154,14 +177,15 @@ local function TimerLine(nodeDef, n, now)
         math.floor(l / 60), math.floor(l % 60), n.taken and (" |cffff9933" .. GT.TR("taken") .. "|r") or "")
 end
 
-local function ProcessNode(nodeKey, nodeDef, list, i, now, curMap)
+local function ProcessNode(nodeKey, nodeDef, list, i, now, curMap, c)
     local node = list[i]
-    local c = GT.cfg()
     local left = nodeDef.timer - (now - node.time)
     node._left = left
     if left <= -(c.readyLinger or READY_LINGER) then
         GT.RemoveTextTimer(node)
         table.remove(list, i)
+        GT.groupTimersDirty = true
+        if GT.InvalidateSpawnPins then GT.InvalidateSpawnPins() end
         return
     end
     if not GT.IsEnabled(nodeKey) then
@@ -240,6 +264,7 @@ function GT.RefreshTimers()
     local totalStart = ProfileBegin()
     local now = GetServerTime()
     local curMap = C_Map.GetBestMapForUnit("player")
+    local c = GT.cfg()
     local nodesStart = ProfileBegin()
     for _, nodeKey in ipairs(order) do
         local nodeDef = nodes[nodeKey]
@@ -255,7 +280,7 @@ function GT.RefreshTimers()
                 end
             end
             if not q or now >= q.retryAt then
-                local ok, err = pcall(ProcessNode, nodeKey, nodeDef, list, i, now, curMap)
+                local ok, err = pcall(ProcessNode, nodeKey, nodeDef, list, i, now, curMap, c)
                 if ok then
                     if q then quarantine[node] = nil end             -- it works again
                 else
@@ -291,7 +316,7 @@ function GT.RefreshTimers()
     end
     ProfileEnd("proximity check", proximityStart)
     GT.routeTick = GT.routeTick + 1
-    if GT.cfg().groupMode and GT.routeTick % 3 == 0 then
+    if GT.cfg().groupMode and GT.groupTimersDirty then
         local normalizeStart = ProfileBegin()
         pcall(GT.NormalizeGroupTimers)
         ProfileEnd("group normalization", normalizeStart)
@@ -305,9 +330,9 @@ function GT.RefreshTimers()
         end
         ProfileEnd("route suggestion", routeStart)
     end
-    if GT.routeTick % 3 == 0 then
+    if GT.SyncSpawnPinsIfDirty then
         local pinsStart = ProfileBegin()
-        local pok, perr = pcall(GT.SyncSpawnPins)
+        local pok, perr = pcall(GT.SyncSpawnPinsIfDirty, GT.routeTick % 3 == 0)
         if not pok and not errorShown._pins then
             errorShown._pins = true
             GT.ReportError("spawn dots", perr)
@@ -340,7 +365,9 @@ function GT.ClearAllTimers()
         end
     end
     for k in pairs(quarantine) do quarantine[k] = nil end
+    GT.groupTimersDirty = false
     if GT.ClearAlerts then pcall(GT.ClearAlerts) end
+    if GT.InvalidateRoute then GT.InvalidateRoute("timers cleared") end
     pcall(GT.SyncSpawnPins)
     return n
 end
@@ -364,6 +391,7 @@ local function ZoneCheck(event, isLogin, isReload)
     if event == "PLAYER_ENTERING_WORLD" then settleUntil = GetTime() + 6 end   -- logging in inside a town is not "entering" it
     if map then lastZoneMap = map end
     lastResting = resting
+    if changed and GT.ResetLootContext then GT.ResetLootContext() end
     if changed and GT.CharGet("clearOnZone", false) then
         local n = GT.ClearAllTimers()
         if n > 0 then GT.cprint(GT.TRF("Zone changed: %d timer(s) and the alerts were cleared.", n)) end

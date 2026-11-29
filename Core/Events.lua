@@ -32,33 +32,46 @@ function GT.ClearFrames(node)
 end
 
 local f = CreateFrame("Frame")
+-- Some events do not exist on every client build.  A registration that the client refuses is skipped; with the
+-- debug output on (/gt debug) it is noted, so a missing feature on one client can be traced.
+local function Reg(event)
+    if not pcall(f.RegisterEvent, f, event) then GT.dprint("event not available on this client:", event) end
+end
+local function RegUnit(event, unit)
+    if not pcall(f.RegisterUnitEvent, f, event, unit) then GT.dprint("event not available on this client:", event) end
+end
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("CHAT_MSG_LOOT")
 f:RegisterEvent("UI_ERROR_MESSAGE")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterEvent("LOOT_OPENED")
 f:RegisterEvent("LOOT_CLOSED")
-pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SENT", "player")      -- gather attempts (Herb Gathering / Mining)
+RegUnit("UNIT_SPELLCAST_SENT", "player")      -- gather attempts (Herb Gathering / Mining)
 f:RegisterEvent("PLAYER_ENTERING_WORLD")
 f:RegisterEvent("PLAYER_LOGOUT")
 if not pcall(f.RegisterUnitEvent, f, "UNIT_HEALTH", "player") then f:RegisterEvent("UNIT_HEALTH") end   -- player only
 -- HUD events. These may not exist on every client build, so register defensively.
-pcall(f.RegisterEvent, f, "MINIMAP_UPDATE_TRACKING")
-pcall(f.RegisterEvent, f, "PLAYER_MOUNT_DISPLAY_CHANGED")
-pcall(f.RegisterEvent, f, "PLAYER_REGEN_DISABLED")        -- combat start (HUD ring colour)
-pcall(f.RegisterEvent, f, "PLAYER_REGEN_ENABLED")         -- combat end (HUD ring colour)
-pcall(f.RegisterEvent, f, "PLAYER_UPDATE_RESTING")
-pcall(f.RegisterEvent, f, "ZONE_CHANGED")
-pcall(f.RegisterEvent, f, "ZONE_CHANGED_INDOORS")
-pcall(f.RegisterEvent, f, "ZONE_CHANGED_NEW_AREA")
-pcall(f.RegisterUnitEvent, f, "UNIT_AURA", "player")
-pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_CHANNEL_START", "player")   -- Eagle Eye (HUD switches off / on)
-pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_CHANNEL_STOP", "player")
-pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "player")       -- fallback when the channel / buff is not reported
-pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_INTERRUPTED", "player")
-pcall(f.RegisterEvent, f, "BAG_UPDATE_DELAYED")        -- bag space warning (Gathering\BagSpace.lua)
-pcall(f.RegisterEvent, f, "SKILL_LINES_CHANGED")       -- skill ETA (Gathering\SkillEta.lua); not on every client
-pcall(f.RegisterEvent, f, "CHAT_MSG_SKILL")
+Reg("MINIMAP_UPDATE_TRACKING")
+Reg("PLAYER_MOUNT_DISPLAY_CHANGED")
+Reg("PLAYER_REGEN_DISABLED")        -- combat start (HUD ring colour)
+Reg("PLAYER_REGEN_ENABLED")         -- combat end (HUD ring colour)
+Reg("PLAYER_UPDATE_RESTING")
+Reg("ZONE_CHANGED")
+Reg("ZONE_CHANGED_INDOORS")
+Reg("ZONE_CHANGED_NEW_AREA")
+Reg("PLAYER_TARGET_CHANGED")
+Reg("PLAYER_FOCUS_CHANGED")
+Reg("GROUP_ROSTER_UPDATE")
+Reg("NAME_PLATE_UNIT_ADDED")
+Reg("NAME_PLATE_UNIT_REMOVED")
+Reg("UPDATE_MOUSEOVER_UNIT")
+RegUnit("UNIT_AURA", "player")
+RegUnit("UNIT_SPELLCAST_CHANNEL_START", "player")   -- Eagle Eye (HUD switches off / on)
+RegUnit("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+RegUnit("UNIT_SPELLCAST_SUCCEEDED", "player")       -- fallback when the channel / buff is not reported
+RegUnit("UNIT_SPELLCAST_INTERRUPTED", "player")
+Reg("SKILL_LINES_CHANGED")       -- skill ETA (Gathering\SkillEta.lua); not on every client
+Reg("CHAT_MSG_SKILL")
 
 -- Everything ADDON_LOADED sets up.  Runs under pcall (see below).
 -- Part 1 is the saved data: if that fails the addon stays off (GT.ready false), because the timers cannot work
@@ -93,6 +106,20 @@ function GT.Startup()
     for k, v in pairs(GT.defaults) do
         if ui[k] == nil then ui[k] = v end
     end
+    ui.selected = math.max(1, math.min(#GT.filterKinds, math.floor(GT.Clamp(ui.selected, 1, #GT.filterKinds, 1))))
+    ui.scale = math.max(0.5, math.min(2, GT.Clamp(ui.scale, 0.5, 2, 1)))
+    ui.barScale = math.max(0.5, math.min(2, GT.Clamp(ui.barScale, 0.5, 2, 1)))
+    ui.moveAlpha = math.max(0.1, math.min(0.9, GT.Clamp(ui.moveAlpha, 0.1, 0.9, 0.35)))
+    ui.barTopOffset = math.max(-500, math.min(500, GT.Clamp(ui.barTopOffset, -500, 500, 0)))
+    ui.groupsCols = ui.groupsCols ~= nil
+        and math.max(3, math.min(10, math.floor(GT.Clamp(ui.groupsCols, 3, 10, 3)))) or nil
+    if type(ui.groupsPos) == "table" then
+        ui.groupsPos.x = GT.IsFiniteNumber(ui.groupsPos.x) and tonumber(ui.groupsPos.x) or nil
+        ui.groupsPos.y = GT.IsFiniteNumber(ui.groupsPos.y) and tonumber(ui.groupsPos.y) or nil
+        if ui.groupsPos.x == nil or ui.groupsPos.y == nil then ui.groupsPos = nil end
+    elseif ui.groupsPos ~= nil then
+        ui.groupsPos = nil
+    end
     if not ui.barDockOn1 then ui.barDockOn1 = true; ui.barDock = true end     -- once: the dock is on by default (it may have been switched off while testing)
     if not GT.SkinExists(ui.skin) then ui.skin = "default" end
     GT.ApplySkin(ui.skin)
@@ -126,6 +153,14 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
     end
     if not GT.ready then return end            -- not set up (yet, or the start-up failed): ignore every other event
 
+    if (event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED"
+        or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA")
+        and GT.InvalidateSpawnPins then
+        GT.InvalidateSpawnPins()
+    end
+    if event == "PLAYER_ENTERING_WORLD" and HUD and HUD.InvalidateUnitList then
+        HUD.InvalidateUnitList()
+    end
     if event == "PLAYER_ENTERING_WORLD" and GT.CheckZoneClear then pcall(GT.CheckZoneClear, event, msg, msg2) end   -- login / reload: remember the zone; a loading screen: compare it
     if (event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD") and GT.AutoImportGatherMate2 then
         pcall(GT.AutoImportGatherMate2)           -- Settings > Tools: GatherMate2 import "Auto"
@@ -140,7 +175,6 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
         -- skills and bags are not ready at the very first moment: look at them a few seconds later
         C_Timer.After(4, function()
             if GT.InitSkillEta then pcall(GT.InitSkillEta) end
-            if GT.CheckBags then pcall(GT.CheckBags) end
         end)
         if rok and changed then pcall(GT.RefreshTimingUI) end
         if GT.cfg() and GT.cfg().tomTomAutoNearest then
@@ -195,6 +229,11 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
             end
         end
 
+    elseif event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED"
+        or event == "GROUP_ROSTER_UPDATE" or event == "NAME_PLATE_UNIT_ADDED"
+        or event == "NAME_PLATE_UNIT_REMOVED" or event == "UPDATE_MOUSEOVER_UNIT" then
+        if HUD and HUD.InvalidateUnitList then HUD.InvalidateUnitList() end
+
     elseif event == "MINIMAP_UPDATE_TRACKING" or event == "PLAYER_MOUNT_DISPLAY_CHANGED"
         or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
         or event == "PLAYER_UPDATE_RESTING" or event == "ZONE_CHANGED"
@@ -213,14 +252,12 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
     elseif event == "UNIT_HEALTH" then
         if msg == "player" then Guard("health check", GT.CheckHealth) end
 
-    elseif event == "BAG_UPDATE_DELAYED" then
-        if GT.CheckBags then pcall(GT.CheckBags) end
-
     elseif event == "SKILL_LINES_CHANGED" or event == "CHAT_MSG_SKILL" then
         if GT.CheckSkillEta then pcall(GT.CheckSkillEta) end
 
     elseif event == "PLAYER_LOGOUT" then
         HUDEvent(event)
+        if GT.ResetLootContext then pcall(GT.ResetLootContext) end
         if GT.SaveSession then pcall(GT.SaveSession) end
         for _, key in ipairs(order) do
             for _, node in ipairs(GatherTimesDB[key]) do

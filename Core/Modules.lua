@@ -5,6 +5,7 @@
 --   GatherTimes_Whisper   whisper sound (Settings > Look; loaded only while a sound is chosen)
 --   GatherTimes_Eagle     the Eagle map (remote views)
 --   GatherTimes_Share     spot export / import (opened from Settings or /gt export | import)
+--   GTTips                unit tooltip timer (the mob / NPC tooltip hides after Settings > General > Unit tooltip hides after)
 -- A module that is not wanted is never read from disk and never runs: its files are only executed by LoadAddOn.
 -- Wanted at login = not switched off here AND the feature is in use (see WANT).  A switched-off module cannot be
 -- loaded at all.  Switch: /gt module <names|xp|notifier|eagle> on|off   (saved account-wide in GatherTimesDB._ui.modules).
@@ -18,8 +19,9 @@ local MODULES = {
     whisper  = { addon = "GatherTimes_Whisper",   label = "Whisper sound",           stage = "early" },
     eagle    = { addon = "GatherTimes_Eagle",    label = "Eagle map",               stage = "hud"   },
     share    = { addon = "GatherTimes_Share",    label = "Spot sharing",            stage = "late"  },
+    tips     = { addon = "GTTips",               label = "Unit tooltip timer",      stage = "early" },
 }
-local ORDER = { "names", "xp", "notifier", "whisper", "eagle", "share" }
+local ORDER = { "names", "xp", "notifier", "whisper", "eagle", "share", "tips" }
 local REMOTE_VIEW = { HUNTER = true, SHAMAN = true, PRIEST = true, WARLOCK = true }
 
 local function Switches(create)
@@ -101,6 +103,7 @@ local WANT = {
     notifier = function() local c = GT.cfg and GT.cfg(); return c and c.guildOnline == true or false end,
     whisper = function() return GT.WhisperSoundName() ~= "Off" end,    -- a sound is chosen (Settings > Look)
     share = function() return false end,                     -- only when it is opened (see GT.OpenShare)
+    tips = function() return true end,                       -- on by default; off with /gt module tips off
     eagle = function()
         local db = GT.HUD and GT.HUD.db
         if not db or db.eagleMap == false then return false end

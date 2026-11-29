@@ -73,6 +73,20 @@ local function PhysicalSortStep(run)
         P.StopPhysicalSort("clear your cursor before sorting.")
         return
     end
+    local sourceBefore = ns.ItemInfo and ns.ItemInfo(action.sourceBag, action.sourceSlot)
+    local targetBefore = ns.ItemInfo and ns.ItemInfo(action.targetBag, action.targetSlot)
+    if not sourceBefore or not tonumber(sourceBefore.id) or sourceBefore.locked then
+        P.StopPhysicalSort("the source slot changed or became locked; sorting stopped.")
+        return
+    end
+    if targetBefore and targetBefore.locked then
+        P.StopPhysicalSort("the target slot became locked; sorting stopped.")
+        return
+    end
+    if ns.IsPinned and ns.IsPinned(sourceBefore.id) then
+        P.StopPhysicalSort("a pinned item became the sort target; sorting stopped.")
+        return
+    end
 
     run.awaiting = true
     run.timeoutToken = run.timeoutToken + 1

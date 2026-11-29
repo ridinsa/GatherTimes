@@ -20,6 +20,91 @@ ns.defaults = { view = "category", cols = 10, scale = 1, replace = true, ilvl = 
                 warnAmmo = 100, autoSellJunk = false, routeBags = true, sortSkipHidden = true, theme = "fresh", fadeMoving = false, moveAlpha = 0.35,
                 style = "stack", blocks = 2, newGlow = true, newSection = false, hideInCombat = false, reopenAfterCombat = false,
                 mailWatch = true, mailWarnDays = 3, mailSkipCOD = true }
+
+local function Finite(v)
+    v = tonumber(v)
+    return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+ns.IsFiniteNumber = Finite
+
+function ns.SanitizeDB()
+    GTBagDB = type(GTBagDB) == "table" and GTBagDB or {}
+    local db = GTBagDB
+
+    db.goldLogLimit = nil
+
+    if type(db.chars) ~= "table" then db.chars = {} end
+    for key, rec in pairs(db.chars) do
+        if type(key) ~= "string" or key == "" or type(rec) ~= "table" then
+            db.chars[key] = nil
+        else
+            if rec.name ~= nil and type(rec.name) ~= "string" then rec.name = nil end
+            if rec.realm ~= nil and type(rec.realm) ~= "string" then rec.realm = nil end
+            if rec.class ~= nil and type(rec.class) ~= "string" then rec.class = nil end
+            if rec.guild ~= nil and type(rec.guild) ~= "string" then rec.guild = nil end
+            for _, field in ipairs({ "t", "bagsT", "bankT", "mailT", "money", "moneyT", "gathered" }) do
+                if rec[field] ~= nil then
+                    local v = tonumber(rec[field])
+                    if not Finite(v) or v < 0 then rec[field] = nil
+                    else rec[field] = math.floor(v) end
+                end
+            end
+            for _, listName in ipairs({ "bags", "bank", "mail" }) do
+                if rec[listName] ~= nil and type(rec[listName]) ~= "table" then rec[listName] = nil end
+            end
+            if type(rec.goldLog) == "table" then
+                while #rec.goldLog > 35 do table.remove(rec.goldLog, 1) end
+                for i = #rec.goldLog, 1, -1 do
+                    local e = rec.goldLog[i]
+                    if type(e) ~= "table" then table.remove(rec.goldLog, i)
+                    else
+                        for _, field in ipairs({ "d", "t", "s", "e" }) do
+                            local v = tonumber(e[field])
+                            e[field] = Finite(v) and math.max(0, math.floor(v)) or nil
+                        end
+                    end
+                end
+            elseif rec.goldLog ~= nil then rec.goldLog = nil end
+        end
+    end
+
+    if type(db.guilds) ~= "table" then db.guilds = {} end
+    for key, rec in pairs(db.guilds) do
+        if type(key) ~= "string" or key == "" or type(rec) ~= "table" then
+            db.guilds[key] = nil
+        else
+            if rec.name ~= nil and type(rec.name) ~= "string" then rec.name = nil end
+            if rec.realm ~= nil and type(rec.realm) ~= "string" then rec.realm = nil end
+            if rec.tabs ~= nil and type(rec.tabs) ~= "table" then rec.tabs = nil end
+            if type(rec.tabs) ~= "table" then rec.tabs = {} end
+            if tonumber(rec.numTabs) then rec.numTabs = math.max(0, math.min(8, math.floor(rec.numTabs))) end
+            for tab, td in pairs(rec.tabs) do
+                local tabNum = tonumber(tab)
+                if not Finite(tabNum) or tabNum ~= math.floor(tabNum) or tabNum < 1 or tabNum > 8
+                    or type(td) ~= "table" then
+                    rec.tabs[tab] = nil
+                end
+            end
+        end
+    end
+
+    -- session tracking was removed: its saved data is dropped
+    db.sessions, db.sessionHistory, db.sessionHistoryByChar, db.session = nil, nil, nil, nil
+
+    if type(db.manualOrders) == "table" then
+        for scope, order in pairs(db.manualOrders) do
+            if type(scope) ~= "string" or type(order) ~= "table" then db.manualOrders[scope] = nil end
+        end
+    end
+
+    local tableKeys = { "hiddenContainers", "hiddenSlots", "hiddenItems", "pinned", "junkKeep",
+        "collapsed", "pendingNicks" }
+    for _, key in ipairs(tableKeys) do
+        if db[key] ~= nil and type(db[key]) ~= "table" then db[key] = nil end
+    end
+
+    return db
+end
 -- window layout styles (where the sections go: see LayoutStyles.lua); the first entry is the default
 ns.STYLES = {
     { "stack", "Stacked" }, { "columns", "Columns" }, { "flat", "One grid" }, { "list", "List" }, { "sidebar", "Sidebar" },
@@ -86,7 +171,7 @@ function ns.Opt(key)
     if type(default) == "boolean" then
         if type(v) ~= "boolean" then return default end
     elseif type(default) == "number" then
-        if type(v) ~= "number" then return default end
+        if type(v) ~= "number" or not Finite(v) then return default end
     elseif type(default) == "string" then
         if type(v) ~= "string" then return default end
     end
@@ -120,7 +205,7 @@ function ns.SetOpt(key, value)
         if type(value) ~= "boolean" then return end
     elseif kind == "number" then
         value = tonumber(value)
-        if not value then return end
+        if not Finite(value) then return end
         local range = numericRanges[key]
         if range then value = math.max(range[1], math.min(range[2], value)) end
         if key == "cols" or key == "blocks" or key == "mailWarnDays" then value = math.floor(value) end
@@ -177,7 +262,13 @@ ns.ToInventoryID = (CONT and CONT.ContainerIDToInventoryID) or ContainerIDToInve
 ns.BAGS = {}
 for b = 0, (NUM_BAG_SLOTS or 4) do ns.BAGS[#ns.BAGS + 1] = b end
 local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
-if reagent then ns.BAGS[#ns.BAGS + 1] = reagent end
+if type(reagent) == "number" then
+    local duplicate = false
+    for _, bag in ipairs(ns.BAGS) do
+        if bag == reagent then duplicate = true; break end
+    end
+    if not duplicate then ns.BAGS[#ns.BAGS + 1] = reagent end
+end
 
 -- the bank.  Older clients: the main bank (-1) and the bank bags that follow the bag slots.  Retail's new bank: only
 -- the character bank tabs.  Which of these really exist is decided by their slot count when they are read.
@@ -201,7 +292,9 @@ do
         ns.BANK_IDS = tabs
     else
         ns.BANK_IDS[1] = (Enum and Enum.BagIndex and Enum.BagIndex.Bank) or BANK_CONTAINER or -1
-        local first = ns.BAGS[#ns.BAGS] + 1
+        -- Classic bank bags start immediately after NUM_BAG_SLOTS.  ns.BAGS may also contain a separate
+        -- reagent bag, so using ns.BAGS[#ns.BAGS] would skip the first bank bag when both exist.
+        local first = (NUM_BAG_SLOTS or 4) + 1
         for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do ns.BANK_IDS[#ns.BANK_IDS + 1] = b end
         for _, id in ipairs(ns.BANK_IDS) do seen[id] = true end
     end

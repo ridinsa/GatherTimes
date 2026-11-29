@@ -37,7 +37,7 @@ T.hud = H .. "미니맵 HUD" .. E .. [[
 - 프로필: 여러 모양을 저장, 전환 또는 삭제합니다. 프로필은 모든 캐릭터가 공유하지만 각 캐릭터는 개별 설정을 기억합니다.
 - 프로필 초기화는 기본값을 복원합니다.]]
 
-T.credits = H .. "GatherTimes 0.26.0" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
 
 제작자: miRidinsa
 웹사이트: https://github.com/ridinsa/
@@ -45,11 +45,12 @@ T.credits = H .. "GatherTimes 0.26.0" .. E .. [[
 
 ]] .. H .. "라이브러리" .. E .. [[
 
-- Change: mouse-look is removed; use the separate GTMouse addon. A GTMouse button beside the Minimap HUD button opens its settings.
-- Change: hover key is now Auto (default), Ctrl, Shift or Always.
-- Fix: HUD map tooltips no longer blink or vanish quickly, and the +/- zoom buttons stay hidden while the HUD is on.
-- Fix: the HUD Rings tab fits its window.
-- Fix: the HUD no longer fights GTMouse over the player arrow.
+- New: item dropdown search box, All / None buttons and colour marks.
+- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
+- New: GTTips module: the unit tooltip hides after a set time.
+- Change: Groups frame tidied up and sized to its content.
+- Fix: HUD map tooltips no longer lag behind the cursor.
+- Cleanup: unused code, settings and translations removed.
 
 ]] .. H .. "임의 이름" .. E .. [[
 

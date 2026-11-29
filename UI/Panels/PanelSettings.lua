@@ -156,11 +156,19 @@ GT.panelBuilders.Settings = function(panel, content)
         end,
         "Choose how long a timer stays marked READY before it returns to idle.")
 
+    -- unit tooltip (GTTips module): the mob / NPC tooltip stays while the cursor is on the unit, then hides this long
+    -- after the cursor leaves it. Zero hides it at once. Works only while the Unit tooltip timer module is on.
+    Slider(general, -282, "Unit tooltip hides after: %s", 0, 60, 1,
+        function() return cfg().tipSecs end,
+        function(v) cfg().tipSecs = v end,
+        function(v) return v == 0 and GT.TR("at once") or GT.TRF("%d sec", v) end,
+        "The mob or NPC tooltip stays while the cursor is on it. After the cursor leaves, it hides after this many seconds. Zero hides it at once. Needs Unit tooltip timer on (/gt module tips on).")
+
     ----------------------------------------------------------------- Display
     -- ONE size for all node text: running timers AND spot pins, on the minimap AND the world map
     Slider(display, 0, "Map text size (all nodes, minimap + world map): %s", 8, 24, 1,
         function() return cfg().fontMini end,
-        function(v) cfg().fontMini = v; cfg().fontWorld = v; GT.RestyleAll() end,
+        function(v) cfg().fontMini = v; GT.RestyleAll() end,
         nil, "Set the text size for node labels on both the minimap and world map.")
     -- The slider lives INSIDE the window it resizes, so rescaling while dragging makes it jump under
     -- the cursor. The caption follows the drag; the window is rescaled when the mouse is released.

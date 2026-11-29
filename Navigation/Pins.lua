@@ -106,10 +106,81 @@ do
     -- Spawn dots are limited to MAX_PINS.  When there are more spots than that, the spots on the map you are on
     -- come first and, inside each group, the nearest ones (GT.PinBefore).  Distance alone was not enough: a spot
     -- on another map can be closer in yards than one on yours.
-    -- The tables below are reused: this runs every few seconds.
+    -- Scratch tables are reused; unchanged pins are not rebuilt on every timer tick.
     local candSp, candKey, candD, candIdx, candOwn = {}, {}, {}, {}, {}
     local PinBefore = GT.PinBefore
     local function ByRank(a, b) return PinBefore(candOwn[a], candD[a], a, candOwn[b], candD[b], b) end
+    local want, groupRes, clusterCounts, clusterBuckets = {}, {}, {}, {}
+    local spawnPinsDirty = true
+    local spawnPinsRanked = false
+    local CLUSTER_RADIUS = 0.012
+
+    function GT.InvalidateSpawnPins()
+        spawnPinsDirty = true
+    end
+
+    local function ClearClusterBuckets()
+        for _, byMap in pairs(clusterBuckets) do
+            for _, byX in pairs(byMap) do
+                for _, byY in pairs(byX) do
+                    for _, bucket in pairs(byY) do wipe(bucket) end
+                end
+            end
+        end
+    end
+
+    local function ClusterBucket(key, mapID, cellX, cellY, create)
+        local byMap = clusterBuckets[key]
+        if not byMap then
+            if not create then return nil end
+            byMap = {}; clusterBuckets[key] = byMap
+        end
+        local byX = byMap[mapID]
+        if not byX then
+            if not create then return nil end
+            byX = {}; byMap[mapID] = byX
+        end
+        local byY = byX[cellX]
+        if not byY then
+            if not create then return nil end
+            byY = {}; byX[cellX] = byY
+        end
+        local bucket = byY[cellY]
+        if not bucket and create then
+            bucket = {}; byY[cellY] = bucket
+        end
+        return bucket
+    end
+
+    local function FindCluster(sp, key)
+        local cellX = math.floor(sp.x / CLUSTER_RADIUS)
+        local cellY = math.floor(sp.y / CLUSTER_RADIUS)
+        local nearest, nearestOrder
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                local bucket = ClusterBucket(key, sp.mapID,
+                    cellX + dx, cellY + dy, false)
+                if bucket then
+                    for i = 1, #bucket do
+                        local entry = bucket[i]
+                        local other = entry.sp
+                        local x, y = other.x - sp.x, other.y - sp.y
+                        if x * x + y * y <= CLUSTER_RADIUS * CLUSTER_RADIUS
+                            and (not nearestOrder or entry.order < nearestOrder) then
+                            nearest, nearestOrder = other, entry.order
+                        end
+                    end
+                end
+            end
+        end
+        return nearest
+    end
+
+    local function AddClusterRepresentative(sp, key, order)
+        local bucket = ClusterBucket(key, sp.mapID, math.floor(sp.x / CLUSTER_RADIUS),
+            math.floor(sp.y / CLUSTER_RADIUS), true)
+        bucket[#bucket + 1] = { sp = sp, order = order }
+    end
 
     -- Is a timer running at this spot?  One index per item per sync (see GT.BuildTimerIndex) and one answer per
     -- spot: the question is asked twice per pin below.  Both tables are emptied at the start of every sync.
@@ -129,12 +200,16 @@ do
         if not HBDPins then return end
         for k in pairs(timerIdx) do timerIdx[k] = nil end
         for k in pairs(activeAt) do activeAt[k] = nil end
+        wipe(want)
+        wipe(groupRes)
+        wipe(clusterCounts)
+        ClearClusterBuckets()
         local c = GT.cfg()
         local curMap = C_Map.GetBestMapForUnit("player")
-        local want, count = {}, 0
-        local groupRes = {}
+        local count = 0
         local multi = GT.ViewMode() == "checked"         -- "All checked": several items on the map, so name them
         GT._spawnClusterCounts = nil
+        spawnPinsRanked = false
         if c.showSpawns then
             local nc, old = 0, #candIdx
             for _, key in ipairs(order) do
@@ -156,8 +231,8 @@ do
                 end
                 table.sort(candIdx, ByRank)
             end
-            local clusterReps, clusterCounts = {}, {}
-            local clusterRadius = 0.012
+            spawnPinsRanked = nc > MAX_PINS
+            local clusterOrder = 0
             for j = 1, nc do
                 if count >= MAX_PINS then break end
                 local i = candIdx[j]
@@ -166,17 +241,11 @@ do
                     local sp, key = candSp[i], candKey[i]
                     local rep = sp
                     if c.smartClusters then
-                        for _, existing in ipairs(clusterReps) do
-                            if existing.key == key and existing.sp.mapID == sp.mapID
-                                and math.abs(existing.sp.x - sp.x) <= clusterRadius
-                                and math.abs(existing.sp.y - sp.y) <= clusterRadius
-                                and math.sqrt((existing.sp.x - sp.x)^2 + (existing.sp.y - sp.y)^2) <= clusterRadius then
-                                rep = existing.sp
-                                break
-                            end
-                        end
-                        if rep == sp then
-                            clusterReps[#clusterReps + 1] = { sp = sp, key = key }
+                        local clusterRep = FindCluster(sp, key)
+                        if clusterRep then rep = clusterRep end
+                        if not clusterRep or clusterRep == sp then
+                            clusterOrder = clusterOrder + 1
+                            AddClusterRepresentative(sp, key, clusterOrder)
                             clusterCounts[sp] = 1
                         else
                             clusterCounts[rep] = (clusterCounts[rep] or 1) + 1
@@ -221,9 +290,10 @@ do
             if p.mini then p.mini.spot, p.mini.key, p.mini.clusterCount = sp, key, clusterCount end
             local label, labelMini
             if c.showGroups and GT.IsShown(key) then        -- labels only for what the dropdown shows; the other pins stay hoverable
-                local gk = key .. ":" .. sp.mapID
-                local g = groupRes[gk] or GT.ComputeGroups(key, sp.mapID)
-                groupRes[gk] = g
+                local byMap = groupRes[key]
+                if not byMap then byMap = {}; groupRes[key] = byMap end
+                local g = byMap[sp.mapID]
+                if not g then g = GT.ComputeGroups(key, sp.mapID); byMap[sp.mapID] = g end
                 if g.of[sp] then
                     label = ShortName(key) .. " G" .. g.of[sp]          -- world map: several items, so always name them
                     labelMini = multi and label or ("G" .. g.of[sp])
@@ -261,6 +331,11 @@ do
                 end
             end
         end
+        spawnPinsDirty = false
+    end
+
+    function GT.SyncSpawnPinsIfDirty(periodic)
+        if spawnPinsDirty or (periodic and spawnPinsRanked) then GT.SyncSpawnPins() end
     end
 
     RefreshMenuMouse = function()
@@ -306,6 +381,7 @@ do
         GT.groupRebuild = GT.groupRebuild + 1
         routeState.lastSid = nil
         GT.routeTarget = nil
+        if GT.InvalidateSpawnPins then GT.InvalidateSpawnPins() end
     end
 end
 

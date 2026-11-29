@@ -387,6 +387,7 @@ function GT.RestoreSession()
     local saved = key and GatherTimesDB and GatherTimesDB._session and GatherTimesDB._session[key]
     if type(saved) == "table" and not GT.cfg().newSessionOnLogin then
         for k, v in pairs(saved.counts or {}) do
+            v = tonumber(v)
             if nodes[k] and GT.IsFiniteNumber(v) and v > 0 then
                 stats.counts[k] = math.min(1000000000, math.floor(v))
             end

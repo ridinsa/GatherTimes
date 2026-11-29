@@ -2,7 +2,7 @@
 -- this bar instead: one full-width line docked at the top of the screen, like Titan Panel, with a smaller panel
 -- centered directly below it for FPS and ping.  While they are shown the game's top frames are moved down
 -- under both (UI\BarDock.lua); when the window comes back they return to normal.
--- Design: on the left a dropdown to pick the item (same as the main window), then a chip per group (same data and order as the table):
+-- Design: on the left a dropdown to pick the item (same as the main window), then groups sorted by item name:
 --   [|Copper G1   Ready ]  [|Copper G2   Waiting 3:41]  [|Tin G1   Idle]
 -- a coloured edge in the item's colour, the group, its status and timer, and a thin bar along the bottom that is
 -- full while the group is ready and drains as the respawn gets closer.  On the right, aligned to the right edge:
@@ -60,8 +60,9 @@ local function UrgencyColor(left)
     return 1, 1, 1
 end
 
--- reused scratch tables for the urgency sort (no garbage per second)
-local sortOrder, sortRank, sortLeft, sortItems, idleItems = {}, {}, {}, {}, {}
+-- reused scratch tables for item-name ordering (no per-refresh sort records)
+local sortOrder, sortRank, sortLeft, sortName, sortKey, sortGroup, sortItems, idleItems =
+    {}, {}, {}, {}, {}, {}, {}, {}
 
 -- Collects what the bar shows from the same source as the table (GT.BuildMainItems).
 -- Returns: number of chips (records are in recs), total groups, bags text, gold text, count item id, idle groups hidden.
@@ -85,14 +86,19 @@ function GT.BuildMiniBarData()
         idleHidden = total - k
         items, total = idleItems, k
     end
-    -- optional: most urgent first (READY, then the shortest timer, then idle), so the chips that matter are never
-    -- hidden behind "+N more".  Sorted BEFORE the MAX_ITEMS cut.  Ties keep the table's order.
-    if total > 1 and cfgOpt.miniSortUrgency ~= false then
+    -- Items are always grouped alphabetically. The optional urgency order is only within each item.
+    -- Sort BEFORE the MAX_ITEMS cut so each item stays together on the bar and in the Groups frame.
+    if total > 1 then
+        local urgency = cfgOpt.miniSortUrgency ~= false
         local order = sortOrder
         for i = 1, total do order[i] = i end
         for i = total + 1, #order do order[i] = nil end
         for i = 1, total do
             local it = items[i]
+            local def = GT.nodes[it.key]
+            sortName[i] = string.lower((def and def.label) or it.key or "")
+            sortKey[i] = it.key or ""
+            sortGroup[i] = it.gi or i
             local rank, left
             if (it.ready or 0) > 0 then rank, left = 0, 0
             elseif it.minLeft then rank, left = 1, it.minLeft
@@ -100,10 +106,15 @@ function GT.BuildMiniBarData()
             sortRank[i], sortLeft[i] = rank, left
         end
         table.sort(order, function(a, b)
-            local ra, rb = sortRank[a], sortRank[b]
-            if ra ~= rb then return ra < rb end
-            local la, lb = sortLeft[a], sortLeft[b]
-            if la ~= lb then return la < lb end
+            if sortName[a] ~= sortName[b] then return sortName[a] < sortName[b] end
+            if sortKey[a] ~= sortKey[b] then return sortKey[a] < sortKey[b] end
+            if urgency then
+                local ra, rb = sortRank[a], sortRank[b]
+                if ra ~= rb then return ra < rb end
+                local la, lb = sortLeft[a], sortLeft[b]
+                if la ~= lb then return la < lb end
+            end
+            if sortGroup[a] ~= sortGroup[b] then return sortGroup[a] < sortGroup[b] end
             return a < b
         end)
         for i = 1, total do sortItems[i] = items[order[i]] end
@@ -158,6 +169,8 @@ function GT.BuildMiniBarData()
     local countId = def and (def.countId or def.id)
     if countId and GetItemCount then
         bags = "< |cffffd100" .. (GetItemCount(countId) or 0) .. "|r"     -- "<" opens the strip to the left
+    else
+        bags = "<"                                  -- nothing picked ("All checked"): the "<" still opens the strip
     end
     local gold = GT.SessionGoldText and GT.SessionGoldText(true)
     if gold == "" then gold = nil end
@@ -233,21 +246,21 @@ local function PaintChipBackgrounds(f)
     -- chips were 0.9 when the bar background was 0.95: scale them with the slider (100 % = 0.95)
     local chipA = math.min(1, 0.9 * a / 0.95)
     for _, chip in ipairs(f.chips or {}) do chip.bg:SetVertexColor(c[1], c[2], c[3], chipA) end
-    if f.bagChip then f.bagChip.bg:SetVertexColor(c[1], c[2], c[3], chipA) end
+    for _, chip in ipairs(f.popChips or {}) do chip.bg:SetVertexColor(c[1], c[2], c[3], chipA) end
 end
 
 -- Bar background: the skin paints the frame with colour alpha * gtSkinAlpha, so only that factor is changed here.
 -- The border follows it, so a see-through bar does not keep a hard outline.
 local function PaintBarBackground(f)
     if not f then return end
-    local a = BgAlpha()
+    local a = f.barHidden and 0 or BgAlpha()      -- Groups frame mode: the bar itself is invisible
     f.gtSkinAlpha = a / 0.95                     -- skin bg alpha is ~0.95 (0.98 on some skins): 100 % = the skin's own look
     if GT.SkinFrame then GT.SkinFrame(f, "bg") end
     local br, bg, bb = unpack((GT.colors and GT.colors.border) or { 0, 0, 0, 1 })
     f.gtBorderAlpha = math.min(1, a)             -- kept, so a skin repaint does not bring the solid border back
     f:SetBackdropBorderColor(br, bg, bb, math.min(1, a))
     -- the item dropdown, XP, "<" / ">" and "x" buttons follow the same opacity (their text stays solid)
-    for _, b in ipairs({ f.dropdown, f.xpBtn, f.bagsBtn, f.pagePrev, f.pageNext, f.closeBtn }) do
+    for _, b in ipairs({ f.dropdown, f.xpBtn, f.bagsBtn, f.pagePrev, f.pageNext, f.closeBtn, f.switchBtn }) do
         if b then
             b.gtSkinAlpha = a / 0.95
             b.gtBorderAlpha = math.min(1, a)
@@ -255,6 +268,22 @@ local function PaintBarBackground(f)
         end
     end
     PaintChipBackgrounds(f)
+    -- the groups frame (Groups frame mode) is a panel of its own: it follows the same opacity, and so do its buttons
+    local gf = f.groupsFrame
+    if gf then
+        local ga = BgAlpha()
+        gf.gtSkinAlpha = ga / 0.95
+        gf.gtBorderAlpha = math.min(1, ga)
+        if GT.SkinFrame then GT.SkinFrame(gf, "bg") end
+        gf:SetBackdropBorderColor(br, bg, bb, math.min(1, ga))
+        for _, b in ipairs({ gf.dropdown, gf.xpBtn, gf.colsPrev, gf.colsNext, gf.closeBtn, gf.switchBtn }) do
+            if b then
+                b.gtSkinAlpha = ga / 0.95
+                b.gtBorderAlpha = math.min(1, ga)
+                if GT.SkinFrame then GT.SkinFrame(b, "button") end
+            end
+        end
+    end
     if f.secondary then
         f.secondary.gtSkinAlpha = 0
         f.secondary.gtBorderAlpha = 0
@@ -271,7 +300,7 @@ local function FadeTarget(f)
     local c = GT.cfg and GT.cfg()
     if not c or not (c.miniFadeCombat or c.miniFadeMouse) then return 1 end
     -- the mouse over the bar (or its open dropdown / bags strip) always shows it fully
-    if f:IsMouseOver() or f.bagsOpen or (f.dropdown and f.dropdown.list and f.dropdown.list:IsShown()) then return 1 end
+    if f:IsMouseOver() or f.bagsOpen or (f.groupsFrame and f.groupsFrame:IsShown() and f.groupsFrame:IsMouseOver()) or (f.dropdown and f.dropdown.list and f.dropdown.list:IsShown()) then return 1 end
     local faded = false
     if c.miniFadeCombat and (InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player"))) then faded = true end
     if c.miniFadeMouse then faded = true end       -- (the mouse is not over it: checked above)
@@ -303,6 +332,23 @@ end
 function GT:OpenMainFrame()
     if self.main and not self.main:IsShown() then self:SetMinimized(false) end
     if self.Tip then self.Tip:Hide() end
+end
+
+-- Normal bar <-> Groups frame: the "G" button on the bar and the "B" button in the frame header call this.
+function GT:SetBarMode(mode)
+    if mode ~= "bar" and mode ~= "groups" then return end
+    GT.cfg().miniBarMode = mode
+    if self.Tip then self.Tip:Hide() end
+    self:UpdateMiniBar()
+end
+
+local function ModeTip(btn, text)
+    btn:HookScript("OnEnter", function(b)
+        GT.Tip:SetOwner(b, "ANCHOR_BOTTOM")
+        GT.Tip:AddLine(GT.TR(text), 1, 1, 1)
+        GT.Tip:Show()
+    end)
+    btn:HookScript("OnLeave", function() GT.Tip:Hide() end)
 end
 
 local function NewChip(f)
@@ -549,6 +595,200 @@ local function StatusText(r, withCount)
     return s
 end
 
+-- "+N more": hover lists every group that is not on the bar right now (name left, status / timer right); click = next page.
+-- Layout stores which records are on screen (f.moreBase / f.moreShown / f.moreN).
+local function ShowMoreTip(owner)
+    local f = GT.bar
+    if not f then return end
+    local base, shown, n = f.moreBase or 0, f.moreShown or 0, f.moreN or 0
+    local tip = GT.Tip
+    tip:SetOwner(owner, "ANCHOR_BOTTOM")
+    tip:AddLine(GT.TRF("+%d more", math.max(0, n - shown)), 1, 0.82, 0)
+    local MAXL, listed = 30, 0
+    for i = 1, n do
+        if i <= base or i > base + shown then
+            listed = listed + 1
+            if listed > MAXL then
+                tip:AddLine(GREY .. GT.TRF("+%d more", n - shown - MAXL) .. "|r", 0.6, 0.6, 0.6)
+                break
+            end
+            local r = recs[i]
+            tip:AddDoubleLine(r.label, StatusText(r, false), r.lr, r.lg, r.lb, 1, 1, 1)
+        end
+    end
+    if (f.morePages or 1) > 1 then tip:AddLine(GT.TR("Click: next page"), 0.6, 0.6, 0.6) end
+    tip:Show()
+end
+
+-- ---------------------------------------------------------------- groups frame (option miniBarMode = "groups")
+-- In Groups frame mode this frame replaces the bar and shows every group as a chip (same colours, timers and tooltips as the bar's chips).
+local POP_H, POP_GAP = 18, 3          -- compact chips in the frame (the bar's own chips are CELL_H high, GAP apart)
+-- columns picked from the number of chips: roughly square, at most 4 wide (6 for a very long list)
+local function AutoCols(m)
+    local c = math.ceil(math.sqrt(m * 1.8))
+    return math.max(1, math.min(m > 40 and 6 or 4, c, m))
+end
+
+local function PopChip(f, i)
+    local pc = f.popChips[i]
+    if pc then return pc end
+    pc = CreateFrame("Frame", nil, f.groupsFrame)
+    pc:SetHeight(POP_H)
+    pc:EnableMouse(true)
+    pc:SetScript("OnEnter", function(s)
+        s.hovered = true
+        if GT.cfg().miniChipTip ~= false then ShowChipTip(s) end
+    end)
+    pc:SetScript("OnLeave", function(s) s.hovered = false; GT.Tip:Hide() end)
+    pc:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then GT:OpenMainFrame() end
+    end)
+    pc.bg = pc:CreateTexture(nil, "BACKGROUND")
+    pc.bg:SetAllPoints()
+    pc.bg:SetTexture(FLAT)
+    pc.edge = pc:CreateTexture(nil, "ARTWORK")
+    pc.edge:SetTexture(FLAT)
+    pc.edge:SetPoint("TOPLEFT"); pc.edge:SetPoint("BOTTOMLEFT")
+    pc.edge:SetWidth(EDGE_W)
+    pc.prog = pc:CreateTexture(nil, "ARTWORK")
+    pc.prog:SetTexture(FLAT)
+    pc.prog:SetPoint("BOTTOMLEFT", pc, "BOTTOMLEFT", EDGE_W, 0)
+    pc.prog:SetHeight(PROG_H)
+    pc.label = GT.Font(pc, nil, "OVERLAY", "GameFontHighlightSmall")
+    pc.label:SetPoint("LEFT", pc, "LEFT", EDGE_W + TEXT_PAD, 1)
+    pc.label:SetJustifyH("LEFT")
+    pc.label:SetWordWrap(false)
+    pc.status = GT.Font(pc, nil, "OVERLAY", "GameFontHighlightSmall")
+    pc.status:SetJustifyH("LEFT")
+    pc.status:SetWordWrap(false)
+    pcall(GT.ApplyLangFont, pc)
+    f.popChips[i] = pc
+    PaintChipBackgrounds(f)
+    return pc
+end
+
+local function HideGroupsFrame(f)
+    if not f.groupsActive then return end              -- nothing shown: nothing to do (this runs every refresh)
+    f.groupsActive = false
+    f.gfN = nil                                        -- the frame is laid out again the next time it opens
+    if f.groupsFrame then f.groupsFrame:Hide() end
+    for _, pc in ipairs(f.popChips or {}) do pc.hovered = nil; pc:Hide() end
+    f.groupsOpen = false
+end
+
+-- the info block under the chips (what the normal bar shows besides the chips): defined further down, where the
+-- bag icons and the session summary tooltip are known
+local UpdateGroupsInfo
+
+-- fills and places the frame (called from Layout every refresh in Groups frame mode; the bar itself is hidden then)
+-- The frame carries what the normal bar carries (minus fps / ping): the item dropdown, the XP button and an "x" in a
+-- header row, then the group chips (or one line of text: the XP line while XP mode is on / a note when there are no
+-- groups), then one footer row with the bag items and the gold.
+local HEAD_H = 26                        -- header row: item dropdown, XP button, title
+local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
+    local gf = f.groupsFrame
+    if not gf then return end
+    if not f.groupsOpen then
+        if gf:IsShown() then
+            gf:Hide()
+            for _, pc in ipairs(f.popChips) do pc.hovered = nil; pc.placed = nil; pc:Hide() end
+        end
+        f.gfN = nil
+        return
+    end
+    local PADX, TOPH = 8, HEAD_H + 5     -- side padding; the chips start below the header band and its divider
+    local xpMode = line ~= nil            -- one line of text (the XP line, or the "nothing here" note) instead of the chips
+    local ui = GatherTimesDB and GatherTimesDB._ui
+    -- chips per line: what the "<" ">" buttons saved (3 to 10), else picked from the number of groups
+    local setCols = ui and tonumber(ui.groupsCols)
+    local cols = setCols and math.max(1, math.min(math.floor(setCols), math.max(n, 1))) or AutoCols(n)
+    local btnOn = (GT.MiniXP and GT.MiniXP.ButtonShown()) and true or false
+    local xpOn = (btnOn and GT.MiniXP.IsOn()) and true or false
+    gf.xpBtn:SetShown(btnOn)
+    if gf.xpBtn.gtActive ~= xpOn then GT:SetButtonActive(gf.xpBtn, xpOn) end
+    local pos = ui and ui.groupsPos
+    -- size, anchors and chip places only change when the number of groups, the chip size or the saved place changes;
+    -- everything else is refreshed every second below (texts and colours)
+    local relayout = f.gfN ~= n or f.gfCellW ~= cellW or f.gfStatusW ~= statusW or f.gfPos ~= pos or f.gfCols ~= cols
+        or f.gfXp ~= xpMode or f.gfBtn ~= btnOn
+    if relayout then
+        f.gfN, f.gfCellW, f.gfStatusW, f.gfPos, f.gfCols, f.gfXp, f.gfBtn = n, cellW, statusW, pos, cols, xpMode, btnOn
+        local rows = xpMode and 0 or math.ceil(n / cols)
+        gf.title:SetText(string.format("(%d)", n))
+        -- the count sits right after the dropdown (after the XP button when it is shown)
+        gf.title:ClearAllPoints()
+        gf.title:SetPoint("LEFT", btnOn and gf.xpBtn or gf.dropdown, "RIGHT", 6, 0)
+        local titleW = math.ceil(gf.title:GetStringWidth() or 60)
+        -- dropdown, XP, (N), the < > pair, then room for the B and x on the right
+        gf.headW = PADX + DD_W + (btnOn and (4 + XP_BTN_W) or 0) + 6 + titleW + 6 + 34 + 12 + 43
+        gf.gridW = xpMode and 0 or (PADX * 2 + cols * cellW + (cols - 1) * POP_GAP)   -- the frame is as wide as its content
+        gf.chipsH = xpMode and (TOPH + 16) or (TOPH + rows * (POP_H + POP_GAP) - POP_GAP)
+        gf.colsPrev:SetShown(not xpMode); gf.colsNext:SetShown(not xpMode)     -- no chips to arrange in XP / note mode
+        gf.xpText:ClearAllPoints()
+        gf.xpText:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -(TOPH + 1))
+        gf.lastH = nil
+        gf.hint:Hide()
+        if not gf.dragging then
+            gf:ClearAllPoints()
+            if pos and tonumber(pos.x) and tonumber(pos.y) then
+                -- the position the person dragged it to (kept in screen pixels, so a bar scale change does not move it)
+                local sc = gf:GetEffectiveScale()
+                gf:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x / sc, pos.y / sc)
+            else
+                -- default place: top centre, just under the fps / ping panel (or at the top edge when that is off)
+                local ref = (f.secondary and f.secondary:IsShown()) and f.secondary or f
+                gf:SetPoint("TOP", ref, "BOTTOM", 0, -2)
+            end
+        end
+    end
+    if xpMode then
+        GT.SetTextIfChanged(gf.xpText, line)
+        gf.xpText:Show()
+        gf.gridW = PADX * 2 + math.min(640, math.ceil(gf.xpText:GetStringWidth() or 100) + 2)
+    else
+        gf.xpText:Hide()
+    end
+    local statusX = cellW - TEXT_PAD - statusW
+    local shown = xpMode and 0 or n
+    for i = 1, shown do
+        local pc, r = PopChip(f, i), recs[i]
+        pc.rec = r
+        if relayout or not pc.placed then
+            pc.placed = true
+            local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
+            pc:ClearAllPoints()
+            pc:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX + col * (cellW + POP_GAP), -(TOPH + row * (POP_H + POP_GAP)))
+            pc:SetSize(cellW, POP_H)
+            pc.status:ClearAllPoints()
+            pc.status:SetPoint("LEFT", pc, "LEFT", statusX, 1)
+        end
+        pc.label:SetTextColor(r.lr, r.lg, r.lb)
+        pc.status:SetTextColor(r.sr, r.sg, r.sb)
+        pc.edge:SetVertexColor(r.lr, r.lg, r.lb, 1)
+        if r.frac then
+            if r.pr then pc.prog:SetVertexColor(r.pr, r.pg, r.pb, 1) else pc.prog:SetVertexColor(r.sr, r.sg, r.sb, 0.9) end
+            pc.prog:SetWidth(math.max(1, (cellW - EDGE_W) * r.frac))
+            pc.prog:Show()
+        else
+            pc.prog:Hide()
+        end
+        GT.SetTextIfChanged(pc.label, r.label)
+        GT.SetTextIfChanged(pc.status, StatusText(r, auto))
+        pc:Show()
+    end
+    for i = shown + 1, #f.popChips do f.popChips[i].hovered = nil; f.popChips[i].placed = nil; f.popChips[i]:Hide() end
+    -- the footer row (bag items left, session gold right) and the auto-fit size: as wide as the widest row
+    local footH, needW = 0, 0
+    if UpdateGroupsInfo then footH, needW = UpdateGroupsInfo(f, gf, PADX) end
+    local W = math.max(gf.gridW or 0, gf.headW or 0, needW + PADX * 2)
+    if gf.curW ~= W then gf.curW = W; gf:SetWidth(W) end
+    local H = gf.chipsH + footH + PADX
+    if gf.lastH ~= H then gf.lastH = H; gf:SetHeight(H) end
+    gf:Show()
+    -- the goal progress strip (XP / gold / skill goals) runs along the bottom edge of the frame, as it did on the bar
+    if GT.MiniXP and GT.MiniXP.UpdateGoalBar then pcall(GT.MiniXP.UpdateGoalBar, gf) end
+end
+
 -- Session summary tooltip on the gold text (same text as the Show summary panel / chat summary). Right-click resets the session.
 -- It is the add-on's own tooltip (GT.Tip), which is shared: when the mouse goes back onto the bar, the bar's own
 -- OnEnter shows its tip in its place, so the summary goes away by itself; OnLeave hides it as well.
@@ -616,15 +856,10 @@ end
 -- Fills the strip with every ticked item.  Returns the strip's width (0 when there is nothing to show).
 local function BuildStrip(f)
     local n, width = 0, 0
-    -- only the rows the Nodes frame is showing (its herb / ore filter and this-zone view), and only the ticked ones.
-    -- Before the Nodes frame has been built, every ticked node is used.
-    local shownIn
-    if GT.nodesListed then
-        shownIn = {}
-        for _, k in ipairs(GT.nodesListed) do shownIn[k] = true end
-    end
+    -- every item ticked in the Nodes panel (not only the one picked in the dropdown, and not filtered by the
+    -- herb / ore view or the this-zone view of the Nodes frame)
     for _, key in ipairs(GT.order) do
-        if GT.IsEnabled(key) and (not shownIn or shownIn[key]) then
+        if GT.IsEnabled(key) then
             local def = GT.nodes[key]
             local id = def.countId or def.id                  -- Thorium counts Arcane Crystal
             local have = GetItemCount and (GetItemCount(id) or 0) or 0
@@ -657,6 +892,124 @@ local function PlaceStrip(f, stripW, edge)
     end
 end
 
+-- ---------------------------------------------------------------- info block of the groups frame
+-- Under the chips, in ONE row: the items in the bags (icon and number) and, right-aligned, the session gold (hover:
+-- the session summary, right-click twice: reset).  No fps / ping line here (the normal bar has it).
+UpdateGroupsInfo = function(f, gf, PADX)
+    local info = gf.info
+    if not info then
+        info = { items = {} }
+        info.sep = gf:CreateTexture(nil, "ARTWORK")
+        info.sep:SetTexture(FLAT)
+        info.sep:SetVertexColor(0.35, 0.35, 0.35, 0.8)
+        info.sep:SetHeight(1)
+        info.gold = GT.Font(gf, nil, "OVERLAY", "GameFontNormalSmall")
+        info.gold:SetJustifyH("RIGHT"); info.gold:SetWordWrap(false)
+        local hit = CreateFrame("Frame", nil, gf)
+        hit:EnableMouse(true)
+        hit:SetScript("OnEnter", function(sf) ShowSummaryTip(sf) end)
+        hit:SetScript("OnLeave", function() GT.Tip:Hide() end)
+        hit:SetScript("OnMouseUp", function(sf, button)
+            if button ~= "RightButton" then return end
+            if GetTime() - resetArmed <= RESET_CONFIRM then
+                resetArmed = 0
+                GT.ResetSessionStats()
+            else
+                resetArmed = GetTime()
+            end
+            ShowSummaryTip(sf)
+        end)
+        info.hit = hit
+        gf.bagId, gf.bagHave, gf.bagN = {}, {}, 0
+        pcall(GT.ApplyLangFont, gf)
+        gf.info = info
+    end
+
+    local gold = GT.SessionGoldText and GT.SessionGoldText(true)
+    if gold == "" then gold = nil end
+
+    -- the ticked items with something in the bags; the layout is redone only when this changes
+    local cnt, changed = 0, false
+    for _, key in ipairs(GT.order) do
+        if GT.IsEnabled(key) then
+            local def = GT.nodes[key]
+            local id = def.countId or def.id
+            local have = GetItemCount and (GetItemCount(id) or 0) or 0
+            if have > 0 then
+                cnt = cnt + 1
+                if gf.bagId[cnt] ~= id or gf.bagHave[cnt] ~= have then
+                    gf.bagId[cnt], gf.bagHave[cnt] = id, have
+                    changed = true
+                end
+            end
+        end
+    end
+    if gf.bagN ~= cnt then gf.bagN = cnt; changed = true end
+
+    if not (gold or cnt > 0) then
+        info.sep:Hide(); info.gold:Hide(); info.hit:Hide()
+        for _, it in ipairs(info.items) do it:Hide() end
+        gf.infoTop, gf.infoNeedW = nil, 0
+        return 0, 0
+    end
+
+    -- ONE row under the chips: the bag items (icon and number) from the left, the session gold right-aligned.
+    -- The frame widens to fit it.
+    local top = gf.chipsH + 4
+    local goldW = 0
+    if gold then
+        GT.SetTextIfChanged(info.gold, GOLD .. gold .. "|r")
+        goldW = math.ceil(info.gold:GetStringWidth() or 0)
+        info.gold:Show()
+    else
+        info.gold:Hide(); info.hit:Hide()
+    end
+    local rowY = top + 5
+    if gf.infoTop ~= top or changed or gf.infoGoldW ~= goldW or gf.infoHasGold ~= (gold ~= nil) then
+        gf.infoTop, gf.infoGoldW, gf.infoHasGold = top, goldW, gold ~= nil
+        info.sep:ClearAllPoints()
+        info.sep:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -top)
+        info.sep:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -PADX, -top)
+        info.sep:Show()
+        local x = PADX
+        if gold then
+            info.gold:ClearAllPoints()
+            info.gold:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -PADX, -(rowY + 1))
+            info.hit:ClearAllPoints()
+            info.hit:SetPoint("TOPLEFT", info.gold, "TOPLEFT", -4, 3)
+            info.hit:SetPoint("BOTTOMRIGHT", info.gold, "BOTTOMRIGHT", 4, -3)
+            info.hit:Show()
+        end
+        for k = 1, cnt do
+            local it = info.items[k]
+            if not it then
+                it = CreateFrame("Frame", nil, gf)
+                it.icon = it:CreateTexture(nil, "ARTWORK")
+                it.icon:SetSize(STRIP_ICON, STRIP_ICON)
+                it.icon:SetPoint("LEFT", it, "LEFT", 0, 0)
+                it.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+                it.count = GT.Font(it, nil, "OVERLAY", "GameFontHighlightSmall")
+                it.count:SetPoint("LEFT", it.icon, "RIGHT", STRIP_GAP, 0)
+                it.count:SetJustifyH("LEFT"); it.count:SetWordWrap(false)
+                pcall(GT.ApplyLangFont, it)
+                info.items[k] = it
+            end
+            it.icon:SetTexture(ItemIcon(gf.bagId[k]))
+            it.count:SetText(tostring(gf.bagHave[k]))
+            local w = STRIP_ICON + STRIP_GAP + math.ceil(it.count:GetStringWidth() or 8)
+            it:SetSize(w, 16)
+            it:ClearAllPoints()
+            it:SetPoint("TOPLEFT", gf, "TOPLEFT", x, -rowY)
+            it:Show()
+            x = x + w + ITEM_GAP + 3
+        end
+        for k = cnt + 1, #info.items do info.items[k]:Hide() end
+        local itemsW = cnt > 0 and (x - PADX - (ITEM_GAP + 3)) or 0
+        gf.infoNeedW = itemsW + ((cnt > 0 and gold) and 14 or 0) + goldW
+    end
+    return 4 + 5 + 16, gf.infoNeedW or 0           -- height below the chips, width the row needs
+end
+
 function GT:ToggleBagsStrip()
     local f = self.bar
     if not f then return end
@@ -664,15 +1017,46 @@ function GT:ToggleBagsStrip()
     self:UpdateMiniBar()
 end
 
+-- Groups frame mode hides the bar itself: no background, no controls, only a 1 px strip is left so that the fps / ping
+-- panel (which hangs under the bar's edge) stays where it is.  Back to the normal bar when the mode is switched.
+local function SetBarHidden(f, hidden)
+    hidden = hidden and true or false
+    if (f.barHidden or false) == hidden then return end
+    f.barHidden = hidden
+    f:SetHeight(hidden and 1 or BAR_H)
+    f:EnableMouse(not hidden)
+    if not hidden then
+        f.dropdown:Show()
+        f.closeBtn:Show()
+        f.switchBtn:Show()
+    end
+    PaintBarBackground(f)
+    if GT.BarDock then GT.BarDock.Sync() end         -- the game frames make room for the strip that is left
+end
+
+local function HidePinnedBar(f)
+    f.dropdown:Hide(); f.xpBtn:Hide(); f.bagsBtn:Hide(); f.itemIcon:Hide()
+    f.gold:Hide(); f.goldHit:Hide(); f.closeBtn:Hide(); f.switchBtn:Hide()
+    f.note:Hide(); f.noteHit:Hide(); f.pagePrev:Hide(); f.pageNext:Hide(); f.xpLine:Hide()
+    for _, chip in ipairs(f.chips) do chip.blink = nil; chip.hovered = nil; chip:Hide() end
+    f.blinkCount = 0
+    f.bagsOpen = false
+    HideStrip(f)
+    for _, l in ipairs(f.goalLines or {}) do l.bg:Hide(); l.fill:Hide() end   -- the goal strip is on the frame now
+end
+
 local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     -- the usable width in the bar's own units (the bar is anchored edge to edge of the screen)
     local availW = UIParent:GetWidth() * UIParent:GetEffectiveScale() / f:GetEffectiveScale()
+    -- Groups frame mode (switched with the "G" / "B" buttons): the bar is hidden and the frame replaces it
+    local pinned = (GT.cfg().miniBarMode == "groups") and f.groupsFrame ~= nil
+    SetBarHidden(f, pinned)
 
     -- while the strip is open the arrow turns to ">" (click to close); the numbers are in the strip
     if bags and f.bagsOpen then bags = ">" end
 
     -- right side, from the right edge: red "x", gold, bags, then the strip (when open)
-    local right = 3 + BTN_W + 4
+    local right = 3 + BTN_W + 4 + BTN_W + 4          -- the red "x" and the "G" (Groups frame) button
     local goldW = gold and Measure(f.gold, GOLD .. gold .. "|r") or 0
     f.gold:SetShown(gold ~= nil)
     if gold then
@@ -760,26 +1144,8 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
         end
     end
 
-    -- bag space chip: red "Bags: N" while the free slots are at or below the limit (Minimize settings > Chips)
-    local bagChip = f.bagChip
-    local bagFree = GT.BagWarning and GT.BagWarning()
-    if bagChip and bagFree then
-        local text = GT.TRF("Bags: %d", bagFree)
-        bagChip.free = bagFree
-        bagChip.text:SetText(text)
-        local w = math.ceil(EDGE_W + TEXT_PAD + Measure(bagChip.text, text) + TEXT_PAD)
-        bagChip:SetSize(w, CELL_H)
-        bagChip:ClearAllPoints()
-        bagChip:SetPoint("RIGHT", f, "RIGHT", -(right + MID_GAP), 0)
-        right = right + MID_GAP + w
-        bagChip:Show()
-    elseif bagChip then
-        bagChip:Hide()
-        if GT.Tip.owner == bagChip then GT.Tip:Hide() end
-    end
-
     -- goal progress: a thin strip along the bottom edge, in the gathering view and in XP mode (GatherTimes_XP\MiniXP.lua)
-    if GT.MiniXP and GT.MiniXP.UpdateGoalBar then pcall(GT.MiniXP.UpdateGoalBar, f) end
+    if GT.MiniXP and GT.MiniXP.UpdateGoalBar and not pinned then pcall(GT.MiniXP.UpdateGoalBar, f) end
 
     -- the XP button shows whether XP mode is on; XP mode replaces the chips with one line of XP information
     -- the XP button: shown or hidden by "Show XP button" (Minimize settings > XP); hiding it also turns XP mode off
@@ -794,6 +1160,15 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
         for _, chip in ipairs(f.chips) do chip.blink = nil; chip:Hide() end
         f.note:Hide()
         f.pagePrev:Hide(); f.pageNext:Hide()
+        if pinned then
+            -- Groups frame mode: the XP line is shown inside the frame
+            f.groupsActive = true
+            f.groupsOpen = true
+            UpdateGroupsFrame(f, n, 0, 0, false, GT.MiniXP.LineText())
+            HidePinnedBar(f)
+            return
+        end
+        HideGroupsFrame(f)
         local lineW = availW - lead - right - MID_GAP
         f.xpLine:ClearAllPoints()
         f.xpLine:SetPoint("LEFT", f, "LEFT", lead + 2, 0)
@@ -859,7 +1234,14 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     local pagerW = 4 + PAGE_BTN_W + 2 + PAGE_BTN_W                -- gap + "<" + gap + ">"
     local function Fit(k) return k * cellW + (k - 1) * GAP end
     local perPage, pages = n, 1
-    if n > 0 and (n < total or Fit(n) > room) then
+    local groupsMode, grpW = false, 0
+    if pinned then
+        -- Groups frame mode: the bar is replaced; every group is a chip in the frame
+        groupsMode = true
+        -- (no "Groups" button any more: the frame is always open)
+        perPage, pages = 0, 1
+        f.page = 1
+    elseif n > 0 and (n < total or Fit(n) > room) then
         perPage = 0
         for k = n, 1, -1 do
             if Fit(k) + GAP + noteW + pagerW + 4 <= room then perPage = k; break end
@@ -868,10 +1250,12 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
         if perPage == 0 then perPage = n end
         pages = math.max(1, math.ceil(n / perPage))
     end
+    if not groupsMode then HideGroupsFrame(f) end
     if (f.page or 1) < 1 then f.page = pages end          -- "<" on the first page: wrap to the last
     if (f.page or 1) > pages then f.page = 1 end          -- ">" on the last page (or fewer pages now): first page
     local base = ((f.page or 1) - 1) * perPage                      -- records before this page
     local shown = math.max(0, math.min(perPage, n - base))
+    f.moreBase, f.moreShown, f.moreN, f.morePages = base, shown, n, pages
 
     local y = -(BAR_H - CELL_H) / 2
     local statusX = cellW - TEXT_PAD - statusW        -- left edge of the status column: the same in every chip
@@ -931,7 +1315,7 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     -- the note: nothing learned here, or the groups that did not fit (with the page buttons)
     f.note:ClearAllPoints()
     f.pagePrev:Hide(); f.pageNext:Hide()
-    if total == 0 then
+    if total == 0 and not groupsMode then
         f.note:SetJustifyH("LEFT")
         f.note:SetPoint("LEFT", f, "LEFT", lead + 2, 0)
         f.note:SetWidth(math.max(20, room))
@@ -939,6 +1323,17 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
         local msg = (idleHidden or 0) > 0 and "No groups running or ready." or "No spots learned in this zone yet - gather something."
         f.note:SetText(GREY .. GT.TR(msg) .. "  " .. GT.TR("Right-click the bar to open the main frame.") .. "|r")
         f.note:Show()
+    elseif groupsMode then
+        f.note:Hide()
+        f.groupsActive = true
+        f.groupsOpen = true
+        local line
+        if total == 0 then      -- nothing to list: the note goes into the frame
+            local msg = (idleHidden or 0) > 0 and "No groups running or ready." or "No spots learned in this zone yet - gather something."
+            line = GREY .. GT.TR(msg) .. "|r"
+        end
+        UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
+        HidePinnedBar(f)
     elseif shown < total then
         -- fixed place: the "<" ">" buttons sit at the right end of the chip area and "+N more" right before them,
         -- so they stay where they are whatever the number of chips on the page
@@ -962,20 +1357,35 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     else
         f.note:Hide()
     end
+    -- hover / click area over "+N more"
+    if f.noteHit then
+        if total > 0 and shown < total and f.note:IsShown() then
+            f.noteHit:ClearAllPoints()
+            f.noteHit:SetPoint("TOPLEFT", f.note, "TOPLEFT", -4, 3)
+            f.noteHit:SetPoint("BOTTOMRIGHT", f.note, "BOTTOMRIGHT", 4, -3)
+            f.noteHit:Show()
+        else
+            f.noteHit:Hide()
+        end
+    end
 end
 
--- The bar's dropdown shows the main window's entries (the nodes checked in the Nodes panel that have spots in this
--- zone) and the same pick (_ui.mainItem), so the two always agree.
+-- The bar and Groups frame dropdowns mirror the main window's item list and checked-item selection.
 function GT:SyncBarDropdown()
     local f, m = self.bar, self.main
     if not (f and f.dropdown and m and m.dropdown) then return end
-    local items, index = m.dropdown.items, m._ddIndex
-    if f.dropdown._src ~= items then
-        f.dropdown._src = items
-        f.dropdown:SetItems(items)
-        f.dropdown.selected = nil
+    local items, label = m.dropdown.items, m.dropdown.multiLabel
+    -- the bar's dropdown and the one in the Groups frame header
+    for _, dd in ipairs({ f.dropdown, f.groupsFrame and f.groupsFrame.dropdown or false }) do
+        if dd then
+            if dd._src ~= items then
+                dd._src = items
+                dd:SetItems(items)
+                dd.selected = nil
+            end
+            if dd.multiLabel ~= label then dd:SetMultiLabel(label) end
+        end
     end
-    if index and f.dropdown.selected ~= index then f.dropdown:SetSelected(index) end
 end
 
 
@@ -1027,9 +1437,9 @@ function GT:CreateMiniBar()
     f.perfText = secondary.perfText
 
     -- item dropdown, before the first group
-    f.dropdown = self:CreateDropdown(f, DD_W, DD_H, { GT.TR("All checked") }, function(index)
-        GT:PickMainItem(index)
-    end, 12, DD_ROW_H)
+    f.dropdown = self:CreateDropdown(f, DD_W, DD_H, { GT.TR("All checked") }, function(index, _, checked)
+        GT:PickMainItem(index, checked)
+    end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end })
     f.dropdown:SetPoint("LEFT", f, "LEFT", PAD, 0)
     f.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown(); GT:SyncBarDropdown() end)
 
@@ -1062,6 +1472,121 @@ function GT:CreateMiniBar()
         GT:UpdateMiniBar()
     end)
     f.pagePrev:Hide(); f.pageNext:Hide()
+
+    -- Groups frame (option miniBarMode = "groups"): replaces the hidden bar (Layout shows it instead of the chips)
+    f.popChips = {}
+    local gf = self:CreateFlatFrame("GatherTimesBarGroups", f, 100, 60)
+    gf:SetFrameStrata("DIALOG")
+    gf:SetFrameLevel(f:GetFrameLevel() + 20)
+    gf:EnableMouse(true)
+    -- drag it anywhere (by its title band or the gaps between chips); the place is remembered (_ui.groupsPos).
+    -- Right-click on it puts it back under the button.
+    gf:SetMovable(true)
+    gf:SetClampedToScreen(true)
+    gf:RegisterForDrag("LeftButton")
+    gf:SetScript("OnDragStart", function(s) s.dragging = true; s:StartMoving() end)
+    gf:SetScript("OnDragStop", function(s)
+        s:StopMovingOrSizing()
+        s.dragging = false
+        local ui = GatherTimesDB and GatherTimesDB._ui
+        local left, top = s:GetLeft(), s:GetTop()
+        if ui and left and top then
+            local sc = s:GetEffectiveScale()
+            ui.groupsPos = { x = left * sc, y = top * sc }
+        end
+        s:ClearAllPoints()
+        local pos = ui and ui.groupsPos
+        if pos then s:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x / s:GetEffectiveScale(), pos.y / s:GetEffectiveScale()) end
+    end)
+    gf:SetScript("OnMouseUp", function(s, button)
+        if button == "RightButton" and not s.dragging then
+            local ui = GatherTimesDB and GatherTimesDB._ui
+            if ui then ui.groupsPos = nil end
+            GT:UpdateMiniBar()
+        end
+    end)
+    gf.title = GT.Font(gf, nil, "OVERLAY", "GameFontNormalSmall")
+    gf.title:SetJustifyH("RIGHT")
+    gf.hint = GT.Font(gf, nil, "OVERLAY", "GameFontDisableSmall")
+    gf.hint:SetPoint("LEFT", gf.title, "RIGHT", 10, 0)
+    gf.hint:SetText(GT.TR("Drag to move, right-click to reset"))
+    -- header row: the same item dropdown and XP button as on the bar (they share the pick and the XP mode with it)
+    gf.dropdown = self:CreateDropdown(gf, DD_W, DD_H, { GT.TR("All checked") }, function(index, _, checked)
+        GT:PickMainItem(index, checked)
+    end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end })
+    gf.dropdown:SetPoint("TOPLEFT", gf, "TOPLEFT", 6, -3)
+    gf.dropdown.list:SetFrameLevel(math.max(50, gf:GetFrameLevel() + 30))      -- above the chips and the footer
+    gf.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown(); GT:SyncBarDropdown() end)
+    gf.xpBtn = self:CreateFlatButton(gf, "XP", XP_BTN_W, DD_H)
+    gf.xpBtn:SetPoint("LEFT", gf.dropdown, "RIGHT", 4, 0)
+    gf.xpBtn:SetScript("OnClick", function()
+        if GT.MiniXP then GT.MiniXP.SetOn(not GT.MiniXP.IsOn()) end
+        GT:UpdateMiniBar()
+    end)
+    gf.xpBtn:HookScript("OnEnter", function(b)
+        if GT.MiniXP then GT.MiniXP.ShowTip(b) end
+    end)
+    gf.xpBtn:HookScript("OnLeave", function() GT.Tip:Hide() end)
+    gf.xpBtn:Hide()
+    -- the red "x" of the bar: closes it (and with it the frame)
+    gf.closeBtn = self:CreateFlatButton(gf, "x", BTN_W, BTN_W)
+    gf.closeBtn:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -3, -4)
+    gf.closeBtn:SetScript("OnClick", function() GT:CloseBar() end)
+    local function PaintGfX() gf.closeBtn.label:SetTextColor(1, 0.2, 0.2) end
+    PaintGfX()
+    GT:RegisterSkinUpdater(PaintGfX)
+    -- "B": back to the normal bar
+    gf.switchBtn = self:CreateFlatButton(gf, "B", BTN_W, BTN_W)
+    gf.switchBtn:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -(3 + BTN_W + 4), -4)
+    gf.switchBtn:SetScript("OnClick", function() GT:SetBarMode("bar") end)
+    ModeTip(gf.switchBtn, "Switch to the normal bar")
+    -- "<" ">": chips per line, 3 to 10 (saved in _ui.groupsCols; until the first click the number follows the group count)
+    local function StepCols(delta)
+        local ui = GatherTimesDB and GatherTimesDB._ui
+        if not ui then return end
+        local cur = tonumber(ui.groupsCols) or math.max(3, AutoCols(f.gfN or 3))
+        ui.groupsCols = math.max(3, math.min(10, math.floor(cur) + delta))
+        f.gfCols = nil                                      -- lay the chips out again right now
+        GT:UpdateMiniBar()
+        if gf.colsPrev:IsMouseOver() then gf.colsPrev:GetScript("OnEnter")(gf.colsPrev)
+        elseif gf.colsNext:IsMouseOver() then gf.colsNext:GetScript("OnEnter")(gf.colsNext) end   -- tooltip shows the new number
+    end
+    local function ColsTip(b)
+        GT.Tip:SetOwner(b, "ANCHOR_BOTTOM")
+        GT.Tip:AddLine(GT.TRF("Chips per line: %d", f.gfCols or 0), 1, 1, 1)
+        GT.Tip:AddLine(GT.TR("3 to 10"), 0.6, 0.6, 0.6)
+        GT.Tip:Show()
+    end
+    gf.colsPrev = self:CreateFlatButton(gf, "<", 16, BTN_W)
+    gf.colsPrev:SetPoint("LEFT", gf.title, "RIGHT", 6, 0)
+    gf.colsPrev:SetScript("OnClick", function() StepCols(-1) end)
+    gf.colsNext = self:CreateFlatButton(gf, ">", 16, BTN_W)
+    gf.colsNext:SetPoint("LEFT", gf.colsPrev, "RIGHT", 2, 0)
+    gf.colsNext:SetScript("OnClick", function() StepCols(1) end)
+    for _, b in ipairs({ gf.colsPrev, gf.colsNext }) do
+        b:HookScript("OnEnter", ColsTip)
+        b:HookScript("OnLeave", function() GT.Tip:Hide() end)
+    end
+    -- XP mode: the hero / pet XP line takes the place of the chips
+    gf.xpText = GT.Font(gf, nil, "OVERLAY", "GameFontHighlightSmall")
+    gf.xpText:SetJustifyH("LEFT")
+    gf.xpText:SetWordWrap(false)
+    gf.xpText:Hide()
+    -- header band: a faint lighter strip with a divider under it, so the controls read as one title bar
+    gf.headBg = gf:CreateTexture(nil, "ARTWORK")
+    gf.headBg:SetTexture(FLAT)
+    gf.headBg:SetVertexColor(1, 1, 1, 0.06)
+    gf.headBg:SetPoint("TOPLEFT", gf, "TOPLEFT", 1, -1)
+    gf.headBg:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -1, -1)
+    gf.headBg:SetHeight(HEAD_H - 1)
+    gf.headLine = gf:CreateTexture(nil, "ARTWORK")
+    gf.headLine:SetTexture(FLAT)
+    gf.headLine:SetVertexColor(1, 1, 1, 0.14)
+    gf.headLine:SetHeight(1)
+    gf.headLine:SetPoint("TOPLEFT", gf, "TOPLEFT", 1, -HEAD_H)
+    gf.headLine:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -1, -HEAD_H)
+    gf:Hide()
+    f.groupsFrame = gf
     f.gold = GT.Font(f, nil, "OVERLAY", "GameFontNormalSmall")
     -- XP mode: all the hero / pet XP information in one line, in place of the chips (GatherTimes_XP\MiniXP.lua)
     f.xpLine = GT.Font(f, nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1086,37 +1611,6 @@ function GT:CreateMiniBar()
     f.itemIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     f.itemIcon:Hide()
 
-    -- bag space chip (Layout shows it while the bags are nearly full): red edge, hover tip, right-click opens the main window
-    local bagChip = CreateFrame("Frame", nil, f)
-    bagChip:SetHeight(CELL_H)
-    bagChip:EnableMouse(true)
-    bagChip.bg = bagChip:CreateTexture(nil, "BACKGROUND")
-    bagChip.bg:SetAllPoints()
-    bagChip.bg:SetTexture(FLAT)
-    bagChip.edge = bagChip:CreateTexture(nil, "ARTWORK")
-    bagChip.edge:SetTexture(FLAT)
-    bagChip.edge:SetPoint("TOPLEFT"); bagChip.edge:SetPoint("BOTTOMLEFT")
-    bagChip.edge:SetWidth(EDGE_W)
-    bagChip.edge:SetVertexColor(1, 0.2, 0.2, 1)
-    bagChip.text = GT.Font(bagChip, nil, "OVERLAY", "GameFontHighlightSmall")
-    bagChip.text:SetPoint("LEFT", bagChip, "LEFT", EDGE_W + TEXT_PAD, 1)
-    bagChip.text:SetJustifyH("LEFT")
-    bagChip.text:SetWordWrap(false)
-    bagChip.text:SetTextColor(1, 0.35, 0.3)
-    bagChip:SetScript("OnEnter", function(s)
-        GT.Tip:SetOwner(s, "ANCHOR_BOTTOM")
-        GT.Tip:AddLine(GT.TR("Bag space"), 1, 0.82, 0)
-        GT.Tip:AddLine(GT.TRF("%d free slots", s.free or 0), 1, 1, 1)
-        GT.Tip:Show()
-    end)
-    bagChip:SetScript("OnLeave", function() GT.Tip:Hide() end)
-    bagChip:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" then GT:OpenMainFrame() end
-    end)
-    pcall(GT.ApplyLangFont, bagChip)
-    bagChip:Hide()
-    f.bagChip = bagChip
-
     -- hover area over the gold text: shows the session summary tooltip
     local hit = CreateFrame("Frame", nil, f)
     hit:EnableMouse(true)
@@ -1134,6 +1628,19 @@ function GT:CreateMiniBar()
     end)
     hit:Hide()
     f.goldHit = hit
+
+    -- hover area over "+N more": lists the groups that are not on the bar; click goes to the next page
+    local more = CreateFrame("Frame", nil, f)
+    more:EnableMouse(true)
+    more:SetScript("OnEnter", function(sf) ShowMoreTip(sf) end)
+    more:SetScript("OnLeave", function() GT.Tip:Hide() end)
+    more:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then GT:OpenMainFrame(); return end
+        f.page = (f.page or 1) + 1
+        GT:UpdateMiniBar()
+    end)
+    more:Hide()
+    f.noteHit = more
     GT:RegisterSkinUpdater(function() PaintBarBackground(f) end)
     PaintBarBackground(f)
 
@@ -1145,6 +1652,11 @@ function GT:CreateMiniBar()
     local function PaintCloseX() closeBtn.label:SetTextColor(1, 0.2, 0.2) end
     PaintCloseX()
     GT:RegisterSkinUpdater(PaintCloseX)
+    -- "G": switch to the Groups frame (the bar is hidden, the frame replaces it)
+    f.switchBtn = self:CreateFlatButton(f, "G", BTN_W, BTN_W)
+    f.switchBtn:SetPoint("RIGHT", f, "RIGHT", -(3 + BTN_W + 4), 0)
+    f.switchBtn:SetScript("OnClick", function() GT:SetBarMode("groups") end)
+    ModeTip(f.switchBtn, "Switch to the Groups frame")
 
     PaintBarBackground(f)                          -- the "<" and "x" buttons exist now: give them the bar opacity too
 
@@ -1186,6 +1698,13 @@ function GT:CreateMiniBar()
                 end
             end
         end
+        if s.groupsOpen and tipAcc == 0 then               -- same for the chips in the groups frame
+            for _, pc in ipairs(s.popChips) do
+                if pc.hovered and pc:IsShown() and pc:IsMouseOver() and GT.cfg().miniChipTip ~= false then
+                    ShowChipTip(pc, true)
+                end
+            end
+        end
         acc = acc + elapsed
         if acc < 1 then return end
         acc = 0
@@ -1195,6 +1714,15 @@ function GT:CreateMiniBar()
         end
         if s.goldHit and s.goldHit:IsShown() and s.goldHit:IsMouseOver() and GT.Tip.owner == s.goldHit then
             ShowSummaryTip(s.goldHit)                   -- keep the numbers live while it is open
+        end
+        -- the same two tooltips on the Groups frame's own XP button and gold text
+        local gfr = s.groupsFrame
+        if gfr and gfr:IsShown() then
+            if GT.MiniXP and gfr.xpBtn:IsShown() and gfr.xpBtn:IsMouseOver() and GT.Tip.owner == gfr.xpBtn then
+                GT.MiniXP.ShowTip(gfr.xpBtn)
+            end
+            local gh = gfr.info and gfr.info.hit
+            if gh and gh:IsShown() and gh:IsMouseOver() and GT.Tip.owner == gh then ShowSummaryTip(gh) end
         end
     end)
     -- the game frames make room while the bar is shown and return when it goes away (UI\BarDock.lua)
@@ -1206,6 +1734,8 @@ function GT:CreateMiniBar()
     end)
     f:SetScript("OnHide", function()
         f.bagsOpen = false                              -- the strip closes with the bar
+        f.groupsOpen = false                            -- and so does the groups frame
+        if f.groupsFrame then f.groupsFrame:Hide() end
         if GT.BarDock then GT.BarDock.Sync() end
     end)
     f:Hide()

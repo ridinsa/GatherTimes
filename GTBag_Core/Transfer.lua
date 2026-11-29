@@ -82,6 +82,15 @@ local function MoveAll(items, label, dest)
     local sent = 0
     for i = 1, total do
         local it = items[i]
+        local live = ns.ItemInfo and ns.ItemInfo(it.bag, it.slot)
+        if not (live and live.id == it.id and not live.locked) then
+            Say(string.format("%s: an item changed, stopped after %s.", label, Stacks(sent)))
+            return
+        end
+        if ns.IsPinned and ns.IsPinned(live.id) then
+            Say(string.format("%s: a pinned item blocked the transfer after %s.", label, Stacks(sent)))
+            return
+        end
         if not pcall(use, it.bag, it.slot) then
             Say(string.format("%s: a move failed, stopped after %s.", label, Stacks(sent)))
             return

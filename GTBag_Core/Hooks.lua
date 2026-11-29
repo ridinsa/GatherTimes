@@ -110,6 +110,7 @@ init:SetScript("OnEvent", function(self, event, name)
     if event == "PLAYER_LOGIN" then HookBlizzardBags(); return end
     if name ~= ADDON then return end
     GTBagDB = GTBagDB or {}
+    if ns.SanitizeDB then ns.SanitizeDB() end
     if (tonumber(GTBagDB.schemaVersion) or 0) < 1 then
         GTBagDB.ignoreEmpty = false
         GTBagDB.schemaVersion = 1

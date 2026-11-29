@@ -1,7 +1,7 @@
 -- MainTable.lua : the Excel-style grid in the main window
 -- Columns: Group | Status | Timer.  Rows are groups in the CURRENT zone:
---   * one item picked in the main dropdown -> ALL its groups, G1 .. Gn (no item name), timer or not
---   * "All checked"                        -> ALL groups of ALL checked items with spots here, with the item name
+--   * one item selected -> ALL its groups, G1 .. Gn (no item name), timer or not
+--   * multiple items selected -> their groups with the item name; "All checked" selects every enabled item
 -- The table grows and shrinks with the number of rows up to 9; more than 9 scroll (mouse wheel + thin bar).
 local _, GT = ...
 
@@ -101,8 +101,8 @@ local function BuildSingle(key, mapID)
     return itemsOut, spots      -- already in G1, G2, ... order
 end
 
--- ALL CHECKED: every group of every item ticked in the Nodes panel that has learned spots in this zone,
--- with the item name.  Groups with a running timer first (ready, then soonest), idle groups after.
+-- Checked items: every group of each selected, ticked node type with learned spots in this zone, with its item name.
+-- Groups with a running timer first (ready, then soonest), idle groups after.
 local checkedBase = {}
 local function CheckedCmp(a, b)
     local aRun, bRun = (a.ready + a.waiting) > 0, (b.ready + b.waiting) > 0
@@ -115,14 +115,14 @@ local function CheckedCmp(a, b)
     end
     return a.ord < b.ord
 end
-local function BuildChecked(mapID)
+local function BuildChecked(mapID, selected)
     poolN = 0
     wipe(checkedBase)
     local n, nItems, nGroups, spots = 0, 0, 0, 0
     if mapID then
         local present = GT:NodesInZone(mapID)        -- only items with spots here (no empty group data is created)
         for _, key in ipairs(GT.order) do
-            if present[key] and GT.IsEnabled(key) then
+            if present[key] and GT.IsEnabled(key) and (not selected or selected[key] == true) then
                 local res = GT.ComputeGroups(key, mapID)
                 if #res.groups > 0 then
                     nItems = nItems + 1
@@ -165,11 +165,17 @@ local function BuildChecked(mapID)
     return itemsOut, summary
 end
 
--- returns items, now, picked item key (or nil for "all"), summary text
+-- returns items, now, picked item key (nil for checked-item mode), summary text
 local function BuildItems()
     local mapID = C_Map.GetBestMapForUnit("player")
     local now = GetServerTime()
-    local only = GatherTimesDB._ui.mainItem          -- picked in the main-window dropdown ("all" = every checked node)
+    local ui = GatherTimesDB._ui
+    local selected = type(ui.mainItems) == "table" and ui.mainItems or nil
+    if selected then
+        local items, summary = BuildChecked(mapID, selected)
+        return items, now, nil, summary
+    end
+    local only = ui.mainItem          -- legacy single-item selection; "all" means every checked node
     if only == "all" or not GT.nodes[only] then only = nil end
     if only then
         local items, spots = BuildSingle(only, mapID)

@@ -403,7 +403,7 @@ end
 -- rests on the map without a blip tooltip it hands the mouse to the world for a moment, and stays there while a unit is
 -- under the cursor (mob / NPC / player tooltip), otherwise it swaps back to probing the blips.
 do
-    local DWELL, acc, since = 0.3, 0, 0     -- how long the cursor must rest with nothing under it before the world gets the mouse
+    local DWELL, acc, since = 0.15, 0, 0   -- shorter handoff delay for mob / NPC / player tooltips; pin tooltips keep the map active
     local lastX, lastY = 0, 0
     local MOVE_PX = 3                     -- the cursor counts as moving after this many pixels
     local auto = CreateFrame("Frame")

@@ -1,0 +1,72 @@
+-- GTTips : the game's unit tooltip (mouse over a mob, NPC or player) stays while the cursor is on the unit, and hides
+-- after the time set in Settings > General ("Unit tooltip hides after"), counted from the moment the cursor leaves it.
+-- A load-on-demand module of GatherTimes (Core\Modules.lua, key "tips").  Switch: /gt module tips on | off.
+-- Command:  /gttips          show the setting
+--           /gttips 2        set it to 2 seconds (0 to 60; the same value as the slider)
+local GT = _G.GatherTimesAddon
+if not GT then return end
+
+local CHECK_EVERY = 0.1
+local shownGuid                 -- the unit the tooltip is showing, by GUID
+local leftAt                    -- when the cursor stopped being on that unit (nil while it is on it)
+local acc = 0
+
+local function Seconds()
+    local c = GT.cfg and GT.cfg()
+    return (c and tonumber(c.tipSecs)) or 1
+end
+
+-- polls while a world unit tooltip is up
+local watcher = CreateFrame("Frame")
+watcher:Hide()
+watcher:SetScript("OnUpdate", function(self, elapsed)
+    acc = acc + elapsed
+    if acc < CHECK_EVERY then return end
+    acc = 0
+    if not GameTooltip:IsShown() or not shownGuid then
+        self:Hide()
+        return
+    end
+    -- the cursor is still on the unit: keep the tooltip
+    if UnitGUID("mouseover") == shownGuid then
+        leftAt = nil
+        return
+    end
+    leftAt = leftAt or GetTime()
+    if GetTime() - leftAt >= Seconds() then
+        GameTooltip:Hide()
+    end
+end)
+
+-- the game's mouse-over tooltip is owned by the world (UIParent / WorldFrame); tooltips that other parts of GatherTimes
+-- put on a unit (the HUD markers) have their own owner and are left alone
+GameTooltip:HookScript("OnTooltipSetUnit", function(tt)
+    if not GT.ModuleEnabled("tips") then return end
+    local owner = tt:GetOwner()
+    if owner ~= UIParent and owner ~= WorldFrame then return end
+    local _, unit = tt:GetUnit()
+    local guid = unit and UnitGUID(unit)
+    if not guid then return end
+    shownGuid = guid
+    leftAt = nil
+    watcher:Show()
+end)
+
+GameTooltip:HookScript("OnHide", function()
+    shownGuid, leftAt, acc = nil, nil, 0
+    watcher:Hide()
+end)
+
+SLASH_GTTIPS1 = "/gttips"
+SlashCmdList["GTTIPS"] = function(msg)
+    msg = (msg or ""):match("^%s*(.-)%s*$")
+    local n = tonumber(msg)
+    if n then
+        local c = GT.cfg()
+        c.tipSecs = math.max(0, math.min(60, math.floor(n)))
+        GT.cprint(("Unit tooltip hides %d seconds after the cursor leaves the unit."):format(c.tipSecs))
+    else
+        GT.cprint(("Unit tooltip hides %d seconds after the cursor leaves the unit (%s)."):format(
+            Seconds(), GT.ModuleEnabled("tips") and "on" or "off"))
+    end
+end

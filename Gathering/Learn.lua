@@ -227,6 +227,7 @@ function GT.NormalizeGroupTimers()
             end
         end
         local drop = {}
+        local changed = false
         local now, timer = GetServerTime(), nodes[key].timer
         for _, e in pairs(byGroup) do
             table.sort(e.nodes, NewestFirst)
@@ -246,6 +247,7 @@ function GT.NormalizeGroupTimers()
                 if own and (math.abs(n.x - own.x) > 0.0001 or math.abs(n.y - own.y) > 0.0001) then
                     pcall(GT.RemoveTextTimer, n)
                     n.x, n.y = own.x, own.y
+                    changed = true
                 end
             end
         end
@@ -253,10 +255,13 @@ function GT.NormalizeGroupTimers()
             if drop[list[i]] then
                 pcall(GT.RemoveTextTimer, list[i])
                 table.remove(list, i)
+                changed = true
             end
         end
+        if changed and GT.InvalidateSpawnPins then GT.InvalidateSpawnPins() end
         end   -- if #list > 0
     end
+    GT.groupTimersDirty = false
 end
 
 -- ============================================================

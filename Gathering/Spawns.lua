@@ -67,6 +67,27 @@ local WARN_AT = math.floor(MAX_SPAWNS * 0.9)
 GT.HARD_MAX_SPAWNS = HARD_MAX
 local warnedStage = {}      -- [key] = last stage shown this session: near < full < hard
 local STAGE_RANK = { near = 1, full = 2, hard = 3 }
+function GT.PruneSpawnReferences(key, sid)
+    if type(sid) ~= "number" or sid <= 0 then return end
+    for _, timer in ipairs(GatherTimesDB[key] or {}) do
+        if type(timer) == "table" and timer.sid == sid then
+            timer.sid = nil
+        end
+    end
+    local gs = GT.cfg and GT.cfg() and GT.cfg().groupStore
+    if type(gs) == "table" then
+        for _, st in pairs(gs) do
+            if type(st) == "table" and type(st.of) == "table" then st.of[sid] = nil end
+        end
+    end
+    for _, spot in ipairs(GT.spawns[key] or {}) do
+        if type(spot) == "table" and type(spot.nexts) == "table" then
+            spot.nexts[sid] = nil
+            if not next(spot.nexts) then spot.nexts = nil end
+        end
+    end
+    if routeState.lastSid == sid then routeState.lastSid, routeState.lastTime = nil, 0 end
+end
 local function WarnSpawnLimit(key, stage, n)
     if (warnedStage[key] and STAGE_RANK[warnedStage[key]] or 0) >= STAGE_RANK[stage] then return end
     warnedStage[key] = stage
@@ -106,6 +127,7 @@ function GT.MergeSpawn(key, mapID, x, y)
     local sp = { sid = id, mapID = mapID, x = x, y = y, hits = 1, last = now }     -- sp.nexts is created by RegisterLoot when it is first needed
     list[#list + 1] = sp
     spawnBySid[id] = sp
+    if GT.InvalidateSpawnPins then GT.InvalidateSpawnPins() end
     if live then
         local m = idx0.maps[mapID]
         if not m then m = {}; idx0.maps[mapID] = m end
@@ -143,6 +165,7 @@ function GT.MergeSpawn(key, mapID, x, y)
         if oi then
             local old = table.remove(list, oi)
             spawnBySid[old.sid] = nil
+            GT.PruneSpawnReferences(key, old.sid)
             GT.spawnEvictions = GT.spawnEvictions + 1
             if live then
                 local m = idx0.maps[old.mapID]

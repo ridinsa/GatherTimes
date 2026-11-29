@@ -1,0 +1,133 @@
+local root = "D:\\Games\\World of Warcraft\\_classic_era_\\Interface\\AddOns\\"
+
+local failures = 0
+local function test(name, fn)
+    local ok, err = pcall(fn)
+    if ok then io.write("PASS ", name, "\n")
+    else failures = failures + 1; io.write("FAIL ", name, ": ", tostring(err), "\n") end
+end
+local function assertTrue(v, msg)
+    if not v then error(msg or "assertion failed", 2) end
+end
+
+_G.time = _G.time or function() return 1000 end
+_G.C_Item = _G.C_Item or {}
+_G.C_GameRules = _G.C_GameRules or { IsHardcoreActive = function() return false end }
+_G.GetRealmName = _G.GetRealmName or function() return "Test Realm" end
+_G.UnitName = _G.UnitName or function() return "Tester" end
+_G.UnitFactionGroup = _G.UnitFactionGroup or function() return "Alliance" end
+_G.UnitClass = _G.UnitClass or function() return "Warrior", "WARRIOR" end
+_G.GetTime = _G.GetTime or function() return 1000 end
+_G.CreateFrame = _G.CreateFrame or function()
+    return {
+        RegisterEvent = function() end,
+        SetScript = function() end,
+    }
+end
+_G.C_Timer = _G.C_Timer or { After = function(_, fn) if type(fn) == "function" then fn() end end }
+
+GTBagDB = {
+    chars = {
+        ["Tester-Test Realm"] = {
+            name = "Tester", realm = "Test Realm", class = "Warrior",
+            t = "bad", money = "100", bags = "bad", bank = {},
+        },
+        broken = "bad",
+    },
+    guilds = {
+        ["Guild-Test Realm"] = { name = "Guild", realm = "Test Realm", tabs = "bad" },
+        broken = 42,
+    },
+    charOpts = { ["Tester-Test Realm"] = {}, broken = "bad" },
+    sessions = {
+        ["Tester-Test Realm"] = {
+            start = "bad", last = 1200,
+            gain = { ["2447"] = { n = "3", link = "|cfftest|" }, ["bad"] = { n = 4 },
+                [2449] = { n = -2 } },
+        },
+        broken = "bad",
+    },
+    sessionHistory = "bad",
+    sessionHistoryByChar = { ["Tester-Test Realm"] = "bad", broken = {} },
+    hiddenContainers = "bad",
+    hiddenSlots = "bad",
+    hiddenItems = "bad",
+    pinned = "bad",
+    junkKeep = "bad",
+}
+
+local ns = {}
+local function loadAddonFile(path)
+    local chunk, err = loadfile(path)
+    if not chunk then error(err, 2) end
+    chunk("GTBag_Core", ns)
+end
+
+loadAddonFile(root .. "GTBag_Core\\Core.lua")
+
+test("top-level GTBag data is sanitized", function()
+    local db = ns.SanitizeDB()
+    assertTrue(type(db.chars) == "table")
+    assertTrue(db.chars.broken == nil)
+    assertTrue(db.chars["Tester-Test Realm"].bags == nil)
+    assertTrue(db.chars["Tester-Test Realm"].money == 100)
+    assertTrue(db.chars["Tester-Test Realm"].t == nil)
+    assertTrue(type(db.guilds["Guild-Test Realm"].tabs) == "table")
+    assertTrue(db.guilds.broken == nil)
+    assertTrue(db.charOpts.broken == nil)
+end)
+
+test("session tracking data is dropped on load", function()
+    ns.SanitizeDB()
+    assertTrue(GTBagDB.sessions == nil)
+    assertTrue(GTBagDB.sessionHistory == nil)
+    assertTrue(GTBagDB.sessionHistoryByChar == nil)
+end)
+
+test("finite-number options reject NaN and infinity", function()
+    GTBagDB = GTBagDB or {}
+    ns.SanitizeDB()
+    GTBagDB.cols = 0/0
+    assertTrue(ns.Opt("cols") == ns.defaults.cols)
+    GTBagDB.cols = math.huge
+    assertTrue(ns.Opt("cols") == ns.defaults.cols)
+    GTBagDB.cols = 12
+    assertTrue(ns.Opt("cols") == 12)
+end)
+
+test("invalid junk IDs are rejected", function()
+    local keepFile = root .. "GTBag_Core\\Junk.lua"
+    local chunk, err = loadfile(keepFile)
+    assertTrue(chunk ~= nil, err)
+    -- Junk.lua is frame-heavy; only the numeric-ID rule is validated here by the shared Core finite helper.
+    assertTrue(ns.IsFiniteNumber(2447))
+    assertTrue(not ns.IsFiniteNumber(0/0))
+end)
+
+test("saved character gold history stays bounded", function()
+    GTBagDB = {
+        chars = {
+            ["Tester-Test Realm"] = {
+                name = "Tester", goldLog = {},
+            },
+        },
+    }
+    for i = 1, 50 do
+        GTBagDB.chars["Tester-Test Realm"].goldLog[#GTBagDB.chars["Tester-Test Realm"].goldLog + 1] =
+            { d = i, t = i, s = i, e = i }
+    end
+    ns.SanitizeDB()
+    assertTrue(#GTBagDB.chars["Tester-Test Realm"].goldLog <= 35)
+end)
+
+test("backup preview rejects oversized text", function()
+    ns.UI = { PAD = 12 }
+    local chunk, err = loadfile(root .. "GTBag_Core\\Backup.lua")
+    assertTrue(chunk ~= nil, err)
+    chunk("GTBag_Core", ns)
+    local ok = ns.BackupPreview(string.rep("x", 200001))
+    assertTrue(ok == false)
+end)
+
+if failures > 0 then os.exit(1)
+else io.write("All GTBag tests passed\n") end

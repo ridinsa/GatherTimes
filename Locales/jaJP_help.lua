@@ -37,7 +37,7 @@ T.hud = H .. "ミニマップ HUD" .. E .. [[
 - プロフィール：複数の外観を保存、切替、削除できます。プロフィールは全キャラクターで共有され、設定はキャラクターごとに記憶されます。
 - 「プロフィールをリセット」で既定値に戻します。]]
 
-T.credits = H .. "GatherTimes 0.26.0" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
 
 作者：miRidinsa
 ウェブサイト：https://github.com/ridinsa/
@@ -45,11 +45,12 @@ T.credits = H .. "GatherTimes 0.26.0" .. E .. [[
 
 ]] .. H .. "ライブラリ" .. E .. [[
 
-- Change: mouse-look is removed; use the separate GTMouse addon. A GTMouse button beside the Minimap HUD button opens its settings.
-- Change: hover key is now Auto (default), Ctrl, Shift or Always.
-- Fix: HUD map tooltips no longer blink or vanish quickly, and the +/- zoom buttons stay hidden while the HUD is on.
-- Fix: the HUD Rings tab fits its window.
-- Fix: the HUD no longer fights GTMouse over the player arrow.
+- New: item dropdown search box, All / None buttons and colour marks.
+- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
+- New: GTTips module: the unit tooltip hides after a set time.
+- Change: Groups frame tidied up and sized to its content.
+- Fix: HUD map tooltips no longer lag behind the cursor.
+- Cleanup: unused code, settings and translations removed.
 
 ]] .. H .. "ランダム名" .. E .. [[
 

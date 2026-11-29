@@ -24,7 +24,7 @@ function ns.JunkKeepList()
 end
 function ns.JunkSetKeep(id, on)
     id = tonumber(id)
-    if not id then return false end
+    if not id or id ~= math.floor(id) or id < 1 or id > 99999999 then return false end
     Keep()[id] = on and true or nil
     return true
 end
@@ -91,7 +91,7 @@ function ns.SellJunk(auto, confirmed)
         return
     end
     if InCombatLockdown() then return end
-    local list, total = ns.JunkList()
+    local list = ns.JunkList()
     if #list == 0 then
         if not auto then print("|cffffd100GTBag|r: no junk to sell.") end
         return
@@ -100,9 +100,32 @@ function ns.SellJunk(auto, confirmed)
         StaticPopup_Show("GTBAG_SELL_MANY_JUNK", tostring(#list))
         return
     end
-    for _, e in ipairs(list) do use(e.bag, e.slot) end
-    print(string.format("|cffffd100GTBag|r: %ssold %d junk stack(s) for about %s. (The vendor's Buyback tab keeps the last 12.)",
-        auto and "auto-" or "", #list, ns.Money(total)))
+    -- auto-sell never sells more than the buyback tab keeps (BUYBACK_LIMIT): an item beyond that could not be bought
+    -- back, so the rest stay in the bags for a manual sale (which asks first)
+    local limit = auto and math.min(#list, BUYBACK_LIMIT) or #list
+    local sold, value = 0, 0
+    for i = 1, limit do
+        local e = list[i]
+        local info = ns.ItemInfo and ns.ItemInfo(e.bag, e.slot)
+        local price = info and info.link and select(11, ns.GetItemInfo(info.link)) or (info and select(11, ns.GetItemInfo(info.id)))
+        if info and info.id and info.quality == 0 and not info.locked
+            and not Keep()[info.id] and not (ns.IsPinned and ns.IsPinned(info.id))
+            and tonumber(price) and tonumber(price) > 0 then
+            -- the game gives no result for this call, so it counts as sold when it raised no error
+            if pcall(use, e.bag, e.slot) then
+                sold = sold + 1
+                value = value + e.price
+            end
+        end
+    end
+    local left = #list - limit
+    if sold == 0 then
+        if not auto then print("|cffffd100GTBag|r: nothing could be sold (the vendor window closed or the items changed).") end
+        return
+    end
+    print(string.format("|cffffd100GTBag|r: %ssold %d junk stack(s) for about %s. (The vendor's Buyback tab keeps the last %d.)%s",
+        auto and "auto-" or "", sold, ns.Money(value), BUYBACK_LIMIT,
+        left > 0 and string.format(" %d more left in the bags: sell them with Sell junk.", left) or ""))
 end
 
 -- optional: sell the grey items as soon as a vendor window opens.  Off by default; the keep list still applies.

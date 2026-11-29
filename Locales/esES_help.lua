@@ -37,7 +37,7 @@ Convierte el minimapa real en un gran mapa translúcido que ocupa la pantalla, c
 - Perfil: guardar varios aspectos, cambiar entre ellos o borrarlos. Los perfiles se comparten entre todos los personajes; cada personaje recuerda el suyo.
 - Restablecer perfil restaura los valores predeterminados.]]
 
-T.credits = H .. "GatherTimes 0.26.0" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
 
 Autor: miRidinsa
 Web: https://github.com/ridinsa/
@@ -45,11 +45,12 @@ Licencia: GNU GPL v3 o posterior (consulta el archivo LICENSE en la carpeta del 
 
 ]] .. H .. "Novedades" .. E .. [[
 
-- Change: mouse-look is removed; use the separate GTMouse addon. A GTMouse button beside the Minimap HUD button opens its settings.
-- Change: hover key is now Auto (default), Ctrl, Shift or Always.
-- Fix: HUD map tooltips no longer blink or vanish quickly, and the +/- zoom buttons stay hidden while the HUD is on.
-- Fix: the HUD Rings tab fits its window.
-- Fix: the HUD no longer fights GTMouse over the player arrow.
+- New: item dropdown search box, All / None buttons and colour marks.
+- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
+- New: GTTips module: the unit tooltip hides after a set time.
+- Change: Groups frame tidied up and sized to its content.
+- Fix: HUD map tooltips no longer lag behind the cursor.
+- Cleanup: unused code, settings and translations removed.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 

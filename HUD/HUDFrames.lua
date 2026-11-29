@@ -10,6 +10,30 @@ local managed = {}                  -- frame -> "deco" | "addon" | "tracking"
 local hookedShow = {}
 local cachedAddonFrames = {}
 local addonCacheStale = true
+local addonHideIndex, addonHideActive = 1, false
+local addonChildScanThread, mbbWidgetScanThread
+
+local SKIN_SCAN_BUDGET_MS, SKIN_SCAN_MAX_ITEMS = 0.75, 40
+local scanClock, scanStarted, scanProcessed
+
+local function BeginScanSlice()
+    scanClock = debugprofilestop
+    scanStarted = scanClock and scanClock()
+    scanProcessed = 0
+end
+
+local function ScanSliceSpent()
+    return scanProcessed >= SKIN_SCAN_MAX_ITEMS
+        or (scanClock and scanClock() - scanStarted >= SKIN_SCAN_BUDGET_MS)
+end
+
+local function CountScanItem()
+    scanProcessed = scanProcessed + 1
+end
+
+local function YieldScanIfSpent()
+    if ScanSliceSpent() then coroutine.yield() end
+end
 
 ---------------------------------------------------------------------------
 -- Frame hiding (decorations, SexyMap, minimap buttons)
@@ -54,6 +78,7 @@ end
 
 -- Re-hide anything we manage if another addon shows it while the HUD is up.
 -- (Stock tracking frames are always kept hidden: the HUD has its own tracking button.)
+local HideFrame
 local function ManagedShowHook(self)
     local kind = managed[self]
     if not kind then return end
@@ -66,7 +91,7 @@ local function ManagedShowHook(self)
     end
     if kind == "deco" or kind == "tracking"
        or (kind == "addon" and HUD.db.hideAddons) then
-        hidingNow = true; self:Hide(); hidingNow = false      -- our own re-hide, not another addon's
+        HideFrame(self, kind)
     end
 end
 
@@ -108,7 +133,7 @@ end
 -- Some frames refuse method calls from addons ("Wrong object type for function", "bad self"). One such frame must
 -- not abort the whole pass (an error while the HUD switches on makes ApplyHud roll the HUD back off), so every
 -- single frame goes through pcall and is skipped when it fails.
-local function HideFrame(f, kind)
+HideFrame = function(f, kind)
     local ok = pcall(HideFrameInner, f, kind)
     if not ok then hidingNow = false end
 end
@@ -133,10 +158,11 @@ local HideAddonFrames
 local function MatchesAddonName(name)
     if name:sub(1, 11) == "GatherTimes" or name:sub(1, 15) == "MiniMapTracking" then return false end
     local c = name:byte(1)
-    -- first letters of SexyMap / LibDBIcon10_ / MBB_ / MinimapButtonCollect, or the "...MinimapButton" suffix
+    -- common button prefixes: SexyMap, LibDBIcon, MBB, MinimapButtonButton, and MinimapButtonCollect
     if c == 83 or c == 76 or c == 77 then            -- S, L, M
         if name:sub(1, 7) == "SexyMap" or name:sub(1, 12) == "LibDBIcon10_"
-           or name:sub(1, 4) == "MBB_" or name:sub(1, 20) == "MinimapButtonCollect" then
+           or name:sub(1, 4) == "MBB_" or name:sub(1, 19) == "MinimapButtonButton"
+           or name:sub(1, 20) == "MinimapButtonCollect" then
             return true
         end
     end
@@ -151,6 +177,9 @@ local function CacheIfFrame(name)
     if type(f) == "table" and not cachedSet[f] and type(f.Hide) == "function" and type(f.IsShown) == "function" then
         cachedSet[f] = true
         cachedAddonFrames[#cachedAddonFrames + 1] = f
+        if HUD.IsActive() and HUD.db and HUD.db.hideAddons and not addonHideActive then
+            addonHideIndex, addonHideActive = #cachedAddonFrames, true
+        end
     end
 end
 
@@ -188,16 +217,78 @@ local function CacheMinimapChild(c)
     if okn and n and MatchesAddonName(n) then CacheIfFrame(n) end
 end
 
+local function CacheMinimapChildren(...)
+    for i = 1, select("#", ...) do
+        CacheMinimapChild(select(i, ...))
+        CountScanItem()
+        YieldScanIfSpent()
+    end
+end
+
+local function RunMinimapChildCacheScan()
+    CacheMinimapChildren(Minimap:GetChildren())
+end
+
+local function ProcessMinimapChildCacheSlice()
+    if not addonChildScanThread or ScanSliceSpent() then return end
+    local ok, err = coroutine.resume(addonChildScanThread)
+    if not ok then
+        addonChildScanThread = nil
+        error(err, 0)
+    end
+    if coroutine.status(addonChildScanThread) == "dead" then addonChildScanThread = nil end
+end
+
+local function IsAnchoredToMBB(frame, mainButton)
+    if frame == mainButton or not (frame.GetNumPoints and frame.GetPoint) then return false end
+    local ok, count = pcall(frame.GetNumPoints, frame)
+    if not ok or type(count) ~= "number" then return false end
+    for i = 1, count do
+        local okPoint, _, relativeTo = pcall(frame.GetPoint, frame, i)
+        if okPoint and relativeTo == mainButton then return true end
+    end
+    return false
+end
+
+local function ScanMBBWidgets(...)
+    local mainButton = rawget(_G, "MinimapButtonButtonButton")
+    if not mainButton then return end
+    for i = 1, select("#", ...) do
+        local frame = select(i, ...)
+        if IsAnchoredToMBB(frame, mainButton) then HideFrame(frame, "addon") end
+        CountScanItem()
+        YieldScanIfSpent()
+    end
+end
+
+local function RunMBBWidgetScan()
+    ScanMBBWidgets(UIParent:GetChildren())
+end
+
+local function ProcessMBBWidgetScanSlice()
+    if not mbbWidgetScanThread or ScanSliceSpent() then return end
+    local ok, err = coroutine.resume(mbbWidgetScanThread)
+    if not ok then
+        mbbWidgetScanThread = nil
+        error(err, 0)
+    end
+    if coroutine.status(mbbWidgetScanThread) == "dead" then mbbWidgetScanThread = nil end
+end
+
 local function RefreshAddonFrameCache()
     addonCacheStale = false
     wipe(cachedAddonFrames)
     wipe(cachedSet)
+    addonHideIndex, addonHideActive = 1, false
     -- quick, cheap sources first so the HUD is clean immediately
     local lib = _G.LibStub and _G.LibStub("LibDBIcon-1.0", true)
     if lib and lib.GetButtonList then
         for _, n in ipairs(lib:GetButtonList()) do CacheIfFrame("LibDBIcon10_" .. n) end
     end
-    EachArg(CacheMinimapChild, Minimap:GetChildren())
+    CacheIfFrame("MinimapButtonButtonButton")
+    addonChildScanThread = coroutine.create(RunMinimapChildCacheScan)
+    mbbWidgetScanThread = rawget(_G, "MinimapButtonButtonButton")
+        and UIParent and UIParent.GetChildren and coroutine.create(RunMBBWidgetScan) or nil
     if scanning then
         -- a scan is already running but the cache was just wiped: restart it so nothing it already passed is lost
         scanKey, scanRestarts = nil, 0
@@ -235,47 +326,129 @@ end
 local function SweepChildSafe(c) pcall(SweepChild, c) end
 local function SweepRegionSafe(r) pcall(SweepRegion, r) end
 
+local sweepAcc, sweepFull, sweepCount = 0, 0, -1
+local skinScanThread, skinScanActive = nil, false
+
+local function ProcessSkinObject(object, isRegion)
+    if isRegion then
+        SweepRegionSafe(object)
+    else
+        SweepChildSafe(object)
+    end
+    CountScanItem()
+    YieldScanIfSpent()
+end
+
+local function ProcessSkinObjects(isRegion, ...)
+    for i = 1, select("#", ...) do
+        ProcessSkinObject(select(i, ...), isRegion)
+    end
+end
+
+local function RunSkinScan()
+    -- Keep the API's returned objects on the coroutine stack instead of copying them into full temporary arrays.
+    ProcessSkinObjects(false, Minimap:GetChildren())
+    ProcessSkinObjects(true, Minimap:GetRegions())
+    sweepFull = 0
+end
+
+local function BeginSkinScan()
+    sweepLimit = (HUD.OrigWidth() or HUD.MINIMAP_BASE_SIZE) * 0.9
+    sweepFull = 0
+    skinScanThread = coroutine.create(RunSkinScan)
+    skinScanActive = true
+end
+
+local function ProcessSkinScanSlice()
+    if not skinScanThread or ScanSliceSpent() then return end
+    local ok, err = coroutine.resume(skinScanThread)
+    if not ok then
+        skinScanThread, skinScanActive = nil, false
+        error(err, 0)
+    end
+    if coroutine.status(skinScanThread) == "dead" then
+        skinScanThread = nil
+        skinScanActive = false
+    end
+end
+
+local function BeginCachedAddonHide()
+    if addonCacheStale then RefreshAddonFrameCache() end
+    addonHideIndex, addonHideActive = 1, true
+end
+
+local function ProcessCachedAddonHideSlice()
+    if not addonHideActive then return end
+    while addonHideIndex <= #cachedAddonFrames and not ScanSliceSpent() do
+        HideFrame(cachedAddonFrames[addonHideIndex], "addon")
+        addonHideIndex = addonHideIndex + 1
+        CountScanItem()
+    end
+    if addonHideIndex > #cachedAddonFrames then addonHideActive = false end
+end
+
 function HideAddonFrames()
     if not HUD.db.hideAddons then
         -- setting turned off while the HUD is up: give the addon frames back
+        addonHideActive, skinScanActive, skinScanThread = false, false, nil
+        addonChildScanThread, mbbWidgetScanThread = nil, nil
         for f in pairs(hidden) do
             if managed[f] == "addon" then f:Show(); hidden[f] = nil end
         end
         return
     end
-    if addonCacheStale then RefreshAddonFrameCache() end
-    for _, f in ipairs(cachedAddonFrames) do HideFrame(f, "addon") end
-
+    BeginScanSlice()
+    BeginCachedAddonHide()
+    ProcessCachedAddonHideSlice()
+    ProcessMBBWidgetScanSlice()
     if SkinScanEnabled() then
         -- Skins/borders/panels that an addon hung on the Minimap. Map pins (HereBeDragons, GatherMate2, TomTom)
         -- are small single-anchor frames, so they never match: anonymous frames need 2+ anchors or to be as
-        -- wide as the stock minimap, named frames only the latter.
-        sweepLimit = (HUD.OrigWidth() or HUD.MINIMAP_BASE_SIZE) * 0.9
-        EachArg(SweepChildSafe, Minimap:GetChildren())
-        EachArg(SweepRegionSafe, Minimap:GetRegions())
+        -- wide as the stock minimap, named frames only the latter. The immediate pass gets one bounded slice;
+        -- SkinSweep finishes the snapshot over later updates.
+        sweepCount = (Minimap:GetNumChildren() or 0) * 1000 + (Minimap:GetNumRegions() or 0)
+        sweepAcc, sweepFull = 0, 0
+        BeginSkinScan()
+        ProcessSkinScanSlice()
     end
 end
 
--- SexyMap and other skins can create or resize their frames and textures after the HUD came up, and the scan above
--- only ran when the HUD turned on. While the HUD is up, run it again every so often.
+-- SexyMap and other skins can create or resize their frames and textures after the HUD came up, so the scan above
+-- is continued in bounded slices and restarted when child counts change or the fallback interval expires.
 -- A new frame or texture on the Minimap shows up in its child / region count and is handled at the next 0.5 s
 -- check; a frame that was only resized is caught by the full pass every 4 s. Both intervals are stretched by the
 -- Performance level (Balanced x2, Lowest x3).
-local sweepAcc, sweepFull, sweepCount = 0, 0, -1
 function HUD.SkinSweep(dt)
-    if not (HUD.IsActive() and HUD.db and HUD.db.hideAddons and SkinScanEnabled()) then
+    if not (HUD.IsActive() and HUD.db and HUD.db.hideAddons) then
         sweepAcc, sweepFull, sweepCount = 0, 0, -1
+        addonHideActive, addonHideIndex = false, 1
+        skinScanActive, skinScanThread = false, nil
+        addonChildScanThread, mbbWidgetScanThread = nil, nil
         return
     end
-    sweepAcc = sweepAcc + (dt or 0)
-    local slow = HUD.PerfSlow()
-    if sweepAcc < 0.5 * slow then return end
-    sweepFull = sweepFull + sweepAcc
-    sweepAcc = 0
-    local count = (Minimap:GetNumChildren() or 0) * 1000 + (Minimap:GetNumRegions() or 0)
-    if count == sweepCount and sweepFull < 4 * slow then return end
-    sweepCount, sweepFull = count, 0
-    HideAddonFrames()
+    BeginScanSlice()
+    if SkinScanEnabled() then
+        dt = dt or 0
+        sweepAcc = sweepAcc + dt
+        local slow = HUD.PerfSlow()
+        if not skinScanActive then sweepFull = sweepFull + dt end
+        if sweepAcc >= 0.5 * slow then
+            sweepAcc = 0
+            local count = (Minimap:GetNumChildren() or 0) * 1000 + (Minimap:GetNumRegions() or 0)
+            if count ~= sweepCount or (not skinScanActive and sweepFull >= 4 * slow) then
+                sweepCount = count
+                BeginCachedAddonHide()
+                BeginSkinScan()
+            end
+        end
+    else
+        sweepAcc, sweepFull, sweepCount = 0, 0, -1
+        skinScanActive, skinScanThread = false, nil
+    end
+    ProcessCachedAddonHideSlice()
+    ProcessMBBWidgetScanSlice()
+    ProcessMinimapChildCacheSlice()
+    if skinScanActive then ProcessSkinScanSlice() end
 end
 
 local function HideDecorations()

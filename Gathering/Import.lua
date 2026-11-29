@@ -23,6 +23,7 @@ do
     local clock = debugprofilestop or function() return GetTime() * 1000 end
     local sliceStart = 0
     local running = false
+    local driver, importCoroutine
     function GT.ImportRunning()
         return running
     end
@@ -30,20 +31,27 @@ do
         if clock() - sliceStart > SLICE_MS then coroutine.yield() end
     end
 
+    local function DriveStep(self)
+        sliceStart = clock()
+        local ok, err = coroutine.resume(importCoroutine)
+        if not ok then
+            running, importCoroutine = false, nil
+            self:Hide()
+            GT.ReportError("GatherMate2 import", err)
+        elseif coroutine.status(importCoroutine) == "dead" then
+            running, importCoroutine = false, nil
+            self:Hide()
+        end
+    end
+
     local function Drive(co)
-        local driver = CreateFrame("Frame")
-        driver:SetScript("OnUpdate", function(self)
-            sliceStart = clock()
-            local ok, err = coroutine.resume(co)
-            if not ok then
-                self:SetScript("OnUpdate", nil)
-                running = false
-                GT.ReportError("GatherMate2 import", err)
-            elseif coroutine.status(co) == "dead" then
-                self:SetScript("OnUpdate", nil)
-                running = false
-            end
-        end)
+        if not driver then
+            driver = CreateFrame("Frame")
+            driver:SetScript("OnUpdate", DriveStep)
+            driver:Hide()
+        end
+        importCoroutine = co
+        driver:Show()
     end
 
     GT.ImportGatherMate2 = function(arg)
@@ -165,6 +173,7 @@ do
                             if nd.sid == sp.sid then nd.sid = imp.sid end
                         end
                         spawnBySid[sp.sid] = nil
+                        if GT.PruneSpawnReferences then GT.PruneSpawnReferences(key, sp.sid) end
                         for i = #list, 1, -1 do
                             if list[i] == sp then table.remove(list, i); break end
                         end

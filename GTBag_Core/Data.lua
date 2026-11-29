@@ -22,6 +22,7 @@ local function IdOf(link) return link and tonumber(link:match("item:(%d+)")) or 
 -- ---------------------------------------------------------------------------------------------- records
 local function DB()
     GTBagDB = GTBagDB or {}
+    if ns.SanitizeDB then ns.SanitizeDB() end
     if type(GTBagDB.chars) ~= "table" then GTBagDB.chars = {} end
     if type(GTBagDB.guilds) ~= "table" then GTBagDB.guilds = {} end
     if GTBagDB.goldVersion ~= 1 then
@@ -67,8 +68,6 @@ function ns.RefreshMyKey()
         end
         CopyKey(d.chars, old, new)
         CopyKey(d.charOpts, old, new)
-        CopyKey(d.sessions, old, new)
-        CopyKey(d.sessionHistoryByChar, old, new)
         CopyKey(d.pendingNicks, old, new)
 
         local function CopyPrefixed(tableValue, fromPrefix, toPrefix)
@@ -103,7 +102,7 @@ FoldTwin = function(d, from, to)
     end
     if a.nick and not b.nick then b.nick = a.nick end
     d.chars[from] = nil
-    for _, name in ipairs({ "charOpts", "sessions", "sessionHistoryByChar", "pendingNicks", "hiddenContainers" }) do
+    for _, name in ipairs({ "charOpts", "pendingNicks", "hiddenContainers" }) do
         local t = d[name]
         if type(t) == "table" then
             if t[to] == nil then t[to] = t[from] end
@@ -718,12 +717,16 @@ function ns.SaveMail()
                 if link then
                     local _, id, tex, count, quality = GetInboxItem(i, a)
                     items[#items + 1] = {
-                        id = IdOf(link) or (type(id) == "number" and id) or 0, count = count or 1, link = link,
+                        id = IdOf(link) or (type(id) == "number" and id) or 0,
+                        count = math.max(1, math.min(1000000, math.floor(tonumber(count) or 1))),
+                        link = link,
                         icon = tex, q = quality, from = sender, days = days or 30, t = now, cod = cod, idx = i, att = a,
                     }
+                    if #items >= 2000 then break end
                 end
             end
         end
+        if #items >= 2000 then break end
     end
     r.mail = { t = now, gold = gold, mails = mails, items = items }
     if ns.view.tab == "mail" then ns.Relayout() end
@@ -821,14 +824,17 @@ function ns.SaveGuildTab(tab)
     local g = ns.SaveGuildMeta()
     local td = g and g.tabs[tab]
     if not td or td.noView then return end
-    for slot = 1, GUILD_SLOTS do td[slot] = nil end
+    local slots = {}
     for slot = 1, GUILD_SLOTS do
         local link = GetGuildBankItemLink(tab, slot)
         if link then
             local tex, count, _, _, quality = GetGuildBankItemInfo(tab, slot)
-            td[slot] = { IdOf(link) or 0, count or 1, link, tex, type(quality) == "number" and quality or ns.QualityOf(link) }
+            local safeCount = math.max(1, math.min(1000000, math.floor(tonumber(count) or 1)))
+            slots[slot] = { IdOf(link) or 0, safeCount, link, tex,
+                type(quality) == "number" and quality or ns.QualityOf(link) }
         end
     end
+    for slot = 1, GUILD_SLOTS do td[slot] = slots[slot] end
     td.t, g.t = time(), time()
 end
 
@@ -964,6 +970,7 @@ ev:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
         if arg1 == ADDON then
             ev:UnregisterEvent("ADDON_LOADED")
+            if ns.SanitizeDB then ns.SanitizeDB() end
             -- the default window layout is applied once per install (first install, and when this layout was introduced):
             -- later changes you make are kept.  /gtbag layout or Settings > Apply default layout does it again.
             GTBagDB = type(GTBagDB) == "table" and GTBagDB or {}

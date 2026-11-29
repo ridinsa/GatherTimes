@@ -3,10 +3,10 @@
 -- sure only one panel is open at a time.  Everything here is about the minimized bar (UI\MiniBar.lua, UI\BarDock.lua).
 -- Tabs (same look as Settings):
 --   Bar    : always show, summary, bar size and opacity, fading (combat / mouse away)
---   Chips  : group chips, urgency colours, blink and bag warnings
+--   Chips  : bar mode, group chips, urgency colours and blink
 --   XP     : the XP button and what its line shows, level-up alerts
 --   Goals  : the goal boxes shown on the bar
---   Pings  : what shows on the second bar (fps, pings, memory), the red-ping sound and its repeat delay
+--   Pings  : what shows on the second bar (fps and pings), the red-ping sound and its repeat delay
 -- Every setting keeps its saved key and default. Options with no effect right now are greyed out.
 local _, GT = ...
 GT.panelBuilders = GT.panelBuilders or {}
@@ -232,6 +232,28 @@ GT.panelBuilders.Minimize = function(panel, content)
         FadeOn)
 
     ---------------------------------------------------------------- Chips
+    Heading(chips, "Bar mode")
+    local normalBarCheck, groupsFrameCheck
+    normalBarCheck = Check(chips, "Normal bar",
+        function() return cfg().miniBarMode ~= "groups" end,
+        function(v)
+            cfg().miniBarMode = v and "bar" or "groups"
+            normalBarCheck:Refresh()
+            groupsFrameCheck:Refresh()
+            Touch()
+        end,
+        "Show the minimized bar with its paged group chips.")
+
+    groupsFrameCheck = Check(chips, "Groups frame",
+        function() return cfg().miniBarMode == "groups" end,
+        function(v)
+            cfg().miniBarMode = v and "groups" or "bar"
+            normalBarCheck:Refresh()
+            groupsFrameCheck:Refresh()
+            Touch()
+        end,
+        "Replace the minimized bar with a frame that shows every group.")
+
     Heading(chips, "Group chips")
     -- auto width: each chip is sized to its text and shows the node count; off: only Gx and the timer
     Check(chips, "Auto width (show node count)",
@@ -249,13 +271,13 @@ GT.panelBuilders.Minimize = function(panel, content)
         end,
         "On: hover a group chip to see the timer of every node you took in that group.")
 
-    Check(chips, "Sort chips by urgency",
+    Check(chips, "Urgency within each item",
         function() return cfg().miniSortUrgency ~= false end,
         function(v)
             cfg().miniSortUrgency = v
             Touch()
         end,
-        "On: the chips on the minimized bar are sorted by soonest ready (READY first, then the shortest timer), so the most useful chips are always visible instead of hiding behind \"+N more\". Off: the chips follow the table's order.")
+        "Item chips are always grouped alphabetically by item name. On: groups within each item sort by urgency (READY first, then the shortest timer). Off: groups follow G1, G2, ... order.")
 
     Check(chips, "Hide idle groups",
         function() return cfg().miniHideIdle == true end,
@@ -313,26 +335,6 @@ GT.panelBuilders.Minimize = function(panel, content)
         function(v) return GT.TRF("%d sec", v) end,
         "The progress bar of a waiting group turns red when its timer is at or below this many seconds. Needs Urgency colors.",
         UrgencyOn)
-
-    -- bag space warning (Gathering\BagSpace.lua): an alert and a red chip on the bar
-    Check(chips, "Bag space warning",
-        function() return cfg().bagWarn ~= false end,
-        function(v)
-            cfg().bagWarn = v
-            if GT.CheckBags then GT.CheckBags() end
-            Touch()
-        end,
-        "On: an alert on screen and a red Bags chip on the minimized bar when your free bag slots drop to the number below. Full bags are the most common way to lose loot.")
-    Slider(chips, "Warn at: %s", 1, 30, 1,
-        function() return cfg().bagWarnSlots or 5 end,
-        function(v)
-            cfg().bagWarnSlots = v
-            if GT.CheckBags then GT.CheckBags() end
-            Touch()
-        end,
-        function(v) return GT.TRF("%d free slots", v) end,
-        "The bag space warning shows when this many bag slots or fewer are free. Needs Bag space warning.",
-        function() return cfg().bagWarn ~= false end)
 
     ---------------------------------------------------------------- XP
     -- one column, full width: no caption has to shrink to fit

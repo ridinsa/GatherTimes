@@ -97,10 +97,74 @@ end
 -- A part that errors is paused for 5 seconds and then tried again (a transient nil must not disable the compass
 -- until /reload). The error is reported once per outage, not on every retry.
 local pausedUntil, reported = {}, {}
+local hudProfile
+local PROFILE_PARTS = {
+    "active update", "idle update", "overlay", "tracking", "units",
+    "layer", "eagle", "mouse", "watcher", "perf", "skins",
+}
+
+local function ProfileClock()
+    return debugprofilestop and debugprofilestop() or GetTime() * 1000
+end
+
+local function ProfileStart(name)
+    if hudProfile and hudProfile.active then return ProfileClock() end
+end
+
+local function ProfileEnd(name, started)
+    if not started or not (hudProfile and hudProfile.active) then return end
+    local elapsed = ProfileClock() - started
+    local stat = hudProfile.stats[name]
+    if not stat then stat = { total = 0, calls = 0, max = 0 }; hudProfile.stats[name] = stat end
+    stat.total = stat.total + elapsed
+    stat.calls = stat.calls + 1
+    if elapsed > stat.max then stat.max = elapsed end
+end
+
+function HUD.ProfilePerformance(action)
+    action = (action or ""):lower()
+    if action == "start" then
+        hudProfile = {
+            active = true,
+            startedAt = GetTime(),
+            memoryAt = collectgarbage("count"),
+            stats = {},
+        }
+        HUD.Print("HUD profiling started. Leave the HUD on or off, then use /gthud profilehud report.")
+        return
+    end
+    if action == "stop" then
+        if not hudProfile then HUD.Print("No HUD profile is available."); return end
+        hudProfile.stoppedAt = GetTime()
+        hudProfile.memoryAtStop = collectgarbage("count")
+        hudProfile.active = false
+        HUD.Print("HUD profiling stopped. Use /gthud profilehud report to view results.")
+        return
+    end
+    if action ~= "report" then
+        HUD.Print("/gthud profilehud start | report | stop")
+        return
+    end
+    if not hudProfile then HUD.Print("No HUD profile. Use /gthud profilehud start first."); return end
+
+    local elapsed = math.max(0, (hudProfile.stoppedAt or GetTime()) - hudProfile.startedAt)
+    local memoryDelta = (hudProfile.memoryAtStop or collectgarbage("count")) - hudProfile.memoryAt
+    HUD.Print(string.format("HUD profile: %.1f s, Lua heap %+0.1f KB", elapsed, memoryDelta))
+    for _, name in ipairs(PROFILE_PARTS) do
+        local stat = hudProfile.stats[name]
+        if stat then
+            HUD.Print(string.format("  %s: %.2f ms total, %.3f ms avg, %.3f ms max (%d calls)",
+                name, stat.total, stat.total / stat.calls, stat.max, stat.calls))
+        end
+    end
+end
+
 local function Guard(name, fn, ...)
     local until_ = pausedUntil[name]
     if until_ and GetTime() < until_ then return end
+    local started = ProfileStart(name)
     local ok, err = pcall(fn, ...)
+    ProfileEnd(name, started)
     if ok then
         pausedUntil[name], reported[name] = nil, nil
     else
@@ -140,21 +204,47 @@ end
 -- and gets the accumulated time, so each of those functions keeps its own interval as before.
 local SLOW_STEP = 0.1
 local slowAcc = 0
+local hoverAcc = 0
+local unitHoverWanted = false
 
 function HUD.OnUpdate(dt)
-    if not HUD.db then return end
-    Guard("overlay", HUD.Overlay.OnUpdate, dt)              -- compass letters / heading (every 0.03 s while it rotates)
-    Guard("tracking", HUD.Tracking.OnUpdate)                -- dragging the tracking button (a flag check when not dragging)
+    if not HUD.db then return end                          -- nothing set up yet: no profiling, no work
+    local active = HUD.IsActive()
+    local label = active and "active update" or "idle update"
+    local updateStarted = ProfileStart(label)
+    if active and HUD.Overlay.IsShown() then
+        Guard("overlay", HUD.Overlay.OnUpdate, dt)           -- compass letters / heading (every 0.03 s while it rotates)
+    end
+    if HUD.Tracking.IsDragging() then Guard("tracking", HUD.Tracking.OnUpdate) end
+
+    local wantUnitHover = active and HUD.db.hudHover and not S.eagleMode
+    if wantUnitHover then
+        unitHoverWanted = true
+        hoverAcc = hoverAcc + (dt or 0)
+        if hoverAcc >= 0.03 then
+            local step = hoverAcc
+            hoverAcc = 0
+            Guard("units", HUD.UnitHoverUpdate, step)
+        end
+    elseif unitHoverWanted then
+        unitHoverWanted = false
+        local step = math.max(0.03, hoverAcc)
+        hoverAcc = 0
+        Guard("units", HUD.UnitHoverUpdate, step)
+    else
+        hoverAcc = 0
+    end
 
     slowAcc = slowAcc + (dt or 0)
-    if slowAcc < SLOW_STEP then return end
-    local step = slowAcc
-    slowAcc = 0
-    Guard("layer", HUD.HideLayerText)                       -- layer label hidden while the HUD is up, restored after
-    if HUD.EagleLoaded then Guard("eagle", HUD.EagleTick, step) end   -- switch the HUD back on after Eagle Eye (0.25 s)
-    Guard("mouse", HUD.MouseTick, step)                     -- keeps the Minimap's mouse state right (0.25 s)
-    Guard("units", HUD.UnitHoverUpdate, step)               -- visible unit markers / tooltips when hovering the HUD map
-    Guard("watcher", HUD.WatcherTick, step)                 -- keeps the stock tracking button right (0.1 s)
-    Guard("perf", HUD.PerfWatch, step)                      -- one-time low-FPS hint (30 s average)
-    Guard("skins", HUD.SkinSweep, step)                     -- hides minimap skin frames SexyMap adds later (0.5 s)
+    if slowAcc >= SLOW_STEP then
+        local step = slowAcc
+        slowAcc = 0
+        Guard("layer", HUD.HideLayerText)                   -- hides/restores the layer label with the HUD
+        if HUD.EagleLoaded then Guard("eagle", HUD.EagleTick, step) end
+        Guard("mouse", HUD.MouseTick, step)
+        Guard("watcher", HUD.WatcherTick, step)
+        Guard("perf", HUD.PerfWatch, step)
+        Guard("skins", HUD.SkinSweep, step)
+    end
+    ProfileEnd(label, updateStarted)
 end

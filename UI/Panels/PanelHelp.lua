@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.0" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.1" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,11 +285,12 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- Change: mouse-look is removed; use the separate GTMouse addon. A GTMouse button beside the Minimap HUD button opens its settings.
-- Change: hover key is now Auto (default), Ctrl, Shift or Always.
-- Fix: HUD map tooltips no longer blink or vanish quickly, and the +/- zoom buttons stay hidden while the HUD is on.
-- Fix: the HUD Rings tab fits its window.
-- Fix: the HUD no longer fights GTMouse over the player arrow.
+- New: item dropdown search box, All / None buttons and colour marks.
+- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
+- New: GTTips module: the unit tooltip hides after a set time.
+- Change: Groups frame tidied up and sized to its content.
+- Fix: HUD map tooltips no longer lag behind the cursor.
+- Cleanup: unused code, settings and translations removed.
 
 ]] .. H .. "Libraries" .. E .. [[
 

@@ -35,8 +35,26 @@ local function InitCfg()
     local db = GatherTimesDB
     if type(db._cfg) ~= "table" then db._cfg = {} end
     local c = db._cfg
+    if type(db._char) ~= "table" then db._char = {} end
+    for charKey, char in pairs(db._char) do
+        if type(charKey) ~= "string" or charKey == "" or type(char) ~= "table" then
+            db._char[charKey] = nil
+        end
+    end
+    if type(db._otherRealms) ~= "table" then db._otherRealms = {} else
+        for realmName, realmData in pairs(db._otherRealms) do
+            if type(realmName) ~= "string" or realmName == "" or type(realmData) ~= "table" then
+                db._otherRealms[realmName] = nil
+            end
+        end
+    end
     if type(c.enabled) ~= "table" then
         c.enabled = type(db._enabled) == "table" and db._enabled or {}
+    end
+    for key, enabled in pairs(c.enabled) do
+        if type(key) ~= "string" or type(enabled) ~= "boolean" then
+            c.enabled[key] = nil
+        end
     end
 
     function GT.SanitizeSpotNote(note)
@@ -71,9 +89,7 @@ local function InitCfg()
     if c.groupMode == nil then c.groupMode = true end
     if type(c.groupCounts) ~= "table" then c.groupCounts = {} end
     c.mmAngle = GT.Clamp(c.mmAngle, 0, 360, 225)
-    if c.showMinimapButton == nil then c.showMinimapButton = true end
     if c.fadeMoving == nil then c.fadeMoving = true end
-    c.uiScale = tonumber(c.uiScale) or 0.85
     c.moveAlpha = math.max(0.1, math.min(0.9, tonumber(c.moveAlpha) or 0.35))
     if c.chime == nil then c.chime = true end
     if c.soundOutOfRange == nil then c.soundOutOfRange = true end   -- ready sound even outside the alert range
@@ -92,7 +108,6 @@ local function InitCfg()
     -- server maintenance alert (Alerts.lua): flash + banner when the system chat announces a restart / maintenance
     if c.maintAlert == nil then c.maintAlert = true end
     c.maintColorIdx = math.max(1, math.min(7, math.floor(tonumber(c.maintColorIdx) or 1)))   -- 1..7, see GT.MAINT_COLORS
-    c.maintColor, c.maintStrength, c.maintAutoPreview = nil, nil, nil                       -- removed settings
     c.zoneOnly = true   -- always on; the option is no longer shown in Settings
     if c.clearOnZone == nil then c.clearOnZone = false end   -- Timing panel: clear timers + alerts when the zone changes
     if c.lowHP == nil then c.lowHP = true end
@@ -103,7 +118,6 @@ local function InitCfg()
     end
     c.nodeOffsetYd = tonumber(c.nodeOffsetYd) or 3   -- yards from you to the node while gathering
     c.fontMini = GT.Clamp(c.fontMini, 8, 24, 11)       -- same range as the Display slider
-    c.fontWorld = c.fontMini          -- one text size for everything on both maps (fontWorld only mirrors it)
     if type(c.font) ~= "string" then c.font = "default" end          -- font style (Locales.lua GT.FONT_CHOICES)
     if type(c.newSessionOnLogin) ~= "boolean" then c.newSessionOnLogin = false end   -- false = resume the last session
     if type(c.gm2Auto) ~= "boolean" then c.gm2Auto = false end                       -- false = GatherMate2 import only by button (manual)
@@ -121,13 +135,17 @@ local function InitCfg()
     c.sessions = GT.IsFiniteNumber(c.sessions) and math.floor(tonumber(c.sessions)) or 0
     if c.includeUnchecked == nil then c.includeUnchecked = false end
     if type(c.miniSummaryAll) ~= "boolean" then c.miniSummaryAll = true end     -- minimized bar tooltip: all items / checked items only
-    if type(c.miniSortUrgency) ~= "boolean" then c.miniSortUrgency = true end     -- minimized bar chips: soonest-ready first
+    if type(c.miniSortUrgency) ~= "boolean" then c.miniSortUrgency = true end     -- minimized bar: urgency within each item
     if type(c.miniHideIdle) ~= "boolean" then c.miniHideIdle = false end           -- minimized bar: only running / ready groups
+    -- minimized bar mode: "bar" = normal paged chips, "groups" = a separate frame with every chip
+    if c.miniBarMode ~= "bar" and c.miniBarMode ~= "groups" then c.miniBarMode = (c.miniGroupsFrame == true) and "groups" or "bar" end
+    c.miniGroupsFrame = nil
     c.miniBlinkSecs = GT.Clamp(c.miniBlinkSecs, 0, 30, 15)         -- minimized bar: blink at or below this many seconds (0 = off)
     c.miniYellowSecs = GT.Clamp(c.miniYellowSecs, 0, 300, 60)     -- urgency colours: yellow at or below this many seconds
     c.miniRedSecs = GT.Clamp(c.miniRedSecs, 0, 300, 15)           -- ... red at or below this many seconds
     if c.miniRedSecs > c.miniYellowSecs then c.miniRedSecs = c.miniYellowSecs end
     c.miniBgAlpha = GT.Clamp(c.miniBgAlpha, 0, 100, 95)            -- minimized bar: background opacity, percent
+    c.tipSecs = GT.Clamp(c.tipSecs, 0, 60, 1)                      -- GTTips: unit tooltip hides this many seconds after the cursor leaves the unit
     if type(c.miniFadeCombat) ~= "boolean" then c.miniFadeCombat = false end      -- minimized bar: fade while in combat
     if type(c.miniFadeMouse) ~= "boolean" then c.miniFadeMouse = false end        -- minimized bar: fade while the mouse is not over it
     c.miniFadeAlpha = GT.Clamp(c.miniFadeAlpha, 0, 100, 30)        -- minimized bar: opacity while faded, percent
@@ -141,9 +159,6 @@ local function InitCfg()
     if type(c.miniLayer) ~= "boolean" then c.miniLayer = true end                 -- ... and the layer, "L:1/2" (current / known)
     if type(c.miniDurability) ~= "boolean" then c.miniDurability = true end        -- ... and gear durability, "D:87%"
     c.miniPerf = nil
-    c.miniMem = nil                                                             -- removed option (memory use on the bar)
-    if type(c.bagWarn) ~= "boolean" then c.bagWarn = true end                      -- alert + red chip when the bags are nearly full
-    c.bagWarnSlots = GT.Clamp(c.bagWarnSlots, 1, 30, 5)                            -- ... at this many free slots or fewer
     if c.showSpawns == nil then c.showSpawns = false end
     if c.smartClusters == nil then c.smartClusters = true end
     -- speed is a divisor ("Leave now" = distance / speed, route costs): 0 or less would make every alert fire at once
@@ -154,7 +169,6 @@ local function InitCfg()
     c.groupSizeOre = math.max(2, math.min(50, math.floor(GT.Clamp(c.groupSizeOre or c.groupSize, 2, 50, c.groupSize) + 0.5)))
     if c.nodeShowAll == nil then c.nodeShowAll = false end
     if c.tomtom == nil then c.tomtom = true end
-    if c.logTomTom == nil then c.logTomTom = true end
     if c.tomTomAutoNearest == nil then c.tomTomAutoNearest = false end
     c.groupCapOre = math.max(1, math.min(3, tonumber(c.groupCapOre) or 1))
     c.routeMaxNodes = math.floor(GT.Clamp(c.routeMaxNodes, 10, 100, 50) + 0.5)
@@ -165,12 +179,7 @@ local function InitCfg()
     if type(c.routeItem) ~= "string" or (c.routeItem ~= "all" and not nodes[c.routeItem]) then c.routeItem = "all" end
     if c.routeAutoArrow == nil then c.routeAutoArrow = true end
     if c.routeDrawMap == nil then c.routeDrawMap = true end
-    if c.timingZoneOnly == nil then c.timingZoneOnly = false end
-    if c.showMapPins == nil then c.showMapPins = true end
-    if c.showGroupPins == nil then c.showGroupPins = true end
-    if c.showMiniPins == nil then c.showMiniPins = true end
     c.readyLinger = math.max(30, math.min(1800, tonumber(c.readyLinger) or GT.READY_LINGER or 120))  -- seconds a node stays READY before it goes Idle
-    c.pinSize = GT.Clamp(c.pinSize, 8, 64, 16)
     for key, def in pairs(nodes) do
         local t = tonumber(c.timers[key])
         if t and t > 0 then
@@ -205,8 +214,9 @@ end
 -- assumption once, for the same reason.
 -- Returns the number of timers parked.
 function GT.MigrateRealm(db, realm, now)
-    if type(realm) ~= "string" or realm == "" then return 0 end      -- realm unknown yet: change nothing
+    if type(db) ~= "table" or type(realm) ~= "string" or realm == "" then return 0 end      -- realm unknown yet: change nothing
     now = tonumber(now) or 0
+    if not GT.IsFiniteNumber(now) then now = 0 end
     local other = db._otherRealms
     if type(other) ~= "table" then other = {}; db._otherRealms = other end
     local bare = (realm:gsub("%-Hardcore$", ""))
@@ -217,7 +227,9 @@ function GT.MigrateRealm(db, realm, now)
         if type(list) == "table" then
             for i = #list, 1, -1 do
                 local n = list[i]
-                if n.realm == nil or (upgrade and n.realm == bare) then
+                if type(n) ~= "table" then
+                    table.remove(list, i)
+                elseif n.realm == nil or (upgrade and n.realm == bare) then
                     n.realm = realm
                 elseif n.realm ~= realm then
                     local r = other[n.realm]
@@ -234,7 +246,13 @@ function GT.MigrateRealm(db, realm, now)
                 local mine = type(other[name]) == "table" and other[name][key]
                 if type(mine) == "table" then
                     for _, n in ipairs(mine) do
-                        if type(n) == "table" then n.realm = realm; list[#list + 1] = n end
+                        if type(n) == "table"
+                            and GT.IsFiniteNumber(n.mapID) and GT.IsFiniteNumber(n.x)
+                            and GT.IsFiniteNumber(n.y) and GT.IsFiniteNumber(n.time)
+                            and n.x >= 0 and n.x <= 1 and n.y >= 0 and n.y <= 1 then
+                            n.realm = realm
+                            list[#list + 1] = n
+                        end
                     end
                     other[name][key] = nil
                 end
@@ -266,21 +284,27 @@ function GT.MigrateRealm(db, realm, now)
             if next(r) == nil then other[rname] = nil end
         end
     end
-    db._dbVersion = math.max(tonumber(db._dbVersion) or 0, DB_VERSION)   -- an older version never lowers the stamp
+    local dbVersion = GT.IsFiniteNumber(db._dbVersion) and tonumber(db._dbVersion) or 0
+    dbVersion = math.floor(math.max(0, math.min(DB_VERSION, dbVersion)))
+    db._dbVersion = math.max(dbVersion, DB_VERSION)   -- an older version never lowers the stamp
     return parked
 end
 
 -- Saved settings that no longer mean anything.  Everything is removed by NAME or by shape, never by a
 -- "not in my list" rule, so settings of other modules (the HUD keeps its own in db.hud) and of newer
 -- versions are never touched.
-local OBSOLETE_CFG = { "maintColor", "maintStrength", "maintAutoPreview", "trackSwitch" }
-local OBSOLETE_UI = { "trackSwitch" }
+local OBSOLETE_CFG = { "maintColor", "maintStrength", "maintAutoPreview", "trackSwitch",
+    "bagWarn", "bagWarnSlots", "miniMem", "extraSounds",
+    "maintColor", "maintStrength", "maintAutoPreview",
+    "fontWorld", "logTomTom", "timingZoneOnly", "showMapPins", "showGroupPins", "showMiniPins",
+    "pinSize", "uiScale", "showMinimapButton" }
+local OBSOLETE_UI = { "trackSwitch", "miniMem", "miniGroupsFrame" }
 local PER_NODE_CFG = { "enabled", "timers", "colors", "sounds", "learn", "learnZone" }   -- c[name][nodeKey]
 
 local function CleanSamples(l)
     if type(l) ~= "table" then return {} end
     for i = #l, 1, -1 do
-        if type(l[i]) ~= "number" or l[i] <= 0 then table.remove(l, i) end
+        if not GT.IsFiniteNumber(l[i]) or l[i] <= 0 then table.remove(l, i) end
     end
     return l
 end
@@ -288,6 +312,7 @@ end
 function GT.CleanSavedKeys(db)
     local c = db._cfg
     if type(c) ~= "table" then return end
+    db.extraSounds = nil
     for _, k in ipairs(OBSOLETE_CFG) do c[k] = nil end
     if type(db._ui) == "table" then
         for _, k in ipairs(OBSOLETE_UI) do db._ui[k] = nil end
@@ -318,12 +343,53 @@ function GT.CleanSavedKeys(db)
             end
         end
     end
-    -- group data is keyed "<item key>:<mapID>": drop entries whose key is not in that form
-    for _, name in ipairs({ "groupStore", "groupCounts" }) do
-        local t = c[name]
-        if type(t) == "table" then
-            for k in pairs(t) do
-                if not (type(k) == "string" and k:match("^.-:%d+$")) then t[k] = nil end
+    -- group data is keyed "<item key>:<mapID>". These saved caches are read during timer updates,
+    -- so validate their values as well as their keys before the grouping code can use them.
+    local maxGroups = GT.MAX_SPAWNS or 3000
+    local groupCounts = c.groupCounts
+    if type(groupCounts) == "table" then
+        for k, count in pairs(groupCounts) do
+            if not (type(k) == "string" and k:match("^.-:%d+$"))
+                or not GT.IsFiniteNumber(count) or count < 1 or count ~= math.floor(count) then
+                groupCounts[k] = nil
+            else
+                groupCounts[k] = math.min(maxGroups, count)
+            end
+        end
+    end
+    local groupStore = c.groupStore
+    if type(groupStore) == "table" then
+        for k, st in pairs(groupStore) do
+            if not (type(k) == "string" and k:match("^.-:%d+$"))
+                or type(st) ~= "table" or type(st.of) ~= "table"
+                or not GT.IsFiniteNumber(st.n) or st.n < 0 or st.n ~= math.floor(st.n) then
+                groupStore[k] = nil
+            else
+                st.n = math.min(maxGroups, st.n)
+                for sid, group in pairs(st.of) do
+                    if not GT.IsFiniteNumber(sid) or sid < 1 or sid ~= math.floor(sid)
+                        or not GT.IsFiniteNumber(group) or group < 1
+                        or group ~= math.floor(group) or group > st.n then
+                        st.of[sid] = nil
+                    end
+                end
+                if st.cap ~= nil then
+                    if type(st.cap) ~= "table" then
+                        st.cap = nil
+                    else
+                        for group, cap in pairs(st.cap) do
+                            if not GT.IsFiniteNumber(group) or group < 1
+                                or group ~= math.floor(group) or group > st.n
+                                or not GT.IsFiniteNumber(cap) or cap < 1
+                                or cap ~= math.floor(cap) then
+                                st.cap[group] = nil
+                            else
+                                st.cap[group] = math.min(maxGroups, cap)
+                            end
+                        end
+                        if next(st.cap) == nil then st.cap = nil end
+                    end
+                end
             end
         end
     end
@@ -341,8 +407,37 @@ function GT.SanitizeDB()
             if type(key) ~= "string" or type(session) ~= "table" then
                 db._session[key] = nil
             else
-                if type(session.counts) ~= "table" then session.counts = nil end
-                if type(session.other) ~= "table" then session.other = nil end
+                if type(session.counts) ~= "table" then
+                    session.counts = nil
+                else
+                    for nodeKey, count in pairs(session.counts) do
+                        count = tonumber(count)
+                        if not nodes[nodeKey] or not GT.IsFiniteNumber(count)
+                            or count <= 0 then
+                            session.counts[nodeKey] = nil
+                        else
+                            session.counts[nodeKey] = math.floor(math.min(1000000000, count))
+                        end
+                    end
+                end
+                if type(session.other) ~= "table" then
+                    session.other = nil
+                else
+                    for itemID, count in pairs(session.other) do
+                        local numericID = tonumber(itemID)
+                        count = tonumber(count)
+                        if not GT.IsFiniteNumber(numericID) or not GT.IsFiniteNumber(count)
+                            or numericID <= 0 or numericID ~= math.floor(numericID) or count <= 0 then
+                            session.other[itemID] = nil
+                        else
+                            if numericID ~= itemID then
+                                session.other[itemID] = nil
+                                itemID = numericID
+                            end
+                            session.other[itemID] = math.floor(math.min(1000000000, count))
+                        end
+                    end
+                end
                 if not GT.IsFiniteNumber(session.elapsed) then session.elapsed = nil
                 else session.elapsed = math.max(0, math.min(365 * 86400, tonumber(session.elapsed))) end
             end
@@ -428,8 +523,42 @@ function GT.SanitizeDB()
             end
         end
     end
-    db._spawnNext = math.max(tonumber(db._spawnNext) or 1, maxSid + 1)
+    local spawnNext = GT.IsFiniteNumber(db._spawnNext) and math.floor(tonumber(db._spawnNext)) or 1
+    if spawnNext < 1 then spawnNext = 1
+    elseif spawnNext > 1000000000 then spawnNext = 1000000000 end
+    db._spawnNext = math.floor(math.max(spawnNext, maxSid + 1))
     GT.CleanSavedKeys(db)
+    if type(db._cfg.compete) == "table" then
+        for mapID, zone in pairs(db._cfg.compete) do
+            local numericMap = tonumber(mapID)
+            if not GT.IsFiniteNumber(numericMap) or numericMap <= 0
+                or numericMap ~= math.floor(numericMap) or type(zone) ~= "table" then
+                db._cfg.compete[mapID] = nil
+            else
+                if numericMap ~= mapID then
+                    db._cfg.compete[mapID] = nil
+                    mapID = numericMap
+                end
+                for hour, entry in pairs(zone) do
+                    if type(hour) ~= "number" or hour ~= math.floor(hour) or hour < 0 or hour > 23
+                        or type(entry) ~= "table" then
+                        zone[hour] = nil
+                    else
+                        for _, field in ipairs({ "f", "t" }) do
+                            local value = tonumber(entry[field])
+                            if not GT.IsFiniteNumber(value) or value < 0 then
+                                entry[field] = 0
+                            else
+                                entry[field] = math.floor(math.min(1000000000, value))
+                            end
+                        end
+                    end
+                end
+                if next(zone) ~= nil then db._cfg.compete[mapID] = zone
+                else db._cfg.compete[mapID] = nil end
+            end
+        end
+    end
     -- Auction prices are cache data, not code. Reject damaged realms, timestamps and item ids.
     if type(db.ahPrices) ~= "table" then
         db.ahPrices = nil
@@ -515,21 +644,29 @@ function GT.Col(key)
     return COLORS[GT.cfg().colors[key]] or COLORS[1]
 end
 
--- What the main-window dropdown is set to (GatherTimesDB._ui.mainItem):
---   "checked" = "All checked" -> every node ticked in the Nodes panel
---   "item"    = one of those items picked
+-- View mode reflects the main-window dropdown's checked-item set; an old single-item selection is still supported.
 function GT.ViewMode()
     local ui = GatherTimesDB and GatherTimesDB._ui
+    local selected = ui and ui.mainItems
+    if type(selected) == "table" then
+        local count = 0
+        for key, value in pairs(selected) do
+            if value == true and nodes[key] and GT.IsEnabled(key) then count = count + 1 end
+        end
+        return count == 1 and "item" or "checked"
+    end
     local sel = ui and ui.mainItem
     if sel and sel ~= "all" and nodes[sel] then return "item" end
     return "checked"
 end
 
--- DISPLAY filter (main table, map / minimap pins and labels).  IsEnabled stays the TRACKING switch
--- (alerts, learning, routes, TomTom); this one only decides what is drawn: the picked item, or every
--- ticked node when "All checked" is picked.
+-- DISPLAY filter (main table, map / minimap pins and labels). IsEnabled remains the tracking switch.
 function GT.IsShown(key)
     local ui = GatherTimesDB and GatherTimesDB._ui
+    local selected = ui and ui.mainItems
+    if type(selected) == "table" then
+        return nodes[key] ~= nil and selected[key] == true and GT.IsEnabled(key)
+    end
     local sel = ui and ui.mainItem
     if sel and sel ~= "all" and nodes[sel] then return key == sel and GT.IsEnabled(key) end
     return GT.IsEnabled(key)

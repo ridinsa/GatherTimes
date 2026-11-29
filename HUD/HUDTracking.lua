@@ -532,6 +532,7 @@ do
     function Tracking.OnUpdate()
         if dragging then DragUpdate() end
     end
+    function Tracking.IsDragging() return dragging end
 
     -- For /gthud info
     function Tracking.Describe()

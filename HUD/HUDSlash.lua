@@ -16,6 +16,7 @@ local function PrintHelp()
     Print("/gthud dirs | heading | arrow | hover | tracking | trackmode auto/own/stock | tracksize <20-80> | trackpos <x> <y> | addons | scan | mountfade | autogather | restore")
     Print("/gthud eagle [on | off] | preview | size <150-1400> | zoom <0-5> | alpha <0-1> | rotate | scale | nearest | hover   (map shown during Eagle Eye / Far Sight / Mind Vision)")
     Print("/gthud perf [full | balanced | lowest]   (performance level; /gthud lowspec = lowest)")
+    Print("/gthud profilehud start | report | stop   (measure HUD update cost and Lua heap change)")
     Print("/gthud profile [name | delete <name>]   /gthud status | info | frames | skins [hide N | show N | mark | diff] | debug | reset")
 end
 
@@ -483,6 +484,7 @@ function HUD.Slash(msg)
             if not HUD.SetPerfLevel(tostring(want)) then return Print("Usage: /gthud perf full | balanced | lowest") end
         end
         Print("Performance level: " .. HUD.PERF_LEVELS[HUD.PerfLevel()])
+    elseif cmd == "profilehud" then HUD.ProfilePerformance(args[2])
     elseif cmd == "config" or cmd == "options" then
         if HUD.Config and HUD.Config.Open then HUD.Config.Open() else Print("Settings window unavailable; use /gthud help") end
     elseif cmd == "profile" then ProfileCommand(args, raw)

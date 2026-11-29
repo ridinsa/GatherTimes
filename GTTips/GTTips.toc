@@ -1,0 +1,10 @@
+## Interface: 11509, 20506, 40402, 50503, 50504, 16001, 120105
+## Title: GatherTimes - Unit Tooltip Timer
+## Notes: The mob / NPC tooltip stays while the cursor is on the unit and hides after the time set in Settings > General. Loaded on demand by GatherTimes (do not enable it on its own).
+## Author: miRidinsa
+## Version: 0.26.1
+## X-License: GPL-3.0-or-later
+## Dependencies: GatherTimes
+## LoadOnDemand: 1
+
+GTTips.lua
