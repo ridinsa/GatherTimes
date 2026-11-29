@@ -1,5 +1,5 @@
 # Packager settings for the flat layout: every addon folder sits at the top of the repo.
-# Check the packager log after the first run to confirm all nine addon folders are in the zip.
+# After a release, open the zip and confirm all twelve addon folders sit at the top level.
 # Only one changelog can go on the project page: GatherTimes' changelog is used.
 
 changelog: GatherTimes/CHANGELOG.md
@@ -18,3 +18,19 @@ ignore:
 
 # The libraries are already bundled in each Libs/ folder (the .toc files load them from there),
 # so no externals are needed.
+
+# The repo root IS the main GatherTimes addon, so the packager zips it as ONE folder and the
+# sub-addons end up nested inside it (GatherTimes/GTBag, ...). WoW only loads top-level folders,
+# so move each one out to the top of the zip.
+move-folders:
+  GatherTimes/GTBag: GTBag
+  GatherTimes/GTBag_Core: GTBag_Core
+  GatherTimes/GTMouse: GTMouse
+  GatherTimes/GTTips: GTTips
+  GatherTimes/GatherTimes_Eagle: GatherTimes_Eagle
+  GatherTimes/GatherTimes_GTMove: GatherTimes_GTMove
+  GatherTimes/GatherTimes_Names: GatherTimes_Names
+  GatherTimes/GatherTimes_Notifier: GatherTimes_Notifier
+  GatherTimes/GatherTimes_Share: GatherTimes_Share
+  GatherTimes/GatherTimes_Whisper: GatherTimes_Whisper
+  GatherTimes/GatherTimes_XP: GatherTimes_XP

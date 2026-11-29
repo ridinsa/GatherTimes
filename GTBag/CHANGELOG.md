@@ -1,5 +1,8 @@
 # GTBag
 
+## 0.26.2 (2026-11-29)
+- Version aligned with GatherTimes 0.26.2; packaging fix so GTBag installs as its own folder.
+
 ## 0.26.1 (2026-11-29)
 - Fix: auto-sell sells at most 12 stacks; the rest wait for a manual sale.
 - Fix: junk sale message counts only the sales that went through.

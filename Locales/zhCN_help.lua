@@ -37,7 +37,7 @@ T.hud = H .. "小地图 HUD" .. E .. [[
 - 配置档：保存多种外观、切换或删除。所有角色共享配置档；每个角色分别记住自己的选择。
 - 重置配置档会恢复默认设置。]]
 
-T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 作者：miRidinsa
 网站：https://github.com/ridinsa/
@@ -45,6 +45,7 @@ T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
 
 ]] .. H .. "库" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.

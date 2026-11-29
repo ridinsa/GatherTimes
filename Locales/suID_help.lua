@@ -37,7 +37,7 @@ Ngarobah minimap asli jadi peta gedé transparan nu nutupan layar, kalawan pilih
 - Profil: simpen sababaraha tampilan, pindah atawa hapus. Profil dipaké bareng ku sakabéh karakter; unggal karakter nyimpen pilihanana sorangan.
 - Reset profil mulangkeun setélan baku.]]
 
-T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 Nu nyieun: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,6 +45,7 @@ Lisénsi: GNU GPL v3 atawa leuwih anyar (tingali file LICENSE dina folder addon)
 
 ]] .. H .. "Nu anyar" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.

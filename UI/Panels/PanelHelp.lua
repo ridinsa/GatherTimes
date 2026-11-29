@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.1" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.2" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,6 +285,7 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.

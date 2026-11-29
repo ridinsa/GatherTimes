@@ -37,7 +37,7 @@ Transforme la vraie minicarte en une grande carte translucide sur votre écran, 
 - Profil : enregistrer plusieurs apparences, passer de l’une à l’autre ou les supprimer. Les profils sont partagés par tous les personnages ; chacun mémorise le sien.
 - Réinitialiser le profil restaure les valeurs par défaut.]]
 
-T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 Auteur : miRidinsa
 Site web : https://github.com/ridinsa/
@@ -45,6 +45,7 @@ Licence : GNU GPL v3 ou ultérieure (voir le fichier LICENSE dans le dossier de 
 
 ]] .. H .. "Nouveautés" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.

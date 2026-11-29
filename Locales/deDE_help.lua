@@ -37,7 +37,7 @@ Verwandelt die echte Minimap in eine große, durchscheinende Karte auf deinem Bi
 - Profil: mehrere Darstellungen speichern, wechseln oder löschen. Profile gelten für alle Charaktere; jeder Charakter merkt sich sein eigenes.
 - Profil zurücksetzen stellt die Standardwerte wieder her.]]
 
-T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 Autor: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,6 +45,7 @@ Lizenz: GNU GPL v3 oder höher (siehe Datei LICENSE im Addon-Ordner).
 
 ]] .. H .. "Neuheiten" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.

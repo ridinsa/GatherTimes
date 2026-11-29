@@ -1,5 +1,8 @@
 # GTMouse
 
+## 0.26.2 (2026-11-29)
+- Version aligned with GatherTimes 0.26.2; packaging fix so GTMouse installs as its own folder.
+
 ## 0.26.1 (2026-11-29)
 - Version aligned with GatherTimes 0.26.1 (no code changes).
 

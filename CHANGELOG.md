@@ -1,5 +1,9 @@
 # GatherTimes
 
+## 0.26.2 (2026-11-29)
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders (Wago and CurseForge), so every feature loads.
+- Change: .pkgmeta uses move-folders for the 11 add-on folders.
+
 ## 0.26.1 (2026-11-29)
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame.

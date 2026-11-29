@@ -37,7 +37,7 @@ T.hud = H .. "ミニマップ HUD" .. E .. [[
 - プロフィール：複数の外観を保存、切替、削除できます。プロフィールは全キャラクターで共有され、設定はキャラクターごとに記憶されます。
 - 「プロフィールをリセット」で既定値に戻します。]]
 
-T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 作者：miRidinsa
 ウェブサイト：https://github.com/ridinsa/
@@ -45,6 +45,7 @@ T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
 
 ]] .. H .. "ライブラリ" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.

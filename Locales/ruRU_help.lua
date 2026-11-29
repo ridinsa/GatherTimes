@@ -37,7 +37,7 @@ T.hud = H .. "HUD миникарты" .. E .. [[
 - Профиль: сохраняйте, переключайте и удаляйте несколько вариантов оформления. Профили общие для всех персонажей, но каждый персонаж запоминает свой выбор.
 - «Сбросить профиль» возвращает настройки по умолчанию.]]
 
-T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 Автор: miRidinsa
 Сайт: https://github.com/ridinsa/
@@ -45,6 +45,7 @@ T.credits = H .. "GatherTimes 0.26.1" .. E .. [[
 
 ]] .. H .. "Что нового" .. E .. [[
 
+- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
 - New: item dropdown search box, All / None buttons and colour marks.
 - New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
 - New: GTTips module: the unit tooltip hides after a set time.
