@@ -34,6 +34,7 @@ function GT:CreatePanel(name)
         end
     end
 
+    if name == "Minimize" then p.header.title:SetText(GT.TR("Panel Settings")) end
     self.panels[name] = p
     return p
 end
@@ -50,10 +51,15 @@ function GT:ShowPanel(name)
     if self.nameDisguiseFrame and self.nameDisguiseFrame:IsShown() then
         self.nameDisguiseFrame:Hide()
     end
-    local wasOpen = self.panels[name] and self.panels[name]:IsShown()
+    local panel = self.panels[name]
+    local wasOpen = panel and panel:IsShown()
     self:HidePanels()
-    if wasOpen or not self.panels[name] then return end -- clicking the active button again closes it
-    self.panels[name]:Show()
+    if wasOpen then return end -- clicking the active button again closes it
+    if not panel then
+        if not self.panelBuilders[name] then return end
+        panel = self:CreatePanel(name)
+    end
+    panel:Show()
     local button = self.buttonFrames[name]
     if button then self:SetButtonActive(button, true) end
 end

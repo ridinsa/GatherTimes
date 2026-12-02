@@ -12,15 +12,14 @@ do
     local SPAWN_REF = addonName .. " spawns"
     local spawnPins, pinPool = {}, {}
     local MAX_PINS = 1200
-    GT.MAX_SPAWN_PINS = MAX_PINS
     local DOT_SIZE, DOT_ALPHA = 6, 0.5          -- the small dot on world-map pins that have no label
     local DOT_TEXTURE = "Interface\\Buttons\\WHITE8X8"
     local DOT_MASK = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"   -- round corners; if the client lacks it the dot stays square
 
     -- 0 while the HUD's Eagle map hides the Gx labels, else 1 (HUD.lua: HUD.MiniLabelAlpha)
-    local function MiniAlpha()
+    local function MiniAlpha(ready)
         local h = GT.HUD
-        return h and h.MiniLabelAlpha and h.MiniLabelAlpha() or 1
+        return h and h.MiniLabelAlpha and h.MiniLabelAlpha(ready) or 1
     end
 
     local function NewPin(parent, size, yoff)
@@ -96,10 +95,14 @@ do
     end
 
     -- short item name for the pin label when "All checked" is picked: "(Pea)" -> "Pea G1"
-    local shortName = {}
+    -- Now the item's icon (GT.ItemTag, Core\Data.lua): "[icon] G1".
+    -- With the option off (cfg.itemTags == false) the old bracket-less prefix is used ("G G1").
+    local legacyName = {}
     local function ShortName(key)
-        local s = shortName[key]
-        if not s then s = (GT.nodes[key].prefix or key):gsub("[()]", ""); shortName[key] = s end
+        local tag = GT.ItemTag(key)
+        if tag then return tag end
+        local s = legacyName[key]
+        if not s then s = (GT.nodes[key].prefix or key):gsub("[()]", ""); legacyName[key] = s end
         return s
     end
 
@@ -280,7 +283,7 @@ do
                         p.styled = nil                       -- so the colour loop below styles the new frame
                     end
                     p.mini:Show()
-                    p.mini:SetAlpha(MiniAlpha())
+                    p.mini:SetAlpha(MiniAlpha(true))         -- a spot with no timer running is ready
                     HBDPins:AddMinimapIconMap(SPAWN_REF, p.mini, sp.mapID, sp.x, sp.y, false, false)
                 elseif p.mini then
                     HBDPins:RemoveMinimapIcon(SPAWN_REF, p.mini)
@@ -353,24 +356,38 @@ do
 
     -- Eagle map: hide / show every Gx label and every (G) timer text on the minimap (see HUD.MiniLabelAlpha)
     function GT.RefreshMiniLabelAlpha()
-        local a = MiniAlpha()
+        local a = MiniAlpha(true)
         for _, p in pairs(spawnPins) do if p.mini then p.mini:SetAlpha(a) end end
+        local now = GetServerTime()
         for _, key in ipairs(order) do
+            local def = GT.nodes[key]
             for _, n in ipairs(GatherTimesDB[key]) do
-                if n._miniFrame then n._miniFrame:SetAlpha(a) end
+                local mf = n._miniFrame
+                if mf then
+                    local na = MiniAlpha(def and (def.timer - (now - n.time) <= 0) or nil)
+                    mf:SetAlpha(na); mf._a = na
+                end
             end
         end
     end
 
     -- same text size on every pin label (minimap and world map), used pins and pooled ones alike
+    -- A pin gets the current font when it is made (NewPin), so only a font / size / language change needs this pass.
+    -- The HUD asks for it after every apply (Eagle map on / off, size key, zoom); it used to SetFont every label each time.
+    local styledFile, styledSize
     function GT.RestylePins()
-        local size = GT.cfg().fontMini
-        local function style(p)
-            if p.mini then p.mini.num:SetFont(GT.FontFile("Fonts\\FRIZQT__.TTF"), GT.MapFontSize(size), "OUTLINE") end
-            p.world.num:SetFont(GT.FontFile("Fonts\\FRIZQT__.TTF"), GT.MapFontSize(size), "OUTLINE")
+        local file = GT.FontFile("Fonts\\FRIZQT__.TTF")
+        local size = GT.MapFontSize(GT.cfg().fontMini)
+        if file == styledFile and size == styledSize then return end
+        styledFile, styledSize = file, size
+        for _, p in pairs(spawnPins) do
+            if p.mini then p.mini.num:SetFont(file, size, "OUTLINE") end
+            p.world.num:SetFont(file, size, "OUTLINE")
         end
-        for _, p in pairs(spawnPins) do style(p) end
-        for _, p in ipairs(pinPool) do style(p) end
+        for _, p in ipairs(pinPool) do
+            if p.mini then p.mini.num:SetFont(file, size, "OUTLINE") end
+            p.world.num:SetFont(file, size, "OUTLINE")
+        end
     end
 
     GT.ClearSpawns = function()

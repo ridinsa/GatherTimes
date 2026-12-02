@@ -71,6 +71,35 @@ local function NewItem(key, text, glabel)
 end
 local function Finish(n) for i = n + 1, #itemsOut do itemsOut[i] = nil end end
 
+-- The comparators are file-level (no closure per sort) and read the lower-case label that SortByName stores on
+-- each item once per sort (string.lower used to run on both sides of every comparison).
+local function NameAsc(a, b)
+    if a._lname ~= b._lname then return a._lname < b._lname end
+    if a.key ~= b.key then return a.key < b.key end
+    local aGroup, bGroup = a.gi or 0, b.gi or 0
+    if aGroup ~= bGroup then return aGroup < bGroup end
+    return (a.ord or 0) < (b.ord or 0)
+end
+local function NameDesc(a, b)
+    if a._lname ~= b._lname then return a._lname > b._lname end
+    if a.key ~= b.key then return a.key > b.key end
+    local aGroup, bGroup = a.gi or 0, b.gi or 0
+    if aGroup ~= bGroup then return aGroup > bGroup end
+    return (a.ord or 0) > (b.ord or 0)
+end
+
+local function SortByName(items)
+    local direction = GatherTimesDB._ui.mainSort
+    if direction ~= "asc" and direction ~= "desc" then return end
+    if #items > 1 then                      -- one item needs no comparison, so its label is not looked up
+        for i = 1, #items do
+            local it = items[i]
+            it._lname = string.lower(GT.nodes[it.key].label)
+        end
+    end
+    table.sort(items, direction == "asc" and NameAsc or NameDesc)
+end
+
 -- ONE item picked in the dropdown: every group the zone has for it (G1 .. Gn), whether or not a
 -- timer is running.  The number of groups follows "Nodes per group" in the Nodes panel.
 local function BuildSingle(key, mapID)
@@ -173,16 +202,19 @@ local function BuildItems()
     local selected = type(ui.mainItems) == "table" and ui.mainItems or nil
     if selected then
         local items, summary = BuildChecked(mapID, selected)
+        SortByName(items)
         return items, now, nil, summary
     end
     local only = ui.mainItem          -- legacy single-item selection; "all" means every checked node
     if only == "all" or not GT.nodes[only] then only = nil end
     if only then
         local items, spots = BuildSingle(only, mapID)
+        SortByName(items)
         local summary = #items > 0 and GT.CountsText(nil, #items, spots) or nil
         return items, now, only, summary
     end
     local items, summary = BuildChecked(mapID)
+    SortByName(items)
     return items, now, nil, summary
 end
 
@@ -224,6 +256,14 @@ function GT:CreateMainTable(parent)
     head:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
     head:SetPoint("TOPRIGHT", box, "TOPRIGHT", -1, -1)
     for i, col in ipairs(COLS) do head.cells[i]:SetText(GT.TR(col[1])) end
+    local groupHeader = CreateFrame("Button", nil, head)
+    groupHeader:SetSize(COLS[1][2], ROW_H)
+    groupHeader:SetPoint("TOPLEFT", head, "TOPLEFT")
+    groupHeader:SetScript("OnClick", function()
+        local ui = GatherTimesDB._ui
+        ui.mainSort = ui.mainSort == "asc" and "desc" or "asc"
+        box:Update()
+    end)
 
     -- body: a flat scroll list, 9 rows visible (mouse wheel / thin bar for more)
     local list = GT:CreateScrollList(box, 286, ROW_H * VISIBLE, ROW_H,
@@ -243,6 +283,8 @@ function GT:CreateMainTable(parent)
 
     function box:Update()
         local items, _, only, summary = BuildItems()
+        local direction = GatherTimesDB._ui.mainSort
+        head.cells[1]:SetText(GT.TR("Group") .. (direction == "asc" and " ^" or direction == "desc" and " v" or ""))
         local shown = math.min(#items, VISIBLE)
         list:SetHeight(ROW_H * math.max(1, shown))      -- the bar is as long as the visible rows
         list:SetItems(items)

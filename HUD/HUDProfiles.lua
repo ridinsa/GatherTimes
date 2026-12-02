@@ -33,6 +33,7 @@ local function FillDefaults(p)
     p.eagleAlpha = Clamp(p.eagleAlpha, 0, 1)
     p.eagleZoom = Clamp(Round(p.eagleZoom), L.zoom[1], L.zoom[2])
     p.x, p.y = nil, nil                               -- (the HUD position offset is gone: the map is always centred)
+    p.chaseX, p.chaseY = nil, nil                     -- first version of the chasing-mobs list position (now chaseOffX / chaseOffY)
     p.zoom = Clamp(Round(p.zoom), L.zoom[1], L.zoom[2])
     p.ring = Clamp(p.ring, L.ring[1], L.ring[2])
     p.ring2 = Clamp(p.ring2, L.ring[1], L.ring[2])
@@ -105,6 +106,7 @@ local function InitDB()
     S.charState = root.chars[key]
     if not root.profiles[S.charState.profile] then S.charState.profile = "Default" end
     HUD.db = root.profiles[S.charState.profile]
+    HUD.InvalidateCfg()
     HUD.UpdateEagleLabels()                -- frames made before the profile was loaded
 
     -- Crash recovery: a previous session died with the HUD on, leaving rotateMinimap changed
@@ -138,6 +140,7 @@ function HUD.ProfileSwitch(name)
     S.charState.profile = name
     HUD.db = root.profiles[name]
     FillDefaults(HUD.db)
+    HUD.InvalidateCfg()
     HUD.UpdateEagleLabels()
     if S.active then HUD.Refresh() elseif HUD.Tracking then HUD.Tracking.Refresh() end
     if HUD.Config then HUD.Config.Refresh() end
@@ -160,6 +163,7 @@ function HUD.ResetProfile()
     local db = HUD.db
     for k in pairs(db) do db[k] = nil end
     FillDefaults(db)
+    HUD.InvalidateCfg()
     if S.active then HUD.Refresh() elseif HUD.Tracking then HUD.Tracking.Refresh() end
     if HUD.Config then HUD.Config.Refresh() end
 end

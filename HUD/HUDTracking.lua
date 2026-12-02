@@ -467,10 +467,12 @@ do
         b:SetScript("OnDragStart", function(self)
             if HUD.IsActive() then return end
             dragging = true                 -- DragUpdate runs from Tracking.OnUpdate (HUD.OnUpdate)
+            if GT.SyncHUDUpdate then GT.SyncHUDUpdate() end
         end)
         b:SetScript("OnDragStop", function(self)
             if not dragging then return end
             dragging, dragEnd = false, GetTime()
+            if GT.SyncHUDUpdate then GT.SyncHUDUpdate() end
             if HUD.Config then HUD.Config.Refresh() end
         end)
         b:Hide()
@@ -485,6 +487,7 @@ do
     function Tracking.Hide()
         if not button then return end
         dragging = false
+        if GT.SyncHUDUpdate then GT.SyncHUDUpdate() end
         CloseFlatMenu()
         button:Hide()
         if GameTooltip:GetOwner() == button then GameTooltip:Hide() end

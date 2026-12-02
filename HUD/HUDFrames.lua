@@ -430,7 +430,8 @@ function HUD.SkinSweep(dt)
     if SkinScanEnabled() then
         dt = dt or 0
         sweepAcc = sweepAcc + dt
-        local slow = HUD.PerfSlow()
+        -- the Eagle map adds no frames of its own, so the checks can be half as frequent while it is up
+        local slow = HUD.PerfSlow() * (HUD.S.eagleMode and 2 or 1)
         if not skinScanActive then sweepFull = sweepFull + dt end
         if sweepAcc >= 0.5 * slow then
             sweepAcc = 0

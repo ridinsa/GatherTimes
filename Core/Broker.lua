@@ -6,7 +6,6 @@
 -- here never touches the timers.
 local _, GT = ...
 local Broker = {}
-GT.Broker = Broker
 
 local function TR(text) return GT.TR and GT.TR(text) or text end
 

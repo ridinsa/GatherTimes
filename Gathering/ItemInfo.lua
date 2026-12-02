@@ -47,7 +47,7 @@ local SMELT = {
     darkironore = { "Dark Iron Bar" },
     richthorium = { "Thorium Bar", "Greater Stoneshield Potion (Alchemy)" },
 }
-GT.ALCHEMY_USES, GT.SMELT_USES = ALCHEMY, SMELT
+GT.ALCHEMY_USES = ALCHEMY
 
 -- ---------------------------------------------------------------------------------------------
 local function Color(r, g, b, text) return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, text) end

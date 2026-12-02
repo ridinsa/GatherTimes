@@ -41,7 +41,7 @@ end
 local function Build()
     P.frame = CreateFrame("Frame", "GTBagFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
     P.frame:SetSize(P.WindowWidth(ns.Opt("cols")), 300)
-    P.frame:SetFrameStrata("MEDIUM")
+    P.frame:SetFrameStrata("DIALOG")
     P.frame:SetClampedToScreen(true)
     P.frame:SetMovable(true)
     P.frame:EnableMouse(true)
@@ -76,15 +76,16 @@ local function Build()
         if P.dragGhost then P.dragGhost:SetScript("OnUpdate", nil); P.dragGhost:Hide() end
         ns.view.char, ns.view.tab = nil, "bags"          -- the next B shows your own bags again
     end)
-    -- the movement check runs 5 times a second, and the fade options are re-read twice a second (a settings change
-    -- shows up within half a second); with the fade switched off nothing else is touched
-    local fadeElapsed, optionAge = 0, 1
+    -- the movement fade is checked 5 times a second, by a ticker that runs only while the window is shown (not a
+    -- call on every frame); the fade options are re-read twice a second, so a settings change shows within half a second
+    local FADE_EVERY = 0.2
+    local fadeTicker
+    local optionAge = 1
     local enabled, alpha = false, 0.35
-    P.frame:HookScript("OnUpdate", function(self, elapsed)
-        fadeElapsed = fadeElapsed + elapsed
-        if fadeElapsed < 0.2 then return end
-        optionAge = optionAge + fadeElapsed
-        fadeElapsed = 0
+    local function FadeTick()
+        local self = P.frame
+        if not self then return end
+        optionAge = optionAge + FADE_EVERY
         if optionAge >= 0.5 then
             optionAge = 0
             local ui = GatherTimesDB and GatherTimesDB._ui
@@ -107,6 +108,12 @@ local function Build()
             self._gtFadeAlpha = alpha
             self:SetAlpha(alpha)
         end
+    end
+    P.frame:HookScript("OnShow", function()
+        if not fadeTicker then fadeTicker = C_Timer.NewTicker(FADE_EVERY, FadeTick) end
+    end)
+    P.frame:HookScript("OnHide", function()
+        if fadeTicker then fadeTicker:Cancel(); fadeTicker = nil end
     end)
     tinsert(UISpecialFrames, "GTBagFrame")
 
@@ -408,12 +415,14 @@ local function Build()
     -- (/gtbag draw said "never ran").  Whenever the window is on screen and has not been drawn since it was shown,
     -- it is drawn on the next frame.
     P.frame.gtNeedsDraw = true
-    P.frame:HookScript("OnShow", function(self) self.gtNeedsDraw = true end)
-    P.frame:HookScript("OnUpdate", function(self)
-        if self.gtNeedsDraw then
-            self.gtNeedsDraw = false
-            SafeLayout()
-        end
+    P.frame:HookScript("OnShow", function(self)
+        self.gtNeedsDraw = true
+        C_Timer.After(0, function()                  -- the next frame, if the window is still up then
+            if self.gtNeedsDraw and self:IsShown() then
+                self.gtNeedsDraw = false
+                SafeLayout()
+            end
+        end)
     end)
 end
 

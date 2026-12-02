@@ -37,7 +37,7 @@ Ngarobah minimap asli jadi peta gedé transparan nu nutupan layar, kalawan pilih
 - Profil: simpen sababaraha tampilan, pindah atawa hapus. Profil dipaké bareng ku sakabéh karakter; unggal karakter nyimpen pilihanana sorangan.
 - Reset profil mulangkeun setélan baku.]]
 
-T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
 
 Nu nyieun: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,13 +45,11 @@ Lisénsi: GNU GPL v3 atawa leuwih anyar (tingali file LICENSE dina folder addon)
 
 ]] .. H .. "Nu anyar" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- Anyar: zoom otomatis peta Eagle, mode labél (disumputkeun / siap wungkul / sadaya), jeung panah anjeun.
+- Anyar: daptar jarak musuh nu ngudag anjeun handapeun HUD (/gthud chase).
+- Anyar: ikon item dina chip grup jeung pin peta (bisa dipareuman).
+- Parobahan: peta Eagle, HUD, jeung bilah dileutikkeun maké CPU jeung mémori leuwih saeutik.
+- Ngabersihan: kode nu teu dipaké dipiceun.
 
 ]] .. H .. "Library" .. E .. [[
 

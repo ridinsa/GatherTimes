@@ -37,7 +37,7 @@ T.hud = H .. "ミニマップ HUD" .. E .. [[
 - プロフィール：複数の外観を保存、切替、削除できます。プロフィールは全キャラクターで共有され、設定はキャラクターごとに記憶されます。
 - 「プロフィールをリセット」で既定値に戻します。]]
 
-T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
 
 作者：miRidinsa
 ウェブサイト：https://github.com/ridinsa/
@@ -45,13 +45,12 @@ T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 ]] .. H .. "ライブラリ" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- 新規：アイテム一覧の検索ボックス、全選択 / 全解除ボタン、色付きマーク。
+- 新規：G / B でバーとグループ枠を切り替え、< / > で1行のチップ数を設定。
+- 新規：GTTips モジュール。ユニットツールチップは設定時間後に閉じます。
+- 変更：グループ枠を整理し、内容に合わせたサイズに調整。
+- 修正：HUD マップのツールチップがカーソルに遅れなくなりました。
+- クリーンアップ：未使用のコード、設定、翻訳を削除。
 
 ]] .. H .. "ランダム名" .. E .. [[
 
@@ -59,14 +58,11 @@ HideUnitNames モジュールを同梱しています (同名の単体アドオ�
 
 ]] .. H .. "新機能" .. E .. [[
 
-- 新規：タイミング設定「ゾーン移動時にタイマーとアラートを消去」（初期値はオフ）。学習した時間は保持されます。
-- 新規：街に入ると GatherTimes のウェイポイントが消去され、ルートと最寄りノードの矢印は街ではオフのままになります。
-- 新規：fps / ping 行にレイヤー、耐久度、ゲーム時刻とローカル時刻を表示できます（Ping タブ）。
-- 新規：「バフをバーと同じ高さに」と「上オフセット」スライダー（最小化 > バー、Titan Panel などの用）。
-- 新規：ランダム名、ミニ XP、通知、イーグルマップは必要時に読み込まれます：`/gt module <名前> on|off`、`/gt modules`。
-- 新規：ゾーン移動時に GatherMate2 のデータを取り込むツール設定、HUD の「レイヤー情報を隠す」。
-- 変更：タイマーとピンは常に現在のゾーンだけを表示します（ゾーン限定の設定は削除）。
-- 変更：CPU とメモリの使用量を削減。スポットのエクスポートとインポートは必要時に読み込まれます（GatherTimes_Share）。
+- 新規：Eagle マップの自動ズーム、ラベル表示モード（非表示 / 準備完了のみ / すべて）、自分の矢印を追加。
+- 新規：HUD の下に、追跡してくる敵との距離リストを追加（/gthud chase）。
+- 新規：グループチップとマップピンにアイテムアイコンを追加（オフにできます）。
+- 変更：Eagle マップ、HUD、最小化バーの CPU とメモリ使用量を削減。
+- クリーンアップ：未使用のコードを削除。
 
 ]] .. H .. "補助アドオン" .. E .. [[
 

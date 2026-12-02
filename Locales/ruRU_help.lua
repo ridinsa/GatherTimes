@@ -37,7 +37,7 @@ T.hud = H .. "HUD миникарты" .. E .. [[
 - Профиль: сохраняйте, переключайте и удаляйте несколько вариантов оформления. Профили общие для всех персонажей, но каждый персонаж запоминает свой выбор.
 - «Сбросить профиль» возвращает настройки по умолчанию.]]
 
-T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
 
 Автор: miRidinsa
 Сайт: https://github.com/ridinsa/
@@ -45,13 +45,11 @@ T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 ]] .. H .. "Что нового" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- Новое: автомасштаб карты Eagle, режимы подписей (скрыты / только готовые / все) и ваша стрелка.
+- Новое: список расстояний до преследующих вас врагов под HUD (/gthud chase).
+- Новое: значки предметов на метках групп и пинах карты (можно отключить).
+- Изменение: карта Eagle, HUD и свёрнутая панель меньше нагружают процессор и память.
+- Очистка: неиспользуемый код удалён.
 
 ]] .. H .. "Библиотеки" .. E .. [[
 

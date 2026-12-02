@@ -201,7 +201,7 @@ Turns the real minimap into a big see-through map across your screen, with optio
 - Rings: ring radius, second ring (the Unit button at the top right switches them between pixels and yards: in yards a ring keeps its real distance at any HUD size or zoom, is labelled, and is hidden when it is farther than the map shows), thickness, smoothness, ring style (line, stripes or dots: the button cycles them), ring density, ring colours (Ring colour... opens the picker: sliders for each ring, and a Random colour button for the ring whose tab is open), compass letters (N E S W), heading readout, Ready-first gathering readout (nearest ready node, otherwise nearest respawn), and route progress readout (current planned route step). Each readout can be switched on or off.
 - Track: the tracking button while the HUD is on (size 20-80 px and position) and what it does while the HUD is off (auto, own or stock).
 - Options: rotate map with player, player arrow, hide HUD while mounted, auto-enable with gathering tracking, hide minimap addon skins, diagnostics.
-- Eagle: the map shown during a remote view: a hunter's Eagle Eye and Eyes of the Beast, a shaman's Far Sight, a priest's Mind Vision, a warlock's Eye of Kilrogg. The HUD stays on but turns into a smaller map with its own size, opacity, zoom, rotation and an optional ring; compass letters are hidden. Hover tooltips on the map lets the game's own herb / ore tooltips show when you point at a blip (clicks pass through to the world; the map does not ping). Key Bindings > AddOns has keys for zoom in, zoom out and next size (saved size, bigger, smaller). Distance scale labels the edge of the map and a ring half-way in with the yards they stand for (it follows the zoom and indoors / outdoors). Nearest node readout shows the closest known node, READY or time left, and its distance. Preview Eagle map shows it without casting Eagle Eye. Switch it off to have the HUD turn off during Eagle Eye instead.
+- Eagle: the map shown during a remote view: a hunter's Eagle Eye and Eyes of the Beast, a shaman's Far Sight, a priest's Mind Vision, a warlock's Eye of Kilrogg. The HUD stays on but turns into a smaller map with its own size, opacity, zoom, rotation and an optional ring; compass letters are hidden. Hover tooltips on the map lets the game's own herb / ore tooltips show when you point at a blip (clicks pass through to the world; the map does not ping). Key Bindings > AddOns has keys for zoom in, zoom out and next size (saved size, bigger, smaller). Distance scale labels the edge of the map and a ring half-way in with the yards they stand for (it follows the zoom and indoors / outdoors). Nearest node readout shows the closest known node, READY or time left, and its distance. Preview Eagle map shows it without casting Eagle Eye. Auto-fit zoom zooms the Eagle map in as far as it can while the nearest ready node still fits (a spot with no timer running, or a timer that has run out), and re-checks every few seconds; the zoom keys take over for that view. Labels on map: hidden, ready only (only ready spots and finished timers show their label, so a ready node stands out) or all. Switch it off to have the HUD turn off during Eagle Eye instead.
 - Profile: save several looks, switch or delete them. Profiles are shared by all characters; each character remembers its own.
 - Reset profile restores the defaults.
 ]] .. H .. "Arrow, performance, compact map and hover" .. E .. [[
@@ -268,7 +268,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud skins - list the minimap skin frames and textures (for bug reports)
 /gthud skins hide <n> | show <n> | mark | diff - hide or show one listed piece; mark, then diff, shows what changed when a skin arc appears
 /gthud scan - deep scan for minimap addons on / off
-/gthud eagle - Eagle Eye map on / off (also: preview, size, zoom, alpha, rotate, ring, scale, nearest, hover, debug)
+/gthud eagle - Eagle Eye map on / off (also: preview, size, zoom, alpha, rotate, ring, scale, arrow, nearest, hover, debug)
 /gthud mountfade - hide HUD while mounted on / off
 /gthud autogather - auto-enable with gathering tracking on / off
 /gthud profile - list profiles; /gthud profile <name> switches or creates one
@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.2" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.3" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,13 +285,11 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- New: Eagle map auto-fit zoom, label modes (hidden / ready only / all) and your own arrow.
+- New: chasing-mobs distance list under the HUD (/gthud chase).
+- New: item icons on group chips and map pins (can be switched off).
+- Change: Eagle map, HUD and minimized bar use less CPU and memory.
+- Cleanup: unused code removed.
 
 ]] .. H .. "Libraries" .. E .. [[
 

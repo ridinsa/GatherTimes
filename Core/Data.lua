@@ -121,6 +121,72 @@ for i, key in ipairs(order) do
     if not DEFAULT_COLOR[key] then DEFAULT_COLOR[key] = (i - 1) % #COLORS + 1 end
 end
 
+-- ---------------------------------------------------------------------------------------------------------------
+-- Item tags: how an item is marked where SEVERAL items are shown together (map pins in "All checked", the group
+-- chips of the minimized bar).  The old pin text was the node prefix without brackets, one letter for some items
+-- ("G", "T", "S", "D", "P", "L"), and many items share a colour (9 colours for 41 nodes), so Gromsblood, Goldthorn,
+-- Gold Ore ... could not be told apart.  A tag is the item's own icon.  The short name below ("Gro", "Tho", "MS",
+-- unique for every node) is only the fallback while the client has no icon for the item yet.
+-- ---------------------------------------------------------------------------------------------------------------
+local shortNames
+local function BuildShortNames()
+    shortNames = {}
+    local used = {}
+    for _, key in ipairs(order) do
+        local d = nodes[key]
+        local base = (d.label or key):gsub("%s+Ore$", "")
+        local words = {}
+        for w in base:gmatch("[^%s%.]+") do words[#words + 1] = (w:gsub("'", "")) end
+        local cands = {}
+        if #words <= 1 then
+            local w = words[1] or key
+            for n = 3, #w do cands[#cands + 1] = w:sub(1, n) end      -- Gro, Grom, Gromsblood ...
+            cands[#cands + 1] = w
+        else
+            local rest = ""
+            for i = 2, #words do rest = rest .. words[i]:sub(1, 1):upper() end
+            for n = 1, #words[1] do cands[#cands + 1] = words[1]:sub(1, n) .. rest end   -- GM, GhM, GhoM ...
+        end
+        local pick
+        for _, c in ipairs(cands) do
+            if not used[c] then pick = c; break end
+        end
+        pick = pick or key
+        used[pick] = true
+        shortNames[key] = pick
+    end
+end
+
+-- the short, unique name of a node ("Gro" for Gromsblood, "Tho" for Thorium, "MS" for Mt. Silversage)
+function GT.ShortName(key)
+    if not shortNames then BuildShortNames() end
+    return shortNames[key] or key
+end
+
+-- the item's icon (texture id or path); nil while the client does not know it yet (not cached, nothing is stored)
+local iconCache = {}
+function GT.ItemIcon(key)
+    local icon = iconCache[key]
+    if icon then return icon end
+    local d = nodes[key]
+    if not (d and d.id) then return nil end
+    if C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(d.id) end
+    if not icon and GetItemInfoInstant then icon = select(5, GetItemInfoInstant(d.id)) end
+    if icon then iconCache[key] = icon end
+    return icon
+end
+
+-- the item's icon as inline text ("|T..|t") for the pins / chips; nil when the person switched the option off
+-- (cfg.itemTags == false), so the caller keeps its old text.  Icon only, no name; when the client has no icon for
+-- the item yet (not cached) the short name stands in until it does.
+function GT.ItemTag(key)
+    local c = GT.cfg and GT.cfg()
+    if c and c.itemTags == false then return nil end
+    local icon = GT.ItemIcon(key)
+    if icon then return "|T" .. tostring(icon) .. ":0|t" end
+    return GT.ShortName(key)
+end
+
 local function SK(key, fallback) return (SOUNDKIT and SOUNDKIT[key]) or fallback end
 
 local SOUNDS = {

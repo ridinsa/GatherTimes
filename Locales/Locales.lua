@@ -185,6 +185,44 @@ function GT.TR(s)
     return s
 end
 
+-- Actual direct-translation coverage by locale.  Aliased locales report inherited coverage separately;
+-- English fallback is never counted as a completed translation for another locale.
+function GT.CoverageStats()
+    local canonical = {}
+    local direct = {}
+    for code, tableLang in pairs(GT.locales) do
+        if type(tableLang) == "table" then
+            direct[code] = 0
+            for key, value in pairs(tableLang) do
+                if type(key) == "string" and type(value) == "string" and value ~= "" then
+                    direct[code] = direct[code] + 1
+                    canonical[key] = true
+                end
+            end
+        end
+    end
+    local total = 0
+    for _ in pairs(canonical) do total = total + 1 end
+    local out = {}
+    for _, lang in ipairs(GT.LANGS) do
+        local code = lang[1]
+        local translated = code == "enUS" and total or (direct[code] or 0)
+        if GT.LANG_ALIAS[code] then
+            translated = 0
+        end
+        out[#out + 1] = {
+            code = code,
+            name = lang[2],
+            total = total,
+            translated = translated,
+            missing = math.max(0, total - translated),
+            coverage = total > 0 and (translated * 100 / total) or 100,
+            inherited = GT.LANG_ALIAS[code],
+        }
+    end
+    return out
+end
+
 local function FormatTokens(fmt)
     local tokens, i = {}, 1
     while i <= #fmt do
@@ -192,12 +230,11 @@ local function FormatTokens(fmt)
             tokens[#tokens + 1] = "%%"
             i = i + 2
         elseif fmt:sub(i, i) == "%" then
-            local token = fmt:sub(i):match("^%%[-+ #0]*%d*%.?%d*[cdiouxXeEfgGqs]")
+            local token = fmt:sub(i):match("^%%[-+0]*%d*%.?%d*[cdiouxXeEfgGqs]")
             if token then
                 tokens[#tokens + 1] = token
                 i = i + #token
             else
-                tokens[#tokens + 1] = "%"
                 i = i + 1
             end
         else

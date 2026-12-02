@@ -37,7 +37,7 @@ T.hud = H .. "小地图 HUD" .. E .. [[
 - 配置档：保存多种外观、切换或删除。所有角色共享配置档；每个角色分别记住自己的选择。
 - 重置配置档会恢复默认设置。]]
 
-T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
 
 作者：miRidinsa
 网站：https://github.com/ridinsa/
@@ -45,13 +45,12 @@ T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 ]] .. H .. "库" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- 新增：物品下拉列表搜索框、全部 / 无按钮及彩色标记。
+- 新增：G / B 可切换栏和分组窗口；< / > 可设置每行标签数。
+- 新增：GTTips 模块；单位提示框会在设定时间后关闭。
+- 变更：整理分组窗口并根据内容调整大小。
+- 修复：HUD 地图提示框不再落后于光标。
+- 清理：移除未使用的代码、设置和翻译。
 
 ]] .. H .. "随机名称" .. E .. [[
 
@@ -59,14 +58,11 @@ T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 ]] .. H .. "新增内容" .. E .. [[
 
-- 新增：计时选项“切换区域时清除计时器和提醒”（默认关闭）。已学习的时间会保留。
-- 新增：进入城镇时会清除 GatherTimes 路径点；路线箭头和最近节点箭头在城镇中保持关闭。
-- 新增：fps / 延迟行可显示位面、耐久度以及游戏时间和本地时间（延迟标签页）。
-- 新增：“增益图标与栏对齐”和“顶部偏移”滑块（最小化 > 栏，适用于 Titan Panel 等）。
-- 新增：随机名称、迷你经验、通知器和鹰眼地图按需加载：`/gt module <名称> on|off`、`/gt modules`。
-- 新增：工具选项可在切换区域时导入 GatherMate2 数据；HUD 上的“隐藏位面信息”。
-- 变更：计时器和标记始终只显示当前区域（已移除仅限区域选项）。
-- 变更：降低 CPU 和内存占用；点位导出和导入按需加载（GatherTimes_Share）。
+- 新增：Eagle 地图自动缩放、标签模式（隐藏 / 仅就绪 / 全部）及显示自己的箭头。
+- 新增：HUD 下方新增追击敌人的距离列表（/gthud chase）。
+- 新增：分组标签和地图标记上显示物品图标（可关闭）。
+- 变更：Eagle 地图、HUD 和最小化栏占用更少的 CPU 和内存。
+- 清理：移除未使用的代码。
 
 ]] .. H .. "辅助插件" .. E .. [[
 

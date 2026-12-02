@@ -37,7 +37,7 @@ T.hud = H .. "미니맵 HUD" .. E .. [[
 - 프로필: 여러 모양을 저장, 전환 또는 삭제합니다. 프로필은 모든 캐릭터가 공유하지만 각 캐릭터는 개별 설정을 기억합니다.
 - 프로필 초기화는 기본값을 복원합니다.]]
 
-T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
 
 제작자: miRidinsa
 웹사이트: https://github.com/ridinsa/
@@ -45,13 +45,12 @@ T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
 
 ]] .. H .. "라이브러리" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- 신규: 아이템 드롭다운 검색창, 모두 / 없음 버튼, 색상 표시 추가.
+- 신규: G / B로 바와 그룹 창을 전환하고, < / >로 한 줄의 칩 수를 설정합니다.
+- 신규: GTTips 모듈 추가; 유닛 툴팁이 설정한 시간 뒤에 닫힙니다.
+- 변경: 그룹 창을 정리하고 내용에 맞게 크기를 조정했습니다.
+- 수정: HUD 지도 툴팁이 커서를 뒤따라가지 않도록 수정했습니다.
+- 정리: 사용하지 않는 코드, 설정 및 번역을 제거했습니다.
 
 ]] .. H .. "임의 이름" .. E .. [[
 
@@ -59,14 +58,11 @@ HideUnitNames 모듈 내장 사본입니다 (동일한 이름의 독립형 애�
 
 ]] .. H .. "새로운 기능" .. E .. [[
 
-- 신규: 타이밍 옵션 "지역을 바꿀 때 타이머와 알림 지우기" (기본 꺼짐). 학습한 시간은 유지됩니다.
-- 신규: 마을이나 도시에 들어가면 GatherTimes 경로 지점이 지워지고, 경로 및 가장 가까운 노드 화살표는 꺼진 상태로 유지됩니다.
-- 신규: fps / 핑 줄에 레이어, 내구도, 게임 시간과 현지 시간을 표시할 수 있습니다 (핑 탭).
-- 신규: "버프를 바와 같은 높이로"와 "위쪽 간격" 슬라이더 (최소화 > 바, Titan Panel 등용).
-- 신규: 무작위 이름, 미니 XP, 알림, 독수리 지도는 필요할 때 불러옵니다: `/gt module <이름> on|off`, `/gt modules`.
-- 신규: 지역 변경 시 GatherMate2 데이터를 가져오는 도구 옵션, HUD의 "레이어 정보 숨기기".
-- 변경: 타이머와 핀은 항상 현재 지역만 표시합니다 (지역 전용 옵션 제거).
-- 변경: CPU와 메모리 사용량 감소, 지점 내보내기/가져오기는 필요할 때 불러옵니다 (GatherTimes_Share).
+- 신규: Eagle 지도 자동 확대, 라벨 모드(숨김 / 준비된 것만 / 전체), 내 화살표 추가.
+- 신규: HUD 아래에 추격 중인 적의 거리 목록 추가(/gthud chase).
+- 신규: 그룹 칩과 지도 핀에 아이템 아이콘 표시(끌 수 있음).
+- 변경: Eagle 지도, HUD, 최소화 바의 CPU와 메모리 사용량 감소.
+- 정리: 사용하지 않는 코드를 제거했습니다.
 
 ]] .. H .. "도우미 애드온" .. E .. [[
 

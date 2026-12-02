@@ -37,7 +37,7 @@ Transforma o minimapa real em um mapa grande e transparente que ocupa a tela, co
 - Perfis: salve várias aparências, alterne entre elas ou exclua. Os perfis são compartilhados por todos os personagens; cada personagem guarda o próprio.
 - Redefinir perfil restaura os padrões.]]
 
-T.credits = H .. "GatherTimes 0.26.2" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
 
 Autor: miRidinsa
 Site: https://github.com/ridinsa/
@@ -45,13 +45,11 @@ Licença: GNU GPL v3 ou posterior (veja o arquivo LICENSE na pasta do addon).
 
 ]] .. H .. "Novidades" .. E .. [[
 
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders, so every feature loads.
-- New: item dropdown search box, All / None buttons and colour marks.
-- New: G / B buttons switch between the bar and the Groups frame; < > sets chips per line.
-- New: GTTips module: the unit tooltip hides after a set time.
-- Change: Groups frame tidied up and sized to its content.
-- Fix: HUD map tooltips no longer lag behind the cursor.
-- Cleanup: unused code, settings and translations removed.
+- Novo: zoom automático do mapa Eagle, modos de rótulo (ocultos / prontos / todos) e sua seta.
+- Novo: lista de distância dos inimigos que perseguem você abaixo do HUD (/gthud chase).
+- Novo: ícones de item nas fichas de grupo e nos pins do mapa (podem ser desativados).
+- Mudança: mapa Eagle, HUD e barra minimizada usam menos CPU e memória.
+- Limpeza: código não utilizado removido.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 

@@ -41,13 +41,16 @@ local function LayoutPins()
     return false
 end
 
+-- one function for every call: no closure is made each time the HUD (or the Eagle map) is applied
+local function RunRestyle()
+    restyleQueued = false
+    if GT.RestylePins then pcall(GT.RestylePins) end    -- (does nothing when the pin font has not changed)
+end
+
 local function QueueRestyle()
     if restyleQueued then return end
     restyleQueued = true
-    C_Timer.After(RESTYLE_DELAY, function()
-        restyleQueued = false
-        if GT.RestylePins then pcall(GT.RestylePins) end
-    end)
+    C_Timer.After(RESTYLE_DELAY, RunRestyle)
 end
 
 local function RunNow()

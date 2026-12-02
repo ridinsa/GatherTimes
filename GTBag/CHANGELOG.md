@@ -1,7 +1,8 @@
 # GTBag
 
-## 0.26.2 (2026-11-29)
-- Version aligned with GatherTimes 0.26.2; packaging fix so GTBag installs as its own folder.
+## 0.26.3 (2026-12-02)
+- Fix: bag window renders above the objective tracker.
+- Change: bag window uses less CPU while open.
 
 ## 0.26.1 (2026-11-29)
 - Fix: auto-sell sells at most 12 stacks; the rest wait for a manual sale.

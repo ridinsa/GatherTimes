@@ -326,6 +326,126 @@ test("client flavor matrix resolves compat APIs", function()
     assertTrue(_G.C_Spell.GetSpellName(2366) == "Herb Gathering")
 end)
 
+test("event driver ticks timers and only enables frame updates when needed", function()
+    local oldCreateFrame, oldTimer, oldHUD = CreateFrame, C_Timer, GT.HUD
+    local oldReady, oldRefresh = GT.ready, GT.RefreshTimers
+    local oldClearFrames, oldStartup, oldSync = GT.ClearFrames, GT.Startup, GT.SyncHUDUpdate
+    local frames, ticker
+    local active, dragging, timerStep, refreshes, hudUpdates = false, false, 1, 0, 0
+    local ok, err = pcall(function()
+        frames = {}
+        CreateFrame = function()
+            local frame = { scripts = {} }
+            function frame:RegisterEvent() end
+            function frame:RegisterUnitEvent() end
+            function frame:SetScript(name, fn) self.scripts[name] = fn end
+            frames[#frames + 1] = frame
+            return frame
+        end
+        C_Timer = {
+            NewTicker = function(seconds, fn)
+                ticker = { seconds = seconds, tick = fn }
+                return ticker
+            end,
+        }
+        GT.HUD = {
+            IsActive = function() return active end,
+            PerfTimerStep = function() return timerStep end,
+            OnUpdate = function() hudUpdates = hudUpdates + 1 end,
+            Tracking = { IsDragging = function() return dragging end },
+        }
+        GT.ready = true
+        GT.RefreshTimers = function() refreshes = refreshes + 1 end
+        loadAddonFile(root .. "Core\\Events.lua")
+
+        assertTrue(ticker and ticker.seconds == 1, "timer loop should use a 1-second ticker")
+        local frame = frames[1]
+        assertTrue(frame and frame.scripts.OnUpdate == nil, "idle driver should not poll every frame")
+        GT.SyncHUDUpdate()
+        assertTrue(frame.scripts.OnUpdate == nil)
+        active = true
+        GT.SyncHUDUpdate()
+        assertTrue(type(frame.scripts.OnUpdate) == "function", "active HUD should receive frame updates")
+        frame.scripts.OnUpdate(frame, 0.1)
+        assertTrue(hudUpdates == 1)
+        active, dragging = false, true
+        GT.SyncHUDUpdate()
+        assertTrue(type(frame.scripts.OnUpdate) == "function", "idle tracking drag should receive frame updates")
+        dragging = false
+        GT.SyncHUDUpdate()
+        assertTrue(frame.scripts.OnUpdate == nil, "driver should stop when no feature needs frame updates")
+
+        timerStep = 2
+        ticker.tick()
+        assertTrue(refreshes == 0, "lowest HUD performance should defer alternate timer ticks")
+        ticker.tick()
+        assertTrue(refreshes == 1)
+    end)
+    CreateFrame, C_Timer, GT.HUD = oldCreateFrame, oldTimer, oldHUD
+    GT.ready, GT.RefreshTimers = oldReady, oldRefresh
+    GT.ClearFrames, GT.Startup, GT.SyncHUDUpdate = oldClearFrames, oldStartup, oldSync
+    assertTrue(ok, tostring(err))
+end)
+
+test("configuration panels are built on first open and then reused", function()
+    local oldCreateFrame = CreateFrame
+    local builds, ok, err = 0
+    local fake = {
+        main = {},
+        frameHeight = 400,
+        panelBuilders = {
+            Settings = function() builds = builds + 1 end,
+            Minimize = function() builds = builds + 1 end,
+        },
+        buttonFrames = { Settings = {}, Minimize = {} },
+    }
+    fake.TR = function(text) return text end
+    fake.CreateFlatFrame = function()
+        local frame = { shown = true }
+        function frame:SetPoint() end
+        function frame:Hide() self.shown = false end
+        function frame:Show() self.shown = true end
+        function frame:IsShown() return self.shown end
+        return frame
+    end
+    fake.CreateHeader = function()
+        return { title = { SetText = function(self, text) self.text = text end } }
+    end
+    fake.Font = function()
+        local font = { shown = true }
+        function font:SetPoint() end
+        function font:SetText() end
+        function font:Hide() self.shown = false end
+        function font:Show() self.shown = true end
+        function font:SetWidth() end
+        function font:SetJustifyH() end
+        return font
+    end
+    fake.SetButtonActive = function(_, button, active) button.active = active end
+    local chunk, loadErr = loadfile(root .. "UI\\Panels.lua")
+    assertTrue(chunk ~= nil, loadErr)
+    ok, err = pcall(function()
+        CreateFrame = function()
+            return { SetPoint = function() end }
+        end
+        chunk("GatherTimes", fake)
+        assertTrue(next(fake.panels) == nil, "panels should not be allocated before opening")
+        fake:ShowPanel("Settings")
+        local settings = fake.panels.Settings
+        assertTrue(settings and settings:IsShown() and builds == 1)
+        assertTrue(fake.buttonFrames.Settings.active)
+        fake:ShowPanel("Settings")
+        assertTrue(not settings:IsShown() and builds == 1, "second click should close without rebuilding")
+        fake:ShowPanel("Settings")
+        assertTrue(settings:IsShown() and builds == 1, "reopening should reuse the panel")
+        fake:ShowPanel("Minimize")
+        assertTrue(fake.panels.Minimize.header.title.text == "Panel Settings")
+        assertTrue(builds == 2)
+    end)
+    CreateFrame = oldCreateFrame
+    assertTrue(ok, tostring(err))
+end)
+
 test("locale tables load and audit safely", function()
     local localeFiles = {
         "deDE.lua", "frFR.lua", "itIT.lua", "koKR.lua", "jaJP.lua",
@@ -337,6 +457,11 @@ test("locale tables load and audit safely", function()
     end
     local audit = GT.LocaleAudit()
     assertTrue(type(audit) == "table")
+    local coverage = GT.CoverageStats()
+    assertTrue(type(coverage) == "table" and #coverage == #GT.LANGS)
+    for _, row in ipairs(coverage) do
+        assertTrue(row.total > 0 and row.coverage >= 0 and row.coverage <= 100)
+    end
 end)
 
 if failures > 0 then

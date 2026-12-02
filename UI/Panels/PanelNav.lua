@@ -178,7 +178,15 @@ GT.panelBuilders.Nav = function(panel, content)
             if GT.RefreshMenuMouse then GT.RefreshMenuMouse() end
         end,
         "Show the GatherTimes spot actions menu when you right-click a map or minimap spot.")
-    Button(markers, "Refresh pins", 120, 0, -140, function()
+    Check(markers, -136, "Item icon on pins and chips",
+        function() return cfg().itemTags ~= false end,
+        function(v)
+            cfg().itemTags = v
+            pcall(GT.SyncSpawnPins)
+            if GT.UpdateMiniBar then pcall(GT.UpdateMiniBar, GT) end
+        end,
+        "When several items are shown together, label each pin and each minimized-bar chip with the item's own icon so herbs and ores cannot be mixed up.")
+    Button(markers, "Refresh pins", 120, 0, -162, function()
         pcall(GT.SyncSpawnPins)
         GT.cprint(GT.TR("Map / minimap pins refreshed."))
     end, "Redraw the GatherTimes spawn pins on the map and minimap.")
@@ -186,11 +194,11 @@ GT.panelBuilders.Nav = function(panel, content)
     local offsetSlider = GT:CreateSlider(markers, 288, "Node offset while gathering: %s", 0, 8, 1,
         function() return cfg().nodeOffsetYd end, function(v) cfg().nodeOffsetYd = v end,
         function(v) return v == 0 and GT.TR("off") or GT.TRF("%d yd", v) end)
-    offsetSlider:SetPoint("TOPLEFT", 0, -168)
+    offsetSlider:SetPoint("TOPLEFT", 0, -190)
     GT.uiRefresh[#GT.uiRefresh + 1] = function() offsetSlider:Refresh() end
     AddTip(offsetSlider.slider, "Node offset while gathering",
         "Adjust the recorded node position by this distance while gathering. Zero disables the offset.")
-    Note(markers, -212, "Pins mark remembered spots. The G number matches the Timers list.")
+    Note(markers, -234, "Pins mark remembered spots. The G number matches the Timers list.")
 
     ----------------------------------------------------------------- Arrow
     Check(arrow, -4,  "Use TomTom integration", function() return cfg().tomtom end,

@@ -6,7 +6,7 @@ local PREFIX_OK, PREFIX_ERR = "|cff80ff80GTMouse:|r", "|cffff4040GTMouse:|r"
 -- Defaults for every saved setting. Both menus read their defaults from here.
 local DEFAULTS = {
     gtmoveEnabled        = false,   -- master switch; off by default, then remembered across login / reload
-    gtmoveRightReenable  = false,   -- after a right-click ends mouse-look, the next right-click turns it back on
+    gtmoveDoubleRight    = false,   -- double right-click starts mouse-look
     gtmoveMount          = false,   -- mouse-look follows mounting and dismounting
     gtmoveFarmArrow      = true,    -- red arrow on FarmHud while mouse-look is on
     gtmoveArrowSize      = 40,      -- 16-128 px
@@ -82,6 +82,12 @@ local function NormalizeSavedSettings()
     end
 end
 
+-- Replace the old left-click setting with the right-click setting for existing users.
+if GTMouseDB.gtmoveDoubleRight == nil and GTMouseDB.gtmoveDoubleLeft ~= nil then
+    GTMouseDB.gtmoveDoubleRight = GTMouseDB.gtmoveDoubleLeft
+end
+GTMouseDB.gtmoveDoubleLeft = nil
+
 NormalizeSavedSettings()
 
 -- colour settings come back as r, g, b (0-1); opacity settings as a fraction (0-1)
@@ -98,6 +104,7 @@ end
 
 -- Saved variables are loaded by the time ADDON_LOADED fires for this addon. The master switch is NOT reset here:
 -- it keeps its saved value across login / reload (default off). Settings from removed options are cleared.
+local SyncDoubleRightWatch
 local resetFrame = CreateFrame("Frame")
 resetFrame:RegisterEvent("ADDON_LOADED")
 resetFrame:SetScript("OnEvent", function(self, _, addonName)
@@ -107,6 +114,8 @@ resetFrame:SetScript("OnEvent", function(self, _, addonName)
     NormalizeSavedSettings()
     GTMouseDB.gtmoveWasOn, GTMouseDB.gtmoveRemember = nil, nil
     GTMouseDB.gtmoveCursor, GTMouseDB.gtmoveCursorSize = nil, nil
+    GTMouseDB.gtmoveRightReenable = nil
+    SyncDoubleRightWatch()
 end)
 
 -- master switch: when off, GTMouse does nothing (key binding, slash commands, mount auto-on, arrow)
@@ -294,34 +303,7 @@ local function HideCharMark()
     if charMark then charMark:Hide() end
 end
 
--- Right-click re-enable (option, off by default). The game itself ends mouse-look when the right button is pressed and released. When that
--- is what ended GTMouse's mouse-look, the next right-click turns it back on (after the button is released).
--- While GTMouse's mouse-look is on this notes when the right button was last down; once the game ends it, it waits for
--- the next click. A toggle-key or menu stop never re-arms it.
-local rightWatch = CreateFrame("Frame")
-rightWatch:Hide()
-local lastRightSeen = 0
-local rearm, rightPressed, rightWasDown = false, false, false
 local SetMouseLooking                   -- defined below
-
-local function DisarmRight()
-    rearm, rightPressed = false, false
-    rightWatch:Hide()
-end
-
-rightWatch:SetScript("OnUpdate", function()
-    local down = IsMouseButtonDown("RightButton") and true or false
-    if ownLook then
-        if down then lastRightSeen = GetTime() end
-    elseif rearm then
-        if down and not rightWasDown then rightPressed = true end
-        if not down and rightPressed then
-            DisarmRight()
-            if IsEnabled() then SetMouseLooking(true) end
-        end
-    end
-    rightWasDown = down
-end)
 
 -- Runs only while GTMouse's mouse-look is on. Notices when the game ends it, and keeps the red arrow in step.
 local monitor = CreateFrame("Frame")
@@ -334,14 +316,9 @@ monitor:SetScript("OnUpdate", function(self, elapsed)
     if not IsMouseLooking() then
         if ownLook then
             ShowTrail()
-            if GetSetting("gtmoveRightReenable") == true and GetTime() - lastRightSeen < 0.4 then          -- the game ended it because of a right-click
-                rearm, rightPressed = true, false
-                rightWasDown = IsMouseButtonDown("RightButton") and true or false
-            end
         end
         ownLook = false
         HideSpot()
-        if not rearm then rightWatch:Hide() end
         self:Hide()
     end
     UpdateArrow()
@@ -393,16 +370,12 @@ function SetMouseLooking(enabled, quiet)
         if not IsMouseLooking() then return false end
         ShowSpot(x, y)
         ownLook = true
-        rearm, rightPressed = false, false
-        lastRightSeen = 0
-        rightWatch:Show()
         monitor:Show()
         UpdateArrow()
         if not quiet then Note("Mouse-look |cff40ff40ON|r") end
         return true
     else
         local wasOn = ownLook
-        DisarmRight()
         if wasOn and IsMouseLooking() and MouselookStop then MouselookStop() end
         ownLook = false
         monitor:Hide()
@@ -418,6 +391,45 @@ local function ToggleMouseLooking()
     if not RequireEnabled() then return end
     mountStarted = false
     SetMouseLooking(not ownLook)
+end
+
+-- Double right-click starts GTMouse mouse-look. Start on release so the game's temporary
+-- right-button mouse-look has ended before GTMouse requests persistent mouse-look.
+local doubleRightWatch = CreateFrame("Frame")
+doubleRightWatch:Hide()
+local firstRightRelease = 0
+local rightWasDown = false
+local DOUBLE_RIGHT_INTERVAL = 0.40
+
+doubleRightWatch:SetScript("OnUpdate", function()
+    local down = IsMouseButtonDown("RightButton") and true or false
+    if down then
+        rightWasDown = true
+    elseif rightWasDown then
+        rightWasDown = false
+        local now = GetTime()
+        if firstRightRelease ~= 0 and now - firstRightRelease <= DOUBLE_RIGHT_INTERVAL then
+            firstRightRelease = 0
+            if IsEnabled() and not ownLook then
+                mountStarted = false
+                SetMouseLooking(true)
+            end
+        else
+            firstRightRelease = now
+        end
+    end
+end)
+
+SyncDoubleRightWatch = function()
+    if IsEnabled() and GetSetting("gtmoveDoubleRight") == true then
+        firstRightRelease = 0
+        rightWasDown = IsMouseButtonDown("RightButton") and true or false
+        doubleRightWatch:Show()
+    else
+        doubleRightWatch:Hide()
+        firstRightRelease = 0
+        rightWasDown = false
+    end
 end
 
 -- opening the game menu, closing windows, starting to type in chat, or pressing Esc in the chat box ends mouse-look
@@ -444,10 +456,10 @@ end
 
 local function SetEnabled(value)
     SetSetting("gtmoveEnabled", value == true)
+    SyncDoubleRightWatch()
     if value == true then
         if MountCheck then MountCheck() end
     else
-        DisarmRight()
         mountStarted = false
         if ownLook then SetMouseLooking(false, true) end     -- only GTMouse's own mouse-look; the player's own is left alone
     end
@@ -592,6 +604,7 @@ local AFTER_CHANGE = {
     gtmoveCharMarker = function() UpdateArrow() end,
     gtmoveArrowSize = function() UpdateArrow() end,
     gtmoveMount = function() if MountCheck then MountCheck() end end,
+    gtmoveDoubleRight = function() SyncDoubleRightWatch() end,
 }
 
 local api = {

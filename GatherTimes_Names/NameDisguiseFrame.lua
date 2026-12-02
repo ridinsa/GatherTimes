@@ -108,10 +108,10 @@ local function Build(self, api, onPartial)
     f.petEdit = pet
     pet:HookScript("OnTextChanged", function(_, userInput) if userInput then typed.pet = true end end)
 
-    local random = self:CreateFlatButton(f, "Randomize Names", 142, 22)
+    local random = self:CreateFlatButton(f, GT.TR("Randomize Names"), 142, 22)
     random:SetPoint("TOPLEFT", f, "TOPLEFT", 14, -230)
     f.randomButton = random
-    local apply = self:CreateFlatButton(f, "Apply", 122, 22)
+    local apply = self:CreateFlatButton(f, GT.TR("Apply"), 122, 22)
     apply:SetPoint("LEFT", random, "RIGHT", 6, 0)
     f.applyButton = apply
 

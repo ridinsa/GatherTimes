@@ -4,6 +4,7 @@
 -- under both (UI\BarDock.lua); when the window comes back they return to normal.
 -- Design: on the left a dropdown to pick the item (same as the main window), then groups sorted by item name:
 --   [|Copper G1   Ready ]  [|Copper G2   Waiting 3:41]  [|Tin G1   Idle]
+-- (with several different items on the bar each chip also shows the item's icon, e.g. "[icon] G1"; option itemTags)
 -- a coloured edge in the item's colour, the group, its status and timer, and a thin bar along the bottom that is
 -- full while the group is ready and drains as the respawn gets closer.  On the right, aligned to the right edge:
 -- the bags (while one item is picked) and the session gold, then the red "x" button.  Chips that do not fit are
@@ -45,6 +46,9 @@ local GOLD, GREY, WHITE = "|cffffd100", "|cff9a9a9a", "|cffffffff"
 
 -- One reused record per chip (a new table per group per second would be garbage).
 local recs = {}
+-- scratch for the status column width (Layout): statuses measured this pass, and the two sample digits
+local seenWithTimer, seenNoTimer = {}, {}
+local SAMPLE_DIGITS = { "8", "0" }
 local function Rec(i)
     local r = recs[i]
     if not r then r = {}; recs[i] = r end
@@ -123,12 +127,23 @@ function GT.BuildMiniBarData()
     end
     if total > 0 then
         n = math.min(total, MAX_ITEMS)
+        -- several different items on the bar: every chip gets its item's icon in front of the group
+        -- ("[icon] G1"), so a Gromsblood chip cannot be mistaken for another herb or ore (option cfg.itemTags)
+        local multiItems = false
+        if cfgOpt.itemTags ~= false then
+            local first = items[1].key
+            for i = 2, total do
+                if items[i].key ~= first then multiItems = true; break end
+            end
+        end
         for i = 1, n do
             local it, r = items[i], Rec(i)
             local col = GT.Col(it.key)
             local status, sr, sg, sb = GT.MainRowStatus(it)
             -- label: the short group name ("G2"); the timer is the status; the node count follows (auto width)
             r.label, r.lr, r.lg, r.lb = (it.glabel or it.text), col[1], col[2], col[3]
+            local tag = multiItems and GT.ItemTag(it.key)
+            r.disp = tag and (tag .. " " .. r.label) or r.label        -- what the chip shows; r.label stays the group name (tooltips)
             r.count = (it.ready or 0) + (it.waiting or 0)
             r.key, r.gi = it.key, it.gi
             r.status = status
@@ -453,6 +468,9 @@ local function LayerMap()
 end
 local function NoteLayerGuid(guid)
     if type(guid) ~= "string" then return end
+    -- only creatures and vehicles count: look at the start of the GUID first, so the mouseover / target events of
+    -- players, items and the like do not split the string at all
+    if not (guid:find("^Creature%-") or guid:find("^Vehicle%-")) then return end
     local kind, _, _, _, uid = strsplit("-", guid)
     if (kind ~= "Creature" and kind ~= "Vehicle") or not uid or uid == "" or uid == "0" then return end
     local map = LayerMap()
@@ -613,7 +631,7 @@ local function ShowMoreTip(owner)
                 break
             end
             local r = recs[i]
-            tip:AddDoubleLine(r.label, StatusText(r, false), r.lr, r.lg, r.lb, 1, 1, 1)
+            tip:AddDoubleLine(r.disp, StatusText(r, false), r.lr, r.lg, r.lb, 1, 1, 1)
         end
     end
     if (f.morePages or 1) > 1 then tip:AddLine(GT.TR("Click: next page"), 0.6, 0.6, 0.6) end
@@ -772,7 +790,7 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
         else
             pc.prog:Hide()
         end
-        GT.SetTextIfChanged(pc.label, r.label)
+        GT.SetTextIfChanged(pc.label, r.disp)
         GT.SetTextIfChanged(pc.status, StatusText(r, auto))
         pc:Show()
     end
@@ -1189,10 +1207,13 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     for i = 1, n do
         local chip = f.chips[i] or NewChip(f)
         -- measured again only when the text or the font size changes (the font is set again on every measure)
-        local text = recs[i].label
+        -- (compared field by field: no key string is built for each chip each second)
+        local text = recs[i].disp
         local fpath, fsize, fflags = chip.label:GetFont()
-        local mkey = text .. "|" .. tostring(fpath) .. "|" .. tostring(fsize) .. "|" .. tostring(fflags)
-        if chip.mKey ~= mkey then chip.mKey, chip.mW = mkey, Measure(chip.label, text); chip.shownLabel = nil end
+        if chip.mText ~= text or chip.mPath ~= fpath or chip.mSize ~= fsize or chip.mFlags ~= fflags then
+            chip.mText, chip.mPath, chip.mSize, chip.mFlags = text, fpath, fsize, fflags
+            chip.mW = Measure(chip.label, text); chip.shownLabel = nil
+        end
         if chip.mW > labelW then labelW = chip.mW end
     end
     if n > 0 then
@@ -1205,13 +1226,14 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
             local t = recs[i].timer
             if t and #t > longest then longest = #t end
         end
-        local seen = {}
+        -- statuses already measured: one table with a timer, one without (reused, not made again every second)
+        wipe(seenWithTimer); wipe(seenNoTimer)
         for i = 1, n do
             local r = recs[i]
-            local key = r.status .. (r.timer and "+t" or "")
-            if not seen[key] then
-                seen[key] = true
-                for _, d in ipairs({ "8", "0" }) do
+            local seen = r.timer and seenWithTimer or seenNoTimer
+            if not seen[r.status] then
+                seen[r.status] = true
+                for _, d in ipairs(SAMPLE_DIGITS) do
                     local text = r.status
                     if r.timer then
                         local sample = string.rep(d, longest - 3) .. ":" .. d .. d
@@ -1234,7 +1256,7 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     local pagerW = 4 + PAGE_BTN_W + 2 + PAGE_BTN_W                -- gap + "<" + gap + ">"
     local function Fit(k) return k * cellW + (k - 1) * GAP end
     local perPage, pages = n, 1
-    local groupsMode, grpW = false, 0
+    local groupsMode = false
     if pinned then
         -- Groups frame mode: the bar is replaced; every group is a chip in the frame
         groupsMode = true
@@ -1290,10 +1312,10 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
             end
             -- fixed size: full-size font (chosen style and size), natural width, never shrunk or clipped
             -- the label's font is restored only when its text changes; the status font is never shrunk, so it is not refitted each second
-            if chip.shownLabel ~= r.label then
+            if chip.shownLabel ~= r.disp then
                 pcall(GT.FitText, chip.label, 10000)
-                chip.label:SetText(r.label)
-                chip.shownLabel = r.label
+                chip.label:SetText(r.disp)
+                chip.shownLabel = r.disp
             end
             GT.SetTextIfChanged(chip.status, StatusText(r, auto))
             chip:Show()

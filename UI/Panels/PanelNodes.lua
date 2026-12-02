@@ -322,7 +322,6 @@ GT.panelBuilders.Nodes = function(panel, content)
             end
         end
         list:SetItems(listed)
-        GT.nodesListed = listed          -- the rows the Nodes frame shows now (the minimized bar's strip uses them)
 
         local what = GT.TR((kind == "ore" and "Ores") or (kind == "herb" and "Herbs") or "All nodes")
         title:SetText(string.format("%s (%d)", what, #listed))

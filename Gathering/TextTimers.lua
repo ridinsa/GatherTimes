@@ -65,7 +65,9 @@ function GT.CreateTextTimer(node, nodeKey)
     mf.nodeKey = nodeKey
     mf.label:SetText("")
     mf:Show()
-    mf:SetAlpha((GT.HUD and GT.HUD.MiniLabelAlpha and GT.HUD.MiniLabelAlpha()) or 1)   -- hidden while the Eagle map hides labels
+    local def = nodes[nodeKey]       -- hidden while the Eagle map hides labels (or, "ready only", while this timer is still running)
+    local a = (GT.HUD and GT.HUD.MiniLabelAlpha and GT.HUD.MiniLabelAlpha(def and (def.timer - (GetServerTime() - node.time) <= 0) or nil)) or 1
+    mf:SetAlpha(a); mf._a = a
     node._miniFrame = mf
     node._txtMini = nil
     local wf = GetWorldFrame()

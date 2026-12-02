@@ -22,12 +22,15 @@ end
 
 -- light = true skips the (slower) frame hiding and tracking passes; used while dragging sliders.
 local function ApplyHudInner(light)
+    HUD.InvalidateCfg()              -- every apply starts from a fresh Eagle view (size, mode, performance level)
     local db = HUD.Cfg()
     local wasActive = S.active
     S.active = true
+    if not wasActive and GT.SyncHUDUpdate then GT.SyncHUDUpdate() end
     if not wasActive then HUD.UpdateEagleLabels() end      -- Gx / (G) labels show while the HUD is on
     HUD.I.Snapshot()
     HUD.I.ConfigureMinimapForHUD(db)
+    if HUD.I.SyncAutoHover then HUD.I.SyncAutoHover() end
     if light then
         if HUD.HideClockFrames then HUD.HideClockFrames() end
         HUD.Tracking.Place()
@@ -58,7 +61,11 @@ end
 function RestoreHud()
     if not S.active then return end
     S.active = false
+    if GT.SyncHUDUpdate then GT.SyncHUDUpdate() end
+    if HUD.I.SyncAutoHover then HUD.I.SyncAutoHover() end
     S.eagleMode, S.eaglePreview, S.eagleSizeStep = false, false, 1
+    S.eagleAutoZoom, S.eagleZoomManual = nil, false
+    HUD.InvalidateCfg()
     HUD.UpdateEagleLabels()
     HUD.Overlay.Hide()
     HUD.Tracking.Hide()

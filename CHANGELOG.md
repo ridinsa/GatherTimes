@@ -1,8 +1,11 @@
 # GatherTimes
 
-## 0.26.2 (2026-11-29)
-- Fix: packaging: GTBag, GTMouse and the other add-ons now install as their own top-level folders (Wago and CurseForge), so every feature loads.
-- Change: .pkgmeta uses move-folders for the 11 add-on folders.
+## 0.26.3 (2026-12-02)
+- New: Eagle map auto-fit zoom, label modes (hidden / ready only / all) and your own arrow.
+- New: chasing-mobs distance list under the HUD (/gthud chase).
+- New: item icons on group chips and map pins (can be switched off).
+- Change: Eagle map, HUD and minimized bar use less CPU and memory.
+- Cleanup: unused code removed.
 
 ## 0.26.1 (2026-11-29)
 - New: item dropdown search box, All / None buttons and colour marks.

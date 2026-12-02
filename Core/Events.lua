@@ -1,4 +1,4 @@
--- Events.lua : event frame + 1-second update loop
+-- Events.lua : event frame + timer ticker
 local addonName, GT = ...
 local order = GT.order
 local uiRefresh = GT.uiRefresh
@@ -270,24 +270,31 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
     end
 end)
 
-local accum = 0
+local timerAccum = 0
 local hudUpdateFailed = false
-f:SetScript("OnUpdate", function(_, elap)
-    -- every frame: the HUD parts throttle themselves (overlay 0.03 s, watcher 0.1 s, skin sweep 0.5 s)
-    if HUD then
-        local ok, err = pcall(HUD.OnUpdate, elap)
-        if not ok then
-            if not hudUpdateFailed then
-                pcall(GT.ReportError, "HUD update", err)
-                hudUpdateFailed = true
-            end
-        else
-            hudUpdateFailed = false
+local function HUDUpdate(_, elap)
+    if not HUD then return end
+    local ok, err = pcall(HUD.OnUpdate, elap)
+    if not ok then
+        if not hudUpdateFailed then
+            pcall(GT.ReportError, "HUD update", err)
+            hudUpdateFailed = true
         end
+    else
+        hudUpdateFailed = false
     end
-    accum = accum + elap
-    if accum > ((HUD and HUD.PerfTimerStep and HUD.PerfTimerStep()) or 1) then
-        accum = 0
+end
+
+function GT.SyncHUDUpdate()
+    local active = HUD and HUD.IsActive and HUD.IsActive()
+    local dragging = HUD and HUD.Tracking and HUD.Tracking.IsDragging and HUD.Tracking.IsDragging()
+    f:SetScript("OnUpdate", (active or dragging) and HUDUpdate or nil)
+end
+
+C_Timer.NewTicker(1, function()
+    timerAccum = timerAccum + 1
+    if timerAccum >= ((HUD and HUD.PerfTimerStep and HUD.PerfTimerStep()) or 1) then
+        timerAccum = 0
         if GT.ready then Guard("timer refresh", GT.RefreshTimers) end
     end
 end)

@@ -252,6 +252,12 @@ local function ProcessNode(nodeKey, nodeDef, list, i, now, curMap, c)
         if node._miniFrame and node._txtMini ~= txt then
             node._miniFrame.label:SetText(txt); node._txtMini = txt
         end
+        -- Eagle map "ready nodes only": the label appears the moment its timer runs out (and is hidden again when it restarts)
+        local mf, hud = node._miniFrame, GT.HUD
+        if mf and hud and hud.MiniLabelAlpha then
+            local a = hud.MiniLabelAlpha(left <= 0)
+            if mf._a ~= a then mf:SetAlpha(a); mf._a = a end
+        end
         if node._worldFrame and node._txtWorld ~= txt and WorldMapFrame and WorldMapFrame:IsShown() then
             node._worldFrame.label:SetText(txt); node._txtWorld = txt
         end

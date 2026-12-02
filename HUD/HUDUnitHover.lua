@@ -78,7 +78,7 @@ local function UnitColor(unit)
     if UnitCanAttack and UnitCanAttack("player", unit) then
         return 1, 0.2, 0.2, 1
     end
-    if unit:match("^nameplate") then
+    if unit:find("^nameplate") then                     -- find: no captured string is made (this runs per unit, 33 times a second)
         return 0.3, 1, 0.4, 1
     end
     local _, classFile = UnitClass(unit)
@@ -87,24 +87,25 @@ local function UnitColor(unit)
     return 1, 0.85, 0.1, 1
 end
 
-local function PlaceMarker(marker, unit, playerX, playerY, playerInstance, radius, rotate)
+-- facing: the player's facing for this poll (only read when the map rotates; the caller fetches it once, not per unit).
+-- Returns shown (the dot is drawn), then its centre in UIParent scale when that is known.
+local function PlaceMarker(marker, unit, playerX, playerY, playerInstance, radius, rotate, facing)
     local ok, x, y, instance = pcall(HBD.GetUnitWorldPosition, HBD, unit)
     if not ok or not x or not y or instance ~= playerInstance then
         marker:Hide()
-        return nil
+        return false
     end
 
     local dx, dy = playerX - x, playerY - y
     if rotate then
-        local facing = GetPlayerFacing and GetPlayerFacing()
-        if not facing then marker:Hide(); return nil end
+        if not facing then marker:Hide(); return false end
         local sinFacing, cosFacing = math.sin(facing), math.cos(facing)
         dx, dy = dx * cosFacing - dy * sinFacing, dx * sinFacing + dy * cosFacing
     end
     local nx, ny = dx / radius, dy / radius
     if nx * nx + ny * ny > 1 then
         marker:Hide()
-        return nil
+        return false
     end
 
     marker:ClearAllPoints()
@@ -116,9 +117,9 @@ local function PlaceMarker(marker, unit, playerX, playerY, playerInstance, radiu
     -- GetCenter() is in the marker's own scale (the Minimap is scaled by the blip size, 1.3x by default), but the
     -- cursor is compared in UIParent scale: convert, or the hover point drifts away from the dot.
     local cx, cy = marker:GetCenter()
-    if not (cx and cy) then return nil end
+    if not (cx and cy) then return true end
     local k = marker:GetEffectiveScale() / UIParent:GetEffectiveScale()
-    return cx * k, cy * k
+    return true, cx * k, cy * k
 end
 
 local function ShowUnitTooltip(marker, unit)
@@ -158,6 +159,8 @@ function HUD.UnitHoverUpdate(dt)
 
     local units = VisibleUnits()
     local rotate = GetCVar and GetCVar("rotateMinimap") == "1"
+    -- the facing is the same for every unit in this poll: read it once here, not once per unit
+    local facing = rotate and GetPlayerFacing and GetPlayerFacing() or nil
     local cursorX, cursorY = GetCursorPosition()
     local cursorScale = UIParent:GetEffectiveScale()
     cursorX, cursorY = cursorX / cursorScale, cursorY / cursorScale
@@ -166,9 +169,12 @@ function HUD.UnitHoverUpdate(dt)
     for i, unit in ipairs(units) do
         local marker = markers[i] or NewMarker()
         markers[i] = marker
-        local centerX, centerY = PlaceMarker(marker, unit, playerX, playerY, playerInstance, radius, rotate)
-        local r, g, b, a = UnitColor(unit)
-        marker.dot:SetVertexColor(r, g, b, a)
+        local shown, centerX, centerY = PlaceMarker(marker, unit, playerX, playerY, playerInstance, radius, rotate, facing)
+        if shown then
+            -- only a dot that is drawn needs its colour; a hidden one gets its colour again when it is shown
+            local r, g, b, a = UnitColor(unit)
+            marker.dot:SetVertexColor(r, g, b, a)
+        end
         if centerX and centerY then
             local dx, dy = cursorX - centerX, cursorY - centerY
             local distance = dx * dx + dy * dy

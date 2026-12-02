@@ -13,7 +13,8 @@ local MAP_KEYS     = { size = true, blipScale = true, alpha = true, zoom = true,
                        rotate = true, arrow = true, mountFade = true }
 -- settings of the Eagle Eye map: they only change what is on screen while that map is up
 local EAGLE_KEYS   = { eagleSize = true, eagleAlpha = true, eagleZoom = true, eagleRotate = true,
-                       eagleScale = true, eagleNearest = true, eagleHover = true, eagleHideLabels = true }
+                       eagleScale = true, eagleArrow = true, eagleNearest = true, eagleHover = true, eagleHideLabels = true,
+                       eagleAutoZoom = true, eagleReadyOnly = true }
 local TRACK_KEYS   = { trackingX = true, trackingY = true, trackingSize = true, idleX = true, idleY = true }
 
 local autoSuppressed = false         -- the player turned the HUD off by hand: auto-gather stays quiet until tracking changes
@@ -66,12 +67,13 @@ end
 -- Single entry point for changing a profile setting (slash, options panel)
 function HUD.Set(key, value, fromUI)
     HUD.db[key] = value
+    HUD.InvalidateCfg()                              -- the cached Eagle view is rebuilt from the new value
     if key == "alpha" or (key == "eagleAlpha" and S.eagleMode) then
         if S.active then HUD.I.QueueMask() end       -- mask swap only, see ApplyMaskOnly
     elseif key == "eagleMap" then
         if not value and S.eaglePreview then S.eaglePreview = false end
         HUD.EagleCheck()
-    elseif key == "eagleHideLabels" or key == "hideLabelsIdle" then
+    elseif key == "eagleHideLabels" or key == "eagleReadyOnly" or key == "hideLabelsIdle" then
         HUD.UpdateEagleLabels()
     elseif key == "hideLayer" then
         if HUD.HideLayerText then pcall(HUD.HideLayerText, true) end
@@ -82,7 +84,15 @@ function HUD.Set(key, value, fromUI)
             pcall(HUD.I.SetMinimapMouse, HUD.I.HoverWanted())
             S.applying = false
         end
+        if HUD.I.SyncAutoHover then HUD.I.SyncAutoHover() end
+    elseif key == "chaseReadout" or key == "chaseOffX" or key == "chaseOffY" then
+        if HUD.ChasePlace then HUD.ChasePlace(true) end
+        if key == "chaseReadout" and not value and HUD.ChaseHide then HUD.ChaseHide() end
     elseif EAGLE_KEYS[key] then
+        if key == "eagleAutoZoom" then
+            S.eagleZoomManual = false
+            S.eagleAutoZoom = (value and S.eagleMode and HUD.EagleFitZoom) and HUD.EagleFitZoom() or nil
+        end
         if S.active and S.eagleMode then HUD.Refresh(true) end
     elseif OVERLAY_KEYS[key] then
         if S.active then HUD.Overlay.Update() end
@@ -112,6 +122,7 @@ end
 
 function HUD.SetRoot(key, value)
     HUD.root[key] = value
+    HUD.InvalidateCfg()
     if key == "perfSuggest" and value then HUD.root.perfSuggested = false end   -- switching the hint back on re-arms it
     if key == "deepScan" and S.active then HUD.Refresh() end
     if key == "perfLevel" then

@@ -1,4 +1,4 @@
-# GTBag 0.26.2
+# GTBag 0.26.3
 
 An inventory browser for gatherers, with five window styles (Baganator-like by default). Open with `B` or `/gtbag`. When opened out of combat, GTBag hides the Blizzard bag windows; it defers hiding them during combat to avoid protected-frame errors. Blizzard's native windows handle item transfers.
 
@@ -15,6 +15,11 @@ An inventory browser for gatherers, with five window styles (Baganator-like by d
 - Physical sorting moves real items out of combat using GTBag's selected order and combines compatible partial stacks up to each item's stack limit (overflow stays in additional slots). Regular bags are sorted together; family-restricted bags stay separate and are sorted internally. Arrows and bullets are moved into matching equipped quivers or ammo pouches when space permits. Other sort choices include **Type**, **Quality** (highest first), **Expansion** (oldest first), **Item level** (equipped items, highest first), **Name**, **Value**, or **Category**. Quality then Category sorts highest quality first, then follows the category order. Display sorting is optional; turn on **Auto sort items** to sort displayed items, and turn it off to preserve source slot order. Poor-quality items sort last whenever sorting is enabled.
 - **Opt > Equipped bags row**: view your equipped bags (shows the free general-slot count).
 - Footer: money and free / total slots.
+
+## New in 0.26.3
+
+- The bag window and its contents are drawn above the objective tracker.
+- The bag window uses less CPU while open: fade and redraw checks run on timers, not every frame.
 
 ## New in 0.26.1
 

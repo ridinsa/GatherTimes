@@ -85,7 +85,8 @@ local function InitCfg()
     if c.learnMode ~= "zone" then c.learnMode = "item" end          -- "item" (default) | "zone"
     if c.autoLearn == nil then c.autoLearn = false end
     if c.detectEmpty == nil then c.detectEmpty = true end
-    if c.otherDots == nil then c.otherDots = true end         -- small dots on world-map pins that have no label (Pins.lua)
+    if c.itemTags == nil then c.itemTags = true end           -- item icon where several items show (pins, chips)
+    if c.otherDots == nil then c.otherDots = true end        -- small dots on world-map pins that have no label (Pins.lua)
     if c.groupMode == nil then c.groupMode = true end
     if type(c.groupCounts) ~= "table" then c.groupCounts = {} end
     c.mmAngle = GT.Clamp(c.mmAngle, 0, 360, 225)

@@ -254,14 +254,14 @@ local function BuildDialog()
         if f.mode == "import" then f.go:Click() end
     end)
 
-    f.go = GT:CreateFlatButton(f, "Import", 100, 20)
+    f.go = GT:CreateFlatButton(f, GT.TR("Import"), 100, 20)
     f.go:SetPoint("BOTTOMLEFT", 10, 10)
     f.go:SetScript("OnClick", function()
         if f.mode ~= "import" then return end
         if GT.ImportSpotsReport(f.edit:GetText()) then f:Hide() end
     end)
 
-    f.close = GT:CreateFlatButton(f, "Close", 100, 20)
+    f.close = GT:CreateFlatButton(f, GT.TR("Close"), 100, 20)
     f.close:SetPoint("BOTTOMRIGHT", -10, 10)
     f.close:SetScript("OnClick", function() f:Hide() end)
 

@@ -13,8 +13,9 @@ local function PrintHelp()
     Print("/gthud [toggle | on | off]   /gthud config")
     Print("/gthud size <150-1400> | alpha <0-1> | zoom <0-5> | rotate")
     Print("/gthud ringunit px | yd | ring <radius in that unit, 0=off> | ring2 <radius> | ringcolor <r> <g> <b> <a> | ringcolor2 <r> <g> <b> <a> | ringthick <1-10> | ringseg <8-256>")
+    Print("/gthud chase [pos <x> <y> | debug]   (distance of the mobs chasing you, in yards)")
     Print("/gthud dirs | heading | arrow | hover | tracking | trackmode auto/own/stock | tracksize <20-80> | trackpos <x> <y> | addons | scan | mountfade | autogather | restore")
-    Print("/gthud eagle [on | off] | preview | size <150-1400> | zoom <0-5> | alpha <0-1> | rotate | scale | nearest | hover   (map shown during Eagle Eye / Far Sight / Mind Vision)")
+    Print("/gthud eagle [on | off] | preview | size <150-1400> | zoom <0-5> | alpha <0-1> | rotate | scale | arrow | nearest | hover | autozoom | labels   (map shown during Eagle Eye / Far Sight / Mind Vision)")
     Print("/gthud perf [full | balanced | lowest]   (performance level; /gthud lowspec = lowest)")
     Print("/gthud profilehud start | report | stop   (measure HUD update cost and Lua heap change)")
     Print("/gthud profile [name | delete <name>]   /gthud status | info | frames | skins [hide N | show N | mark | diff] | debug | reset")
@@ -389,6 +390,19 @@ function HUD.Slash(msg)
     elseif cmd == "dirs" then Toggle("dirs", "Compass letters")
     elseif cmd == "heading" then Toggle("heading", "Heading readout")
     elseif cmd == "arrow" then Toggle("arrow", "Player arrow")
+    elseif cmd == "chase" then
+        local sub = (args[2] or ""):lower()
+        if sub == "pos" then
+            local x, y = tonumber(args[3]), tonumber(args[4])
+            if not (x and y) then return Print("Usage: /gthud chase pos <x> <y>   (moves the list from its spot just below the HUD, in pixels; now " .. tostring(db.chaseOffX) .. " " .. tostring(db.chaseOffY) .. ", /gthud chase pos 0 0 = default)") end
+            HUD.Set("chaseOffX", Round(Clamp(x, -1200, 1200)))
+            HUD.Set("chaseOffY", Round(Clamp(y, -800, 800)))
+            Print(string.format("Chasing mobs list offset: %d %d", db.chaseOffX, db.chaseOffY))
+        elseif sub == "debug" then
+            if HUD.ChaseInfo then for _, line in ipairs(HUD.ChaseInfo()) do Print(line) end end
+        else
+            Toggle("chaseReadout", "Chasing mobs distance")
+        end
     elseif cmd == "hover" then Toggle("hudHover", "Hover tooltips on the HUD map")
     elseif cmd == "hoverkey" then
         local k = (args[2] or ""):lower()
@@ -439,8 +453,16 @@ function HUD.Slash(msg)
             HUD.Set("eagleAlpha", Clamp(v, 0, 1)); Print(string.format("Eagle map alpha %.2f", db.eagleAlpha))
         elseif sub == "rotate" then Toggle("eagleRotate", "Eagle map rotates with the camera")
         elseif sub == "scale" then Toggle("eagleScale", "Distance scale (yards) on the Eagle map")
+        elseif sub == "arrow" then Toggle("eagleArrow", "Your arrow (body position) on the Eagle map")
         elseif sub == "nearest" then Toggle("eagleNearest", "Nearest node readout on the Eagle map")
         elseif sub == "hover" then Toggle("eagleHover", "Hover tooltips on the Eagle map")
+        elseif sub == "autozoom" or sub == "fit" then Toggle("eagleAutoZoom", "Auto-fit zoom to the nearest ready node on the Eagle map")
+        elseif sub == "labels" then
+            -- hidden -> ready only -> all
+            local mode = db.eagleReadyOnly and 2 or (db.eagleHideLabels and 1 or 3)
+            mode = mode % 3 + 1
+            HUD.Set("eagleReadyOnly", mode == 2); HUD.Set("eagleHideLabels", mode == 1)
+            Print("Eagle map labels: " .. ({ "hidden", "ready nodes only", "all" })[mode])
         elseif sub == "debug" then
             -- positions the game reports right now (cast it during Eagle Eye, and again with no Eagle Eye): where the
             -- map is centred, where the addon thinks you are, and the scale it draws pins with
@@ -473,7 +495,7 @@ function HUD.Slash(msg)
             HUD.Set("eagleMap", v and true or false)
             Print("Eagle Eye map " .. OnOff(db.eagleMap))
         else
-            Print("Usage: /gthud eagle [on|off] | preview | size <px> | zoom <0-5> | alpha <0-1> | rotate | scale | nearest | hover | debug")
+            Print("Usage: /gthud eagle [on|off] | preview | size <px> | zoom <0-5> | alpha <0-1> | rotate | scale | arrow | nearest | hover | autozoom | labels | debug")
         end
         if HUD.Config then HUD.Config.Refresh() end
     elseif cmd == "mountfade" then Toggle("mountFade", "Hide HUD while mounted")

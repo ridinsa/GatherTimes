@@ -555,8 +555,10 @@ local function BuildOverlay(f)
     Tip(route, "Route progress readout", "Show how far you have got along the current route.")
     y = y - ROW_H
 
-    local hover = KeyCheck(f, 0, y, "Hover tooltips on map", "hudHover")
+    local hover = KeyCheck(f, 0, y, "Hover tooltips on map", "hudHover", 134)
     Tip(hover, "Hover tooltips on map", "Show gathering node names and tooltips for grouped players or visible nameplate units when you hover their map positions. Units appear only when WoW provides their coordinates. Auto: the map takes the mouse over herb/ore blips and hands it back to the game when you rest on a mob, NPC or player, so both tooltips work. (Advanced: /gthud hoverkey ctrl|shift|always.) The Eagle map has its own node-hover setting on the Eagle tab.")
+    local chase = KeyCheck(f, COL2, y, "Chasing mobs (yd)", "chaseReadout", 108)
+    Tip(chase, "Chasing mobs distance", "In combat, lists the enemies that are targeting you under the HUD with how far away they are, in yards. WoW only gives exact positions for you and your group, so for enemies the distance is a range worked out from interact and spell ranges (for example 10-28 yd). Needs enemy nameplates on (V key). Move the list with /gthud chase pos <x> <y>.")
     y = y - ROW_H
 
     local priority = KeyCheck(f, 0, y, "Ready-first gathering readout", "priorityReadout")
@@ -649,7 +651,7 @@ local function BuildOptions(f)
     OptKey("Rotate map with player", "rotate",
         "On: the map turns so the direction you are facing is always up.")
     OptKey("Show player arrow", "arrow",
-        "On: an arrow in the middle of the map shows which way you are facing. It is hidden while the Eagle map is up.")
+        "On: an arrow in the middle of the map shows which way you are facing. On the Eagle map it has its own switch (Eagle tab).")
     OptKey("Hide HUD while mounted", "mountFade",
         "On: the HUD hides while you are mounted and comes back when you dismount.")
     OptKey("Auto-enable with gathering tracking", "autoGather",
@@ -821,7 +823,10 @@ local function BuildEagle(f)
 
     local zoom = KeySlider(f, 0, y, "Minimap zoom: %s", "eagleZoom", 0, 5, 1)
     Tip(zoom.slider, "Minimap zoom (Eagle)", "How far the Eagle map is zoomed in. Higher values show a smaller area.")
-    y = y - SLIDER_H - GAP_H
+    y = y - SLIDER_H
+    local fit = KeyCheck(f, 0, y, "Auto-fit zoom to the nearest ready node", "eagleAutoZoom")
+    Tip(fit, "Auto-fit zoom", "On: when the Eagle map comes up it zooms in as far as it can while the nearest ready node (a spot with no timer running, or a timer that has run out) still fits, and re-checks every few seconds. The zoom keys take over for that view. Your saved zoom is used when no node is ready.")
+    y = y - ROW_H - GAP_H
 
     local rotate = KeyCheck(f, 0, y, "Rotate map with camera", "eagleRotate")
     Tip(rotate, "Rotate map with camera", "On: the Eagle map turns with the camera direction.")
@@ -829,18 +834,36 @@ local function BuildEagle(f)
     local scale = KeyCheck(f, 0, y, "Distance scale in yards", "eagleScale")
     Tip(scale, "Distance scale in yards", "On: a distance scale in yards is drawn on the Eagle map.")
     y = y - ROW_H
+    local arrow = KeyCheck(f, 0, y, "Show my arrow (body) on the map", "eagleArrow")
+    Tip(arrow, "Show my arrow on the map", "On: your arrow stays at the centre of the Eagle map, so you can see where your body is and which way it faces while the eagle scouts. The nodes and rings are measured from this spot.")
+    y = y - ROW_H
     local nearest = KeyCheck(f, 0, y, "Nearest node readout", "eagleNearest")
     Tip(nearest, "Nearest node readout", "On: shows the nearest gathering node and how far away it is.")
     y = y - ROW_H
     local hover = KeyCheck(f, 0, y, "Hover tooltips on the map", "eagleHover")
     Tip(hover, "Hover tooltips on the map", "On: hover a gathering node on the Eagle map to see its name; the map switches automatically so the game's own mob, NPC and player tooltips still work.")
     y = y - ROW_H
-    local labels = KeyCheck(f, 0, y, "Hide Gx and (G) timers on the map", "eagleHideLabels")
-    Tip(labels, "Hide Gx and (G) timers on the map", "On: the Gx labels and (G) timers are hidden on the Eagle map.")
+    -- Gx labels and (G) timers on the map: hidden / ready nodes only / all (one button, three states)
+    local LABEL_MODES = { "Labels on map: hidden", "Labels on map: ready only", "Labels on map: all" }
+    local function LabelMode()
+        if HUD.db.eagleReadyOnly then return 2 end
+        return HUD.db.eagleHideLabels and 1 or 3
+    end
+    local labels = Button(f, "", COL_W, 0, y)
+    local function LabelText() labels.label:SetText(GT.TR(LABEL_MODES[LabelMode()])) end
+    labels:SetScript("OnClick", function()
+        local nextMode = LabelMode() % 3 + 1
+        HUD.Set("eagleReadyOnly", nextMode == 2, true)
+        HUD.Set("eagleHideLabels", nextMode == 1, true)
+        LabelText()
+    end)
+    Tip(labels, "Gx and (G) labels on the map", "Hidden: no Gx labels or (G) timers on the Eagle map. Ready only: only the spots with no timer running and the timers that have run out show their label, so a ready node stands out. All: every label shows.")
+    refreshers[#refreshers + 1] = LabelText
+    byKey.eagleLabels = labels
 
     Gate(function() return HUD.db.eagleMap and true or false end, {
-        "eagleSize", "eagleAlpha", "eagleZoom", "eagleRotate", "eagleScale",
-        "eagleNearest", "eagleHover", "eagleHideLabels",
+        "eagleSize", "eagleAlpha", "eagleZoom", "eagleRotate", "eagleScale", "eagleArrow",
+        "eagleNearest", "eagleHover", "eagleLabels", "eagleAutoZoom",
     })
 end
 
@@ -982,7 +1005,7 @@ GT.panelBuilders.HUD = function(p, content)
 end
 
 -- ----------------------------------------------------------------------------------------------- public API
--- Called by HUD.Init() (GatherTimes' ADDON_LOADED), after GatherTimesDB.hud exists and the main window is built.
+-- Called the first time the HUD settings window is opened.
 function Config.Init()
     if built then return end
     panel = GT:CreatePanel("HUD")
@@ -1002,8 +1025,18 @@ local function ShowMain()
     if GT.main and not GT.main:IsShown() then GT.main:Show() end
 end
 
+local function EnsureBuilt()
+    if built then return true end
+    local ok, err = pcall(Config.Init)
+    if not ok then
+        GT.ReportError("HUD settings window", err)
+        return false
+    end
+    return built
+end
+
 function Config.Open()
-    if not built then return HUD.Print(GT.TR("The settings panel is unavailable (it failed to build).")) end
+    if not EnsureBuilt() then return HUD.Print(GT.TR("The settings panel is unavailable (it failed to build).")) end
     ShowMain()
     -- HUD configuration occupies the same side slot as Random Name. Close it first
     -- so opening HUD config never leaves the two windows stacked on top of each other.
@@ -1016,6 +1049,6 @@ end
 
 -- opens the panel, or closes it when it is already open (like the bottom buttons of the main window)
 function Config.Toggle()
-    if not built then return HUD.Print(GT.TR("The settings panel is unavailable (it failed to build).")) end
+    if not EnsureBuilt() then return HUD.Print(GT.TR("The settings panel is unavailable (it failed to build).")) end
     if panel:IsShown() then GT:HidePanels() else Config.Open() end
 end

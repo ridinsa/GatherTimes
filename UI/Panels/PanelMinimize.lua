@@ -264,6 +264,15 @@ GT.panelBuilders.Minimize = function(panel, content)
         end,
         "On: each chip is sized to its text and shows the group and how many nodes you took in it, e.g. G1 12:34 /2. Off: each chip shows only Gx and the timer.")
 
+    Check(chips, "Item icon on chips",
+        function() return cfg().itemTags ~= false end,
+        function(v)
+            cfg().itemTags = v
+            if GT.SyncSpawnPins then pcall(GT.SyncSpawnPins) end
+            Touch()
+        end,
+        "On: when several items are shown, each chip starts with that item's icon, e.g. [icon] G1. Off: chips show only Gx.")
+
     Check(chips, "Chip tooltip",
         function() return cfg().miniChipTip ~= false end,
         function(v)

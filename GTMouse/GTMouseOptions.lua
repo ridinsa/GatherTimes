@@ -226,21 +226,20 @@ end
 AddSection("General", -34)
 AddCheckbox("gtmoveEnabled", "Enable GTMouse", -56, UpdateTitle)
 AddCheckbox("gtmoveMount", "Turn on when mounted", -78)
-AddCheckbox("gtmoveFarmArrow", "Red player arrow on FarmHud", -100)
+AddCheckbox("gtmoveDoubleRight", "Double right-click turns mouse-look on", -100)
+AddCheckbox("gtmoveFarmArrow", "Red player arrow on FarmHud", -122)
 
-AddSection("Mouse-look", -128)
-AddSlider("gtmoveSensitivity", "Sensitivity", -152, 1, 10, 0.5,
+AddSection("Mouse-look", -150)
+AddSlider("gtmoveSensitivity", "Sensitivity", -174, 1, 10, 0.5,
     function(value) return string.format("%.1f", value) end,
     function() return mouse.GetSensitivityLevel() end,
     function(value) mouse.SetSensitivityLevel(value, true) end)
-AddSlider("gtmoveArrowSize", "Arrow size", -176, 16, 128, 4,
+AddSlider("gtmoveArrowSize", "Arrow size", -198, 16, 128, 4,
     function(value) return value .. " px" end)
-AddSlider("gtmoveNoteTop", "Notice position", -200, 40, 400, 10,
+AddSlider("gtmoveNoteTop", "Notice position", -222, 40, 400, 10,
     function(value) return value .. " px" end)
-AddSlider("gtmoveNoteSecs", "Notice time", -224, 1, 10, 1,
+AddSlider("gtmoveNoteSecs", "Notice time", -246, 1, 10, 1,
     function(value) return value .. " s" end)
-AddCheckbox("gtmoveRightReenable", "Right-click turns mouse-look back on", -242)
-
 ------------------------------------------------------------------------------------------------------------------
 -- cursor aids (WoW cannot move the real cursor)
 ------------------------------------------------------------------------------------------------------------------

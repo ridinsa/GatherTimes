@@ -23,10 +23,6 @@ end
 -- Called once by GatherTimes on its own ADDON_LOADED, after GT.SanitizeDB().
 function HUD.Init()
     HUD.I.InitDB()
-    if HUD.Config and HUD.Config.Init then
-        local ok, err = pcall(HUD.Config.Init)
-        if not ok then GT.cprint("HUD settings window failed to build: " .. tostring(err)) end
-    end
 end
 
 -- Forwarded by Events.lua: ADDON_LOADED (other addons only), PLAYER_ENTERING_WORLD, PLAYER_LOGOUT,
@@ -62,8 +58,15 @@ function HUD.OnEvent(event, arg1, arg2, arg3)
 
     elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_STOP"
         or event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        -- The Eagle map module is not loaded (not wanted, or it was just switched on): the stand-in loads it when it
+        -- is wanted. A class without a remote view has nothing to switch on a cast, so it stops here.
+        if not HUD.EagleLoaded then
+            if event ~= "UNIT_SPELLCAST_SUCCEEDED" then HUD.EagleCheck() end
+            return
+        end
+        if not HUD.EagleClass() then return end
         if event == "UNIT_SPELLCAST_SUCCEEDED" then
-            if not (arg3 and HUD.EagleClass() and HUD.EagleCastIsView(arg3)) then return end   -- any other spell: nothing to do
+            if not (arg3 and HUD.EagleCastIsView(arg3)) then return end   -- any other spell: nothing to do
             HUD.EagleCast(arg3)
         elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
             HUD.EagleCastEnd(arg3, true)
@@ -73,13 +76,21 @@ function HUD.OnEvent(event, arg1, arg2, arg3)
             HUD.EagleInvalidate()                       -- drop the per-frame answer
         end
         HUD.EagleCheck()
-        C_Timer.After(0.1, HUD.EagleCheck)              -- channel info can lag the event by a moment
+        HUD.EagleLater(0.1)                             -- channel info can lag the event by a moment (one flag, no timer object)
 
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         HUD.Overlay.CombatChanged(event == "PLAYER_REGEN_DISABLED")
 
     elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" or event == "UNIT_AURA" then
-        if event == "UNIT_AURA" and HUD.EagleClass() then HUD.EagleInvalidate(); HUD.EagleCheck() end   -- other classes have no remote view
+        if event == "UNIT_AURA" then
+            -- fires many times a second: the Eagle check is only flagged (HUD.EagleAura), and the HUD's own
+            -- visibility only needs a look when something depends on buffs (mounted fade, or the legacy
+            -- "switch the HUD off during Eagle Eye" mode on a class that has a remote view)
+            local remote = HUD.EagleClass()
+            if remote then HUD.EagleAura() end
+            local db = HUD.db
+            if not (db.mountFade or (remote and not db.eagleMap)) then return end
+        end
         if S.active then HUD.UpdateVisibility() end       -- mounts (if the option is on)
 
     elseif event == "PLAYER_LOGOUT" then
@@ -92,8 +103,8 @@ function HUD.OnEvent(event, arg1, arg2, arg3)
     end
 end
 
--- Called by Events.lua from GatherTimes' update loop on every frame. Each part is isolated so one failure
--- is reported once instead of every frame.
+-- Called while the HUD is active or its idle tracking button is being dragged. Each part is isolated
+-- so one failure is reported once instead of every frame.
 -- A part that errors is paused for 5 seconds and then tried again (a transient nil must not disable the compass
 -- until /reload). The error is reported once per outage, not on every retry.
 local pausedUntil, reported = {}, {}
@@ -107,7 +118,7 @@ local function ProfileClock()
     return debugprofilestop and debugprofilestop() or GetTime() * 1000
 end
 
-local function ProfileStart(name)
+local function ProfileStart()
     if hudProfile and hudProfile.active then return ProfileClock() end
 end
 
@@ -162,7 +173,7 @@ end
 local function Guard(name, fn, ...)
     local until_ = pausedUntil[name]
     if until_ and GetTime() < until_ then return end
-    local started = ProfileStart(name)
+    local started = ProfileStart()
     local ok, err = pcall(fn, ...)
     ProfileEnd(name, started)
     if ok then
@@ -205,15 +216,27 @@ end
 local SLOW_STEP = 0.1
 local slowAcc = 0
 local hoverAcc = 0
+local overlayAcc = 0
 local unitHoverWanted = false
+local chaseAcc, chaseWanted = 0, false
 
 function HUD.OnUpdate(dt)
     if not HUD.db then return end                          -- nothing set up yet: no profiling, no work
     local active = HUD.IsActive()
     local label = active and "active update" or "idle update"
-    local updateStarted = ProfileStart(label)
+    local updateStarted = ProfileStart()
     if active and HUD.Overlay.IsShown() then
-        Guard("overlay", HUD.Overlay.OnUpdate, dt)           -- compass letters / heading (every 0.03 s while it rotates)
+        -- Every frame only while something rotates (compass letters / heading, every 0.03 s). The Eagle map has
+        -- neither, so the rest of the overlay (combat colour, ring radius, nearest-node readout, all with their own
+        -- slower intervals) is looked at ten times a second with the time that has gone by.
+        overlayAcc = overlayAcc + (dt or 0)
+        if overlayAcc >= SLOW_STEP or HUD.Overlay.NeedsFrame() then
+            local step = overlayAcc
+            overlayAcc = 0
+            Guard("overlay", HUD.Overlay.OnUpdate, step)
+        end
+    else
+        overlayAcc = 0
     end
     if HUD.Tracking.IsDragging() then Guard("tracking", HUD.Tracking.OnUpdate) end
 
@@ -233,6 +256,20 @@ function HUD.OnUpdate(dt)
         Guard("units", HUD.UnitHoverUpdate, step)
     else
         hoverAcc = 0
+    end
+
+    -- enemies targeting you, with their distance (HUDChase.lua): five times a second while the HUD is on
+    if active and HUD.db.chaseReadout and HUD.ChaseUpdate then
+        chaseWanted = true
+        chaseAcc = chaseAcc + (dt or 0)
+        if chaseAcc >= 0.2 then
+            local step = chaseAcc
+            chaseAcc = 0
+            Guard("chase", HUD.ChaseUpdate, step)
+        end
+    elseif chaseWanted then
+        chaseWanted, chaseAcc = false, 0
+        if HUD.ChaseHide then HUD.ChaseHide() end
     end
 
     slowAcc = slowAcc + (dt or 0)

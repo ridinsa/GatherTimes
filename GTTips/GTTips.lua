@@ -64,9 +64,9 @@ SlashCmdList["GTTIPS"] = function(msg)
     if n then
         local c = GT.cfg()
         c.tipSecs = math.max(0, math.min(60, math.floor(n)))
-        GT.cprint(("Unit tooltip hides %d seconds after the cursor leaves the unit."):format(c.tipSecs))
+        GT.cprint(GT.TRF("Unit tooltip hides %d seconds after the cursor leaves the unit.", c.tipSecs))
     else
-        GT.cprint(("Unit tooltip hides %d seconds after the cursor leaves the unit (%s)."):format(
-            Seconds(), GT.ModuleEnabled("tips") and "on" or "off"))
+        GT.cprint(GT.TRF("Unit tooltip hides %d seconds after the cursor leaves the unit (%s).",
+            Seconds(), GT.TR(GT.ModuleEnabled("tips") and "on" or "off")))
     end
 end

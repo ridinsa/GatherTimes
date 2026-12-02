@@ -126,13 +126,19 @@ HUD.DEFAULTS = {
     eagleZoom     = 0,
     eagleRotate   = false,         -- north-up: the camera is not looking where the character looks
     eagleScale    = true,          -- distance scale: the edge of the map and a half-way ring, labelled in yards
+    eagleArrow    = true,          -- keep your own arrow on the Eagle map: the map is centred on your body, the camera is away
     eagleNearest  = true,          -- readout of the nearest known node (name, ready / time left, yards) while it is up
     hideLabelsIdle = true,         -- hide the Gx labels and (G) timers on the normal minimap; they show while the HUD is on
+    eagleAutoZoom = false,         -- zoom the Eagle map in as far as it can go while the nearest READY node still fits (this view only; the zoom keys switch it off for the view)
+    eagleReadyOnly = false,        -- the Eagle map shows the labels of READY nodes only (overrides eagleHideLabels): waiting timers stay hidden
     eagleHideLabels = true,        -- hide the Gx group labels and the (G) timers on the map while the Eagle map is up
     hideLayer     = false,         -- hide the layer info (e.g. "Layer 1") while the HUD or the Eagle map is on (off by default)
     eagleHover    = true,          -- the Eagle map takes the mouse (clicks pass through) so the game's herb / ore hover tooltips work
     hudHoverKey   = "auto",        -- map hover (normal HUD and Eagle map): "auto" = the map takes the mouse over blips and hands it to the game when you rest on a mob / NPC / player; ctrl / shift = only while that key is held; "always" = the map keeps the mouse (blocks mob / NPC / player tooltips). An old saved "alt" means "auto".
     hudHover      = true,          -- the HUD map shows node hover tooltips in auto mode (off: it ignores the mouse)
+    chaseReadout  = true,          -- in combat: the enemies targeting you, with their distance in yards (HUDChase.lua)
+    chaseOffX     = 0,             -- that list sits just below the HUD map; these move it from there (px)
+    chaseOffY     = 0,
 }
 
 function HUD.NormalizeBlipScale(value)
@@ -198,6 +204,8 @@ local S = {
     charState = nil,                 -- GatherTimesDB.hud.chars[charKey]
     eagleSuspended = false,          -- legacy Eagle Eye mode: the HUD is switched off for now
     eagleBusy = false,               -- HUD.SetEnabled is being called by the Eagle code itself
+    eagleAutoZoom = nil,             -- zoom picked by "auto-fit" for this Eagle view (nil = use the saved eagleZoom)
+    eagleZoomManual = false,         -- a zoom key was used during this Eagle view: auto-fit leaves the zoom alone
 }
 HUD.S = S          -- the runtime state shared by all HUD files (never saved)
 HUD.I = {}         -- internal functions shared between the HUD files (not part of the public HUD.* API)
@@ -212,6 +220,7 @@ do
     local function Nothing() end
     HUD.EagleClass, HUD.EagleEyeActive, HUD.EagleSuspended, HUD.EaglePreviewing, HUD.EagleCastIsView = No, No, No, No, No
     HUD.EagleInvalidate, HUD.EagleCast, HUD.EagleCastEnd, HUD.EagleZoom, HUD.EagleNextSize = Nothing, Nothing, Nothing, Nothing, Nothing
+    HUD.EagleAura, HUD.EagleLater = Nothing, Nothing
     -- the option was switched on in the world: load the map when this class has a remote view
     function HUD.EagleCheck()
         if not HUD.EagleLoaded and GT.ModuleWanted and GT.ModuleWanted("eagle") and GT.LoadModule("eagle", true) and HUD.EagleLoaded then
@@ -284,21 +293,35 @@ local compactView = setmetatable({ ring = 0, ring2 = 0, ringYd = 0, ring2Yd = 0,
     end,
 })
 
+-- The Eagle view is laid over the profile once and then reused: HUD.Cfg() is asked many times a second (overlay,
+-- mouse check, player arrow, hover code), and rebuilding ~20 fields on every call was the biggest steady cost of the
+-- Eagle map. It is rebuilt when something that feeds it changed (HUD.InvalidateCfg(): HUD.Set, HUD.SetRoot, every
+-- HUD apply / refresh, next-size key, profile switch) and, as a safety net, at least once a second (the screen size
+-- behind HUD.MaxSize() can change without any of those).
+local cfgGen, eagleBuiltGen, eagleBuiltDb, eagleBuiltAt = 0, -1, nil, 0
+local EAGLE_VIEW_MAX_AGE = 1
+function HUD.InvalidateCfg() cfgGen = cfgGen + 1 end
+
 function HUD.Cfg()
     local db = HUD.db
     if not (S.eagleMode and db) then
         if db and db.compact then return compactView end
-        if db and HUD.LowSpec() then return lowView end
-        if db and HUD.PerfLevel() == 1 then return balView end
+        -- one read of the performance level (this function runs several times every frame)
+        local level = db and HUD.PerfLevel()
+        if level == 2 then return lowView end           -- Lowest (same as HUD.LowSpec)
+        if level == 1 then return balView end
         return db
     end
     local v = eagleView
+    local now = GetTime()
+    if eagleBuiltGen == cfgGen and eagleBuiltDb == db and now - eagleBuiltAt < EAGLE_VIEW_MAX_AGE then return v end
+    eagleBuiltGen, eagleBuiltDb, eagleBuiltAt = cfgGen, db, now
     v.size = math.floor(db.eagleSize * HUD.EagleSizeMul() + 0.5)
     v.alpha, v.rotate = db.eagleAlpha, db.eagleRotate
-    v.arrow = false                             -- the player arrow is hidden while the Eagle map is up; the normal setting returns after
+    v.arrow = db.eagleArrow ~= false            -- your arrow marks the body at the map centre while the eagle scouts (own switch, not the HUD arrow setting)
     local edge = math.max(0, math.floor(HUD.EffectiveSize(v) / 2) - 2)
     v.hoverTips = db.eagleHover and true or false   -- (ConfigureMinimapInner)
-    v.zoom = db.eagleZoom
+    v.zoom = (db.eagleAutoZoom and S.eagleAutoZoom) or db.eagleZoom
     v.ring = 0                                      -- no standalone Eagle-edge ring; scale labels still mark the map edge
     v.ringUnit = "px"                               -- the Eagle distance scale uses fixed map positions, in pixels ...
     v.scaleCaps = db.eagleScale and true or false   -- ... and are captioned with the yards they stand for (HUDOverlay.lua)
@@ -318,6 +341,13 @@ function HUD.Cfg()
         v.ringYd, v.ring2Yd = db.ringYd, db.ring2Yd
         v.scaleCaps = false
     end
+    -- A solid ring needs no more pieces than the map has pixels to show: one piece per ~16 px of the edge is
+    -- already a smooth circle (the chord is off the true circle by well under a pixel). Fewer pieces means fewer
+    -- Line objects laid out and drawn every time the Eagle map comes up. Stripes / dots keep the saved count,
+    -- their look depends on it.
+    if db.ringStyle == nil or db.ringStyle == "solid" then
+        v.ringSegments = math.min(v.ringSegments, math.max(24, math.ceil(math.pi * HUD.EffectiveSize(v) / 16)))
+    end
     v.dirs, v.heading, v.routeReadout = false, false, false
     v.priorityReadout = db.eagleNearest and true or false      -- nearest node: the same readout the normal HUD has
     return v
@@ -327,11 +357,15 @@ function HUD.EagleMapUp() return S.eagleMode end
 -- Gx labels and (G) timers on the minimap: hidden (alpha 0, so the pin library's own Show / Hide is not fought)
 -- while the Eagle map is up and "eagleHideLabels" is on. Read by Pins.lua / TextTimers.lua when a frame is made or
 -- shown; HUD.UpdateEagleLabels() re-applies it to every frame that already exists.
-function HUD.MiniLabelAlpha()
+-- ready: true for a node / spot that is READY, false for one that is still waiting, nil when the caller does not know.
+-- "Ready nodes only" (eagleReadyOnly) hides the waiting ones and keeps the ready ones on the Eagle map.
+function HUD.MiniLabelAlpha(ready)
     local db = HUD.db
     if not db then return 1 end
     if not S.active then return db.hideLabelsIdle and 0 or 1 end      -- normal minimap
-    return (S.eagleMode and db.eagleHideLabels) and 0 or 1
+    if not S.eagleMode then return 1 end
+    if db.eagleReadyOnly then return ready == false and 0 or 1 end
+    return db.eagleHideLabels and 0 or 1
 end
 function HUD.UpdateEagleLabels()
     if GT.RefreshMiniLabelAlpha then pcall(GT.RefreshMiniLabelAlpha) end
@@ -362,6 +396,12 @@ local MAP_DIAMETER = {
     indoor  = { [0] = 300, 240, 180, 120, 80, 50 },
     outdoor = { [0] = 466 + 2 / 3, 400, 333 + 1 / 3, 266 + 2 / 3, 200, 133 + 1 / 3 },
 }
+-- Reach (centre to edge, yards) of each zoom level, indoors or outdoors as it is right now. Used to fit the zoom.
+function HUD.MapRadiusAt(zoom)
+    local t = MAP_DIAMETER[(IsIndoors and IsIndoors()) and "indoor" or "outdoor"]
+    return (t[zoom] or t[0]) / 2
+end
+
 function HUD.MapRadiusYards()
     if C_Minimap and C_Minimap.GetViewRadius then
         local ok, r = pcall(C_Minimap.GetViewRadius)

@@ -368,6 +368,9 @@ do
         return frame and frame:IsShown() or false
     end
 
+    -- true while the compass letters / heading turn with the camera and need the per-frame call
+    function Overlay.NeedsFrame() return needsTick end
+
     function Overlay.OnUpdate(dt)
         if not (frame and frame:IsShown()) then return end
         local cfg = HUD.Cfg()
@@ -420,6 +423,16 @@ do
 
     function Overlay.RingColor(index)
         return Overlay.RingColors(index)[1]
+    end
+
+    -- Screen radius (px) of the biggest ring that is drawn right now, 0 when there is none (used to place the
+    -- chasing-mobs list just under the rings).
+    function Overlay.OuterRingPx()
+        local db = HUD.Cfg()
+        if not db then return 0 end
+        local yards = db.ringUnit == "yd"
+        local radiusYd = yards and HUD.MapRadiusYards() or nil
+        return math.max(RingPx(db, 1, radiusYd) or 0, RingPx(db, 2, radiusYd) or 0)
     end
 
     function Overlay.Update()

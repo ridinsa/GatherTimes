@@ -349,7 +349,6 @@ local function ForgetApproach()
     if next(prevD) then prevD = {} end
     if next(approachAt) then approachAt = {} end
 end
-GT.ForgetApproach = ForgetApproach
 
 function GT.CheckDwell()
     local c = GT.cfg()

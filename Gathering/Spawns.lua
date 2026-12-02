@@ -64,7 +64,6 @@ end
 -- cannot grow without end (see MergeSpawn).
 local HARD_MAX = math.floor(MAX_SPAWNS * 1.5)
 local WARN_AT = math.floor(MAX_SPAWNS * 0.9)
-GT.HARD_MAX_SPAWNS = HARD_MAX
 local warnedStage = {}      -- [key] = last stage shown this session: near < full < hard
 local STAGE_RANK = { near = 1, full = 2, hard = 3 }
 function GT.PruneSpawnReferences(key, sid)

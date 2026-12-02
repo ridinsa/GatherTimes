@@ -150,7 +150,6 @@ local function PlainMoney(copper)
     if sv > 0 then return string.format("%ds %dc", sv, c) end
     return string.format("%dc", c)
 end
-GT.PlainMoney = PlainMoney
 
 -- value of one item: the auction price when a price addon knows it, else the vendor price, else nil
 local function UnitValue(id)

@@ -409,7 +409,6 @@ function GT:CreateMainFrame()
             b:SetScript("OnClick", function() GT:ShowPanel(name) end)
         end
         self.buttonFrames[name] = b
-        self:CreatePanel(name)
     end
 
     -- "?" button in the title bar, just left of the "x": opens / closes the Help panel (UI/Panels/PanelHelp.lua).
@@ -423,8 +422,6 @@ function GT:CreateMainFrame()
     end)
     help:HookScript("OnLeave", function() GT.Tip:Hide() end)
     self.buttonFrames.Help = help
-    self:CreatePanel("Help")
-    self:CreatePanel("Summary")
 
     -- "-" button, just left of the "?": minimizes the window into a one-strip info bar (UI/MiniBar.lua)
     local minimize = self:CreateFlatButton(f.header, "-", 18, 18)
@@ -442,8 +439,6 @@ function GT:CreateMainFrame()
     minimize:HookScript("OnLeave", function() GT.Tip:Hide() end)
     f.minimizeButton = minimize
     self.buttonFrames.Minimize = minimize                 -- lights up while its panel is open
-    local mp = self:CreatePanel("Minimize")
-    mp.header.title:SetText(GT.TR("Panel Settings"))
 
     -- a long zone name must not run under the "-" button
     f.header.title:SetPoint("RIGHT", minimize, "LEFT", -4, 0)

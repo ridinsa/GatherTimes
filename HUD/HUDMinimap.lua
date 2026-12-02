@@ -128,7 +128,9 @@ local function ArrowFrame()
         local acc, lastRot = 0, nil
         customArrow:SetScript("OnUpdate", function(self, dt)
             acc = acc + (dt or 0)
-            if acc < 0.02 * HUD.PerfTick() then return end         -- Full: every ~frame, lower levels: less often
+            -- Full: every ~frame, lower levels: less often. On the Eagle map the body stands still while the eagle scouts
+            -- (and a rotating map keeps the arrow pointing up), so ten looks a second are plenty.
+            if acc < (S.eagleMode and 0.1 or 0.02 * HUD.PerfTick()) then return end
             acc = 0
             local cfg = HUD.Cfg()
             local rot = (cfg and cfg.rotate) and 0 or -(GetPlayerFacing() or 0)
@@ -458,6 +460,17 @@ do
             S.applying = false
         end
     end)
+    auto:Hide()
+    function HUD.I.SyncAutoHover()
+        local db = HUD.db
+        if db and S.active and S.orig and AutoHover(db) and not S.hoverLatched then
+            auto:Show()
+        else
+            auto:Hide()
+            S.autoWorld = false
+            since = 0
+        end
+    end
 end
 
 -- Minimap ping marker: clicking the map (or a party member pinging it) makes the game flash a blinking yellow ring
