@@ -89,7 +89,10 @@ end
 
 -- is the feature in use right now (so it must be loaded)?
 local WANT = {
-    names = function() return type(GatherTimesHUNDB) == "table" and GatherTimesHUNDB.hideAll == true end,
+    names    = function()
+        return type(GatherTimesHUNDB) == "table"
+            and (GatherTimesHUNDB.hideAll == true or GatherTimesHUNDB.groupNames == true)
+    end,
     -- off with "Show XP button": not loaded (turning it on loads it, see PanelMinimize.lua) - unless this character has a saved goal:
     -- the goal strip along the bar is drawn by this module, so it has to be running or the strip is gone until the Goals tab is opened
     xp = function()

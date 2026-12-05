@@ -37,7 +37,7 @@ Verwandelt die echte Minimap in eine große, durchscheinende Karte auf deinem Bi
 - Profil: mehrere Darstellungen speichern, wechseln oder löschen. Profile gelten für alle Charaktere; jeder Charakter merkt sich sein eigenes.
 - Profil zurücksetzen stellt die Standardwerte wieder her.]]
 
-T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
 
 Autor: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,11 +45,10 @@ Lizenz: GNU GPL v3 oder höher (siehe Datei LICENSE im Addon-Ordner).
 
 ]] .. H .. "Neuheiten" .. E .. [[
 
-- Neu: Eagle-Karte mit automatischem Zoom, Beschriftungsmodi (aus / nur bereit / alle) und eigenem Pfeil.
-- Neu: Entfernungsliste verfolgender Gegner unter dem HUD (/gthud chase).
-- Neu: Gegenstandssymbole auf Gruppenmarken und Kartenpins (abschaltbar).
-- Änderung: Eagle-Karte, HUD und minimierte Leiste brauchen weniger CPU und Speicher.
-- Bereinigung: Nicht benötigter Code entfernt.
+- Neu: Ein Klick auf den Namen eines Gegenstands im Dropdown (nicht auf das Kontrollkästchen) macht ihn zum ersten im Hauptfenster, in der minimierten Leiste und im Gruppenfenster; sein Name erscheint in Gold.
+- Änderung: In den Gegenstands-Dropdowns setzt nur das Kontrollkästchen einen Haken; ein Klick auf den Namen tut das nicht mehr.
+- Neu: Die Schaltfläche GTH im Hauptfenster öffnet oder schließt das Fenster von GTFriendsHealthMonitor; ist das Addon nicht installiert, erscheint eine Meldung.
+- Änderung: Die Goldanzeige der Sitzung wurde aus dem Hauptfenster entfernt.
 
 ]] .. H .. "Bibliotheken" .. E .. [[
 
@@ -68,7 +67,14 @@ Eine eingebettete Kopie des HideUnitNames-Moduls (das eigenständige Addon gleic
 
 ]] .. H .. "Übersetzungen" .. E .. [[
 
-Die Sprachdateien im Ordner Locales. Danke an alle, die dabei geholfen haben, und an alle, die einen Fehlerbericht geschickt haben.]]
+Die Sprachdateien im Ordner Locales. Danke an alle, die dabei geholfen haben, und an alle, die einen Fehlerbericht geschickt haben.
+
+]] .. H .. "Project" .. E .. [[
+
+1. GatherTimes
+2. GTBag
+3. GTMouse
+4. GTFriendsHealthMonitor]]
 
 T.start = H .. "Willkommen bei GatherTimes" .. E .. [[
 

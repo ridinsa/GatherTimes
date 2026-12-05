@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.3" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.4" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,11 +285,10 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- New: Eagle map auto-fit zoom, label modes (hidden / ready only / all) and your own arrow.
-- New: chasing-mobs distance list under the HUD (/gthud chase).
-- New: item icons on group chips and map pins (can be switched off).
-- Change: Eagle map, HUD and minimized bar use less CPU and memory.
-- Cleanup: unused code removed.
+- New: click an item's name in the item dropdown (not its check box) to make that item the first one in the main window, the minimized bar and the Groups frame. Its name is shown in gold.
+- Change: in the item dropdowns only the check box ticks an item; a click on the name no longer does.
+- New: the GTH button in the main window opens or closes the GTFriendsHealthMonitor window, or shows a message if that addon is not installed.
+- Change: the session gold number is removed from the main window.
 
 ]] .. H .. "Libraries" .. E .. [[
 
@@ -308,7 +307,14 @@ An embedded copy of the HideUnitNames module (the standalone addon of the same n
 
 ]] .. H .. "Translations" .. E .. [[
 
-The language files in the Locales folder. Thanks to everyone who helped with them and to everyone who sent a debug report.]] }
+The language files in the Locales folder. Thanks to everyone who helped with them and to everyone who sent a debug report.
+
+]] .. H .. "Project" .. E .. [[
+
+1. GatherTimes
+2. GTBag
+3. GTMouse
+4. GTFriendsHealthMonitor]] }
 
 -- ----------------------------------------------------------------------------------------------- scroll text
 -- Flat scrolling text box: a ScrollFrame whose child holds one wrapped font string, with a thin scroll bar.

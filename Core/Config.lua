@@ -85,7 +85,10 @@ local function InitCfg()
     if c.learnMode ~= "zone" then c.learnMode = "item" end          -- "item" (default) | "zone"
     if c.autoLearn == nil then c.autoLearn = false end
     if c.detectEmpty == nil then c.detectEmpty = true end
-    if c.itemTags == nil then c.itemTags = true end           -- item icon where several items show (pins, chips)
+    local legacyItemTags = c.itemTags ~= false
+    if c.pinItemIcons == nil then c.pinItemIcons = legacyItemTags end
+    if c.chipItemIcons == nil then c.chipItemIcons = legacyItemTags end
+    c.itemTags = nil
     if c.otherDots == nil then c.otherDots = true end        -- small dots on world-map pins that have no label (Pins.lua)
     if c.groupMode == nil then c.groupMode = true end
     if type(c.groupCounts) ~= "table" then c.groupCounts = {} end
@@ -137,6 +140,7 @@ local function InitCfg()
     if c.includeUnchecked == nil then c.includeUnchecked = false end
     if type(c.miniSummaryAll) ~= "boolean" then c.miniSummaryAll = true end     -- minimized bar tooltip: all items / checked items only
     if type(c.miniSortUrgency) ~= "boolean" then c.miniSortUrgency = true end     -- minimized bar: urgency within each item
+    if type(c.miniBagZone) ~= "boolean" then c.miniBagZone = true end               -- bag items on the bar: only this zone's items
     if type(c.miniHideIdle) ~= "boolean" then c.miniHideIdle = false end           -- minimized bar: only running / ready groups
     -- minimized bar mode: "bar" = normal paged chips, "groups" = a separate frame with every chip
     if c.miniBarMode ~= "bar" and c.miniBarMode ~= "groups" then c.miniBarMode = (c.miniGroupsFrame == true) and "groups" or "bar" end
@@ -296,7 +300,6 @@ end
 -- versions are never touched.
 local OBSOLETE_CFG = { "maintColor", "maintStrength", "maintAutoPreview", "trackSwitch",
     "bagWarn", "bagWarnSlots", "miniMem", "extraSounds",
-    "maintColor", "maintStrength", "maintAutoPreview",
     "fontWorld", "logTomTom", "timingZoneOnly", "showMapPins", "showGroupPins", "showMiniPins",
     "pinSize", "uiScale", "showMinimapButton" }
 local OBSOLETE_UI = { "trackSwitch", "miniMem", "miniGroupsFrame" }

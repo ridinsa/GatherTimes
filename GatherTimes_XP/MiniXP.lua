@@ -31,6 +31,20 @@ local function Secret(v)
     return (issecretvalue and issecretvalue(v)) and true or false
 end
 
+local function PlayerXP()
+    local cur, max = UnitXP("player"), UnitXPMax("player")
+    if Secret(cur) or type(cur) ~= "number" then cur = nil end
+    if Secret(max) or type(max) ~= "number" then max = nil end
+    return cur, max
+end
+
+local function PetXP()
+    if not GetPetExperience then return nil, nil end
+    local cur, max = GetPetExperience()
+    if Secret(cur) or type(cur) ~= "number" or Secret(max) or type(max) ~= "number" then return nil, nil end
+    return cur, max
+end
+
 -- an option that is on unless the player turned it off
 local function Opt(key)
     local c = GT.cfg and GT.cfg()
@@ -194,7 +208,7 @@ end
 
 -- battles until the next level, from the average of the battles so far (or the battle now)
 local function BattlesLeft(cur, max, battles, battleXP, combatXP)
-    if not cur or not max or max <= 0 or Secret(cur) or Secret(max) then return nil end
+    if Secret(cur) or Secret(max) or type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then return nil end
     local avg = 0
     if battles > 0 and battleXP > 0 then avg = battleXP / battles
     elseif combatXP > 0 then avg = combatXP end
@@ -235,7 +249,7 @@ end
 local function Rested()
     local amt = GetXPExhaustion and GetXPExhaustion() or nil
     local max = UnitXPMax("player")
-    if not amt or Secret(amt) or not max or max <= 0 then return 0, 0 end
+    if Secret(amt) or Secret(max) or type(amt) ~= "number" or type(max) ~= "number" or max <= 0 then return 0, 0 end
     return amt, math.floor(amt / max * 100 + 0.5)
 end
 
@@ -268,9 +282,8 @@ end
 -- level plus the fraction of the level (39.5 = half way from 39 to 40), nil when the game hides the numbers
 local function LevelPos()
     local level = UnitLevel("player")
-    if not level or level <= 0 then return nil end
-    local cur, max = UnitXP("player"), UnitXPMax("player")
-    if Secret(cur) or Secret(max) then return nil end
+    if Secret(level) or type(level) ~= "number" or level <= 0 then return nil end
+    local cur, max = PlayerXP()
     if cur and max and max > 0 then return level + cur / max end
     return level
 end
@@ -484,7 +497,7 @@ local function GoalState(g)
         local frac = math.max(0, math.min(1, (pos - g.startPos) / span))
         local eta
         local roll, max = RollingRate(), UnitXPMax("player")
-        if roll and roll > 0 and max and not Secret(max) and max > 0 then
+        if roll and roll > 0 and not Secret(max) and max and max > 0 then
             eta = (g.target - pos) / (roll / max) * 3600              -- levels per hour from the last 10 minutes
         else
             local elapsed = ActiveElapsed()
@@ -843,7 +856,7 @@ function XP.LineText()
     local parts = {}
     local rate = SessionRate()
     local roll = rate and RollingRate()                      -- last 10 minutes; the session average stays next to it
-    local cur, max = UnitXP("player"), UnitXPMax("player")
+    local cur, max = PlayerXP()
 
     if Opt("miniXPHero") then
         local h = BattlesLeft(cur, max, st.heroBattles, st.heroBattleXP, st.heroCombatXP)
@@ -859,7 +872,7 @@ function XP.LineText()
             parts[#parts + 1] = text
         end
         local levelRate = (roll and roll > 0) and roll or rate
-        if Opt("miniXPLevelIn") and cur and max and max > 0 and not Secret(cur) and not Secret(max) then
+        if Opt("miniXPLevelIn") and cur and max and not Secret(cur) and not Secret(max) and max > 0 then
             parts[#parts + 1] = "|cff00ffff" .. GT.TR("level in") .. " " .. FormatDuration((max - cur) / (levelRate / 3600)) .. "|r"
         end
     elseif Opt("miniXPRate") then
@@ -920,7 +933,7 @@ function XP.ShowTip(owner)
     end
 
     if UnitExists("pet") then
-        local pc, pm = GetPetExperience()
+        local pc, pm = PetXP()
         local p = BattlesLeft(pc, pm, st.petBattles, st.petBattleXP, st.petCombatXP)
         tip:AddLine(string.format("%s: %s %s", GT.TR("Pet"), p and tostring(p) or "?", GT.TR("battles to level")), 0.85, 0.85, 0.85)
     end
@@ -943,8 +956,8 @@ function XP.ShowTip(owner)
         tip:AddLine(GT.TR("Rested: none"), 0.6, 0.6, 0.6)
     end
 
-    local cur, max = UnitXP("player"), UnitXPMax("player")
-    if cur and max and max > 0 and not Secret(cur) and not Secret(max) then
+    local cur, max = PlayerXP()
+    if cur and max and not Secret(cur) and not Secret(max) and max > 0 then
         tip:AddLine(string.format("%s: %s %s", GT.TR("To next level"), FormatNumber(max - cur), GT.TR("exp")), 0.85, 0.85, 0.85)
     end
 
@@ -991,7 +1004,8 @@ local function CheckAlmost()
     if not (c and c.miniXPAlmost == true) or st.almostAlerted then return end
     if IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel() then return end
     if GT.AfterLoginOK and not GT.AfterLoginOK() then return end
-    local left = BattlesLeft(UnitXP("player"), UnitXPMax("player"), st.heroBattles, st.heroBattleXP, st.heroCombatXP)
+    local cur, max = PlayerXP()
+    local left = BattlesLeft(cur, max, st.heroBattles, st.heroBattleXP, st.heroCombatXP)
     local limit = tonumber(c.miniXPAlmostN) or 5
     if left and left <= limit then
         st.almostAlerted = true
@@ -1002,10 +1016,8 @@ end
 
 -- ---------------------------------------------------------------- tracking
 local function ProcessHeroXP()
-    local max = UnitXPMax("player")
-    if not max or max == 0 then return end
-    local cur = UnitXP("player")
-    if Secret(cur) or Secret(max) then return end
+    local cur, max = PlayerXP()
+    if not cur or not max or max == 0 then return end
     if st.oldHero == nil then st.oldHero = cur; st.lastHeroMax = max; return end
     if cur == st.oldHero and max == st.lastHeroMax then return end
 
@@ -1033,9 +1045,8 @@ end
 
 local function ProcessPetXP()
     if not UnitExists("pet") then return end
-    local cur, max = GetPetExperience()
+    local cur, max = PetXP()
     if not cur or not max or max == 0 then return end
-    if Secret(cur) or Secret(max) then return end
     if st.oldPet == nil then st.oldPet = cur; return end
     if cur == st.oldPet then return end
 
@@ -1084,21 +1095,23 @@ local function Handle(event, arg1)
         RestoreLive()                                       -- first time after login: continue or close the saved session
         if not st.startPos then st.startPos = LevelPos() end
         ZoneTick()
-        st.oldHero = UnitXP("player")
-        st.lastHeroMax = UnitXPMax("player") or 0
-        if UnitExists("pet") then st.oldPet = GetPetExperience() end
+        local cur, max = PlayerXP()
+        st.oldHero, st.lastHeroMax = cur and max and cur or nil, max or 0
+        st.oldPet = UnitExists("pet") and PetXP() or nil
         C_Timer.After(3, CheckPetCap)
     elseif event == "PLAYER_XP_UPDATE" then
         Touch()
         ProcessHeroXP()
     elseif event == "UNIT_PET_EXPERIENCE" then
-        Touch()
-        ProcessPetXP()
+        if arg1 == "pet" or (type(arg1) == "string" and UnitIsUnit and UnitIsUnit(arg1, "pet")) then
+            Touch()
+            ProcessPetXP()
+        end
     elseif event == "LOOT_OPENED" then
         Touch()
     elseif event == "UNIT_PET" then
         if arg1 == "player" then
-            st.oldPet = UnitExists("pet") and GetPetExperience() or nil   -- new pet: start from its current XP
+            st.oldPet = UnitExists("pet") and PetXP() or nil   -- new pet: start from its current XP
             C_Timer.After(1, CheckPetCap)
         end
     elseif event == "PLAYER_LEVEL_UP" then
@@ -1158,8 +1171,10 @@ function XP.Reset()
     st.zone = nil
     ZoneTick()
     for i = #recent, 1, -1 do recent[i] = nil end
-    st.oldHero = UnitXP("player")
-    st.oldPet = UnitExists("pet") and GetPetExperience() or nil
+    local cur, max = PlayerXP()
+    st.oldHero = cur and max and cur or nil
+    st.lastHeroMax = max or 0
+    st.oldPet = UnitExists("pet") and PetXP() or nil
     GT.cprint(GT.TR("XP session reset."))
 end
 

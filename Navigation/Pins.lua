@@ -95,12 +95,11 @@ do
     end
 
     -- short item name for the pin label when "All checked" is picked: "(Pea)" -> "Pea G1"
-    -- Now the item's icon (GT.ItemTag, Core\Data.lua): "[icon] G1".
-    -- With the option off (cfg.itemTags == false) the old bracket-less prefix is used ("G G1").
+    -- With item icons enabled, use the item's icon (GT.ItemTag, Core\Data.lua): "[icon] G1".
+    -- With the option off, use the old bracket-less prefix ("G G1").
     local legacyName = {}
     local function ShortName(key)
-        local tag = GT.ItemTag(key)
-        if tag then return tag end
+        if GT.cfg().pinItemIcons ~= false then return GT.ItemTag(key) end
         local s = legacyName[key]
         if not s then s = (GT.nodes[key].prefix or key):gsub("[()]", ""); legacyName[key] = s end
         return s

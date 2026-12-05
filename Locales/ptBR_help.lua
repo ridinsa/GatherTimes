@@ -37,7 +37,7 @@ Transforma o minimapa real em um mapa grande e transparente que ocupa a tela, co
 - Perfis: salve várias aparências, alterne entre elas ou exclua. Os perfis são compartilhados por todos os personagens; cada personagem guarda o próprio.
 - Redefinir perfil restaura os padrões.]]
 
-T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
 
 Autor: miRidinsa
 Site: https://github.com/ridinsa/
@@ -45,11 +45,10 @@ Licença: GNU GPL v3 ou posterior (veja o arquivo LICENSE na pasta do addon).
 
 ]] .. H .. "Novidades" .. E .. [[
 
-- Novo: zoom automático do mapa Eagle, modos de rótulo (ocultos / prontos / todos) e sua seta.
-- Novo: lista de distância dos inimigos que perseguem você abaixo do HUD (/gthud chase).
-- Novo: ícones de item nas fichas de grupo e nos pins do mapa (podem ser desativados).
-- Mudança: mapa Eagle, HUD e barra minimizada usam menos CPU e memória.
-- Limpeza: código não utilizado removido.
+- Novo: clicar no nome de um item na lista (fora da caixa de seleção) faz dele o primeiro na janela principal, na barra minimizada e no quadro de grupos; o nome aparece em dourado.
+- Mudança: nas listas de itens, só a caixa de seleção marca um item; clicar no nome não marca mais.
+- Novo: o botão GTH na janela principal abre ou fecha a janela do GTFriendsHealthMonitor; se o addon não estiver instalado, aparece uma mensagem.
+- Mudança: o número de ouro da sessão foi removido da janela principal.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 
@@ -68,7 +67,14 @@ Uma cópia incorporada do módulo HideUnitNames (o addon independente com o mesm
 
 ]] .. H .. "Traduções" .. E .. [[
 
-Os arquivos de idioma na pasta Locales. Obrigado a todos que ajudaram com eles e a todos que enviaram um relatório de depuração.]]
+Os arquivos de idioma na pasta Locales. Obrigado a todos que ajudaram com eles e a todos que enviaram um relatório de depuração.
+
+]] .. H .. "Project" .. E .. [[
+
+1. GatherTimes
+2. GTBag
+3. GTMouse
+4. GTFriendsHealthMonitor]]
 
 T.start = H .. "Bem-vindo ao GatherTimes" .. E .. [[
 

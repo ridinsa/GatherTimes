@@ -116,8 +116,14 @@ local function AddNode(key, source, qty)
         sp = GT.MergeSpawn(key, mapID, px, py)
         -- refine the spot with every visit (running average) instead of keeping the first position forever
         if (sp.hits or 1) > 1 and not sp.imported then
-            sp.x = GT.Round5(sp.x + (px - sp.x) / sp.hits)
-            sp.y = GT.Round5(sp.y + (py - sp.y) / sp.hits)
+            local x = GT.Round5(sp.x + (px - sp.x) / sp.hits)
+            local y = GT.Round5(sp.y + (py - sp.y) / sp.hits)
+            if x ~= sp.x or y ~= sp.y then
+                sp.x, sp.y = x, y
+                local groupStore = GT.cfg().groupStore
+                if groupStore then groupStore[key .. ":" .. mapID] = nil end
+                GT.groupRebuild = GT.groupRebuild + 1
+            end
         end
     end
     local nowT = GetServerTime()

@@ -1342,13 +1342,20 @@ end
 -- ---------------------------------------------------------------------------------------------- low-space warnings
 local warned = false
 
--- After a loading screen (teleport, zone change) the bags are read while the game is still loading them, so the
--- free-slot count can read 0 for a moment. Bag updates are ignored for a few seconds after each loading screen, and a
--- low count is checked again before the warning is printed.
+-- After a loading screen (teleport, zone change) bag counts can read as zero while the game is still loading them.
+-- Defer both warnings until the counts settle, then sample again in case no further bag update arrives.
 local settleUntil = 0
+local settleSampleToken = 0
 local settleFrame = CreateFrame("Frame")
 settleFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-settleFrame:SetScript("OnEvent", function() settleUntil = GetTime() + 4 end)
+settleFrame:SetScript("OnEvent", function()
+    settleUntil = GetTime() + 4
+    settleSampleToken = settleSampleToken + 1
+    local token = settleSampleToken
+    C_Timer.After(4.1, function()
+        if token == settleSampleToken then ns.Sample() end
+    end)
+end)
 
 local function FreeNow()
     local free, total = ns.GeneralSlots()          -- ammo pouch slots do not count as room for loot
@@ -1356,8 +1363,7 @@ local function FreeNow()
     return free, total
 end
 
--- called on every bag update: one chat line when the general bag slots run low (it comes back only after they have
--- been freed above the limit), and the low-ammo check
+-- Sample after bag updates and once more after loading screens settle. Warnings repeat only after the count recovers.
 local checkQueued = false
 function ns.Sample()
     if GetTime() >= settleUntil then
@@ -1382,5 +1388,5 @@ function ns.Sample()
             warned = false
         end
     end
-    if ns.CheckAmmo then ns.CheckAmmo() end
+    if GetTime() >= settleUntil and ns.CheckAmmo then ns.CheckAmmo() end
 end

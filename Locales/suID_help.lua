@@ -37,7 +37,7 @@ Ngarobah minimap asli jadi peta gedé transparan nu nutupan layar, kalawan pilih
 - Profil: simpen sababaraha tampilan, pindah atawa hapus. Profil dipaké bareng ku sakabéh karakter; unggal karakter nyimpen pilihanana sorangan.
 - Reset profil mulangkeun setélan baku.]]
 
-T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
 
 Nu nyieun: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,11 +45,10 @@ Lisénsi: GNU GPL v3 atawa leuwih anyar (tingali file LICENSE dina folder addon)
 
 ]] .. H .. "Nu anyar" .. E .. [[
 
-- Anyar: zoom otomatis peta Eagle, mode labél (disumputkeun / siap wungkul / sadaya), jeung panah anjeun.
-- Anyar: daptar jarak musuh nu ngudag anjeun handapeun HUD (/gthud chase).
-- Anyar: ikon item dina chip grup jeung pin peta (bisa dipareuman).
-- Parobahan: peta Eagle, HUD, jeung bilah dileutikkeun maké CPU jeung mémori leuwih saeutik.
-- Ngabersihan: kode nu teu dipaké dipiceun.
+- Anyar: klik kana ngaran item dina daptar (lain kotak centangna) ngajadikeun eta item pangheulana di jendela utama, bilah leutik, jeung jendela grup; ngaranna ditémbongkeun ku warna emas.
+- Parobahan: dina daptar item, ngan kotak centang nu nyéntang item; klik kana ngaran henteu nyéntang deui.
+- Anyar: tombol GTH di jendela utama muka atawa nutup jendela GTFriendsHealthMonitor; lamun add-on teu asup, aya pesan.
+- Parobahan: angka emas sési dihapus tina jendela utama.
 
 ]] .. H .. "Library" .. E .. [[
 
@@ -68,7 +67,14 @@ Salinan modul HideUnitNames nu diselapkeun (addon misah nu ngaranna sarua ogé d
 
 ]] .. H .. "Tarjamahan" .. E .. [[
 
-File basa aya dina folder Locales. Hatur nuhun ka sakur nu mantuan narjamahkeun jeung nu ngirim laporan debug.]]
+File basa aya dina folder Locales. Hatur nuhun ka sakur nu mantuan narjamahkeun jeung nu ngirim laporan debug.
+
+]] .. H .. "Project" .. E .. [[
+
+1. GatherTimes
+2. GTBag
+3. GTMouse
+4. GTFriendsHealthMonitor]]
 
 T.start = H .. "Wilujeng sumping di GatherTimes" .. E .. [[
 

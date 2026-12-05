@@ -97,6 +97,7 @@ end
 local keysNow, keysShown = { "all" }, { "all" }
 -- colour mark in front of each item in the item dropdowns (main window, minimized bar, Groups frame)
 local KIND_DOT = { herb = { 0.45, 0.85, 0.40 }, ore = { 0.55, 0.75, 1.00 } }
+local FIRST_COLOR = { 1, 0.82, 0 }          -- gold text of the item shown first (same gold as the picked entry)
 local function MainSelection(ui)
     if type(ui.mainItems) == "table" then
         for key, value in pairs(ui.mainItems) do
@@ -139,7 +140,8 @@ function GT:RefreshMainDropdown()
         or count == 1 and self.nodes[onlyKey].label
         or string.format("%d selected", count)
 
-    local same = (#keysShown == n) and (f._ddAll == allChecked) and (f._ddLabel == label)
+    local firstKey = ui.mainFirst        -- the item clicked by its name: its text is coloured in the list
+    local same = (#keysShown == n) and (f._ddAll == allChecked) and (f._ddLabel == label) and (f._ddFirst == firstKey)
     if same then
         for i = 1, n do
             if keysShown[i] ~= keysNow[i] or f._ddChecks[i] ~= checks[i] then same = false; break end
@@ -153,12 +155,14 @@ function GT:RefreshMainDropdown()
         keys[i] = keysNow[i]
         if i > 1 then
             local node = self.nodes[keysNow[i]]
-            names[i] = { text = node.label, checked = checks[i], dot = KIND_DOT[node.kind] }
+            local first = checks[i] and keysNow[i] == firstKey
+            names[i] = { text = node.label, checked = checks[i], dot = KIND_DOT[node.kind],
+                color = first and FIRST_COLOR or nil }
         end
     end
     keysShown = keys
     self.mainKeys = keys
-    f._ddAll, f._ddLabel, f._ddChecks = allChecked, label, checks
+    f._ddAll, f._ddLabel, f._ddChecks, f._ddFirst = allChecked, label, checks, firstKey
     f.dropdown:SetItems(names)
     f.dropdown:SetMultiLabel(label)
 end
@@ -207,9 +211,22 @@ function GT:PickMainItem(index, checked)
             for i = 2, #(self.mainKeys or {}) do selected[self.mainKeys[i]] = true end
         end
         if checked then selected[key] = true else selected[key] = nil end
+        if not checked and ui.mainFirst == key then ui.mainFirst = nil end
         ui.mainItems = selected
         ui.mainItem = "all"
     end
+    AfterItemPick(self)
+end
+
+-- A click on an item's name (not its check box): the item is ticked if it was not, and it becomes the first
+-- item in the main window, the minimized bar and the Groups frame.
+function GT:FocusMainItem(index)
+    local key = self.mainKeys and self.mainKeys[index]
+    if not key or key == "all" then return end
+    local ui = GatherTimesDB._ui
+    local selected = MainSelection(ui)
+    if not (selected and selected[key] == true) then self:PickMainItem(index, true) end
+    ui.mainFirst = key
     AfterItemPick(self)
 end
 
@@ -275,9 +292,9 @@ function GT:CreateMainFrame()
     -- HUD button: full width, directly above the 5 bottom buttons (same 22 px height, same 6 px padding
     -- and 4 px gap). Left-click toggles the minimap HUD, right-click opens / closes the HUD settings panel.
     -- Its text is green while the HUD is on and grey while it is off.
-    -- the same row also holds a small GTMouse button on the right (the HUD button gives it the room)
-    local GTMOUSE_W, ROW_GAP = 56, 4
-    local hud = self:CreateFlatButton(f, "Minimap HUD On/Off", 288 - GTMOUSE_W - ROW_GAP, 22)
+    -- the same row also holds a small GTH button and a small GTMouse button on the right (the HUD button gives them the room)
+    local GTMOUSE_W, GTH_W, ROW_GAP = 56, 56, 4
+    local hud = self:CreateFlatButton(f, "Minimap HUD On/Off", 288 - GTMOUSE_W - GTH_W - 2 * ROW_GAP, 22)
     hud:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 6 + 22 + 4)
     hud:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     hud:SetScript("OnClick", function(_, button)
@@ -308,6 +325,22 @@ function GT:CreateMainFrame()
         GT.ShowButtonTip(s, "GTMouse", "Open the GTMouse settings: mouse-look, sensitivity and cursor aids.")
     end)
     gtmouse:HookScript("OnLeave", function() GT.Tip:Hide() end)
+
+    -- opens / closes the GTFriendsHealthMonitor window (the GTFriendsHealthMonitor addon); same pattern as GTMouse
+    local gth = self:CreateFlatButton(f, "GTH", GTH_W, 22)
+    gth:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(6 + GTMOUSE_W + ROW_GAP), 6 + 22 + 4)
+    gth:SetScript("OnClick", function()
+        local friends = _G.GTFriendsHealthMonitor
+        if friends and friends.ToggleWindow then
+            friends.ToggleWindow()
+        else
+            GT.cprint(GT.TR("GTFriendsHealthMonitor is not installed or not loaded. Install the GTFriendsHealthMonitor addon to use its window."))
+        end
+    end)
+    gth:HookScript("OnEnter", function(s)
+        GT.ShowButtonTip(s, "GTFriendsHealthMonitor", "Open or close the friends' health window.")
+    end)
+    gth:HookScript("OnLeave", function() GT.Tip:Hide() end)
     function GT.RefreshHudButton()
         local on = GT.HUD and GT.HUD.IsActive() or false
         if on then
@@ -327,24 +360,11 @@ function GT:CreateMainFrame()
     server:SetTextColor(0.7, 0.7, 0.7)
     f.serverText = server
 
-    -- session gold, right aligned on the same row (gold only)
-    local gold = GT.Font(f, nil, "OVERLAY", "GameFontNormalSmall")
-    gold:SetPoint("BOTTOMRIGHT", gtmouse, "TOPRIGHT", -2, 4)     -- right edge lines up with the GTMouse button
-    gold:SetJustifyH("RIGHT")
-    gold:SetWordWrap(false)
-    gold:SetTextColor(1, 0.82, 0)
-    f.goldText = gold
-
     local function UpdateServer()
         local label = GT.GetServerLabel()
         if label ~= f._server then
             f._server = label
             server:SetText(label)
-        end
-        local g = GT.SessionGoldText and GT.SessionGoldText() or "0g"
-        if g ~= f._gold then
-            f._gold = g
-            gold:SetText(g)
         end
     end
     UpdateServer()
@@ -352,7 +372,8 @@ function GT:CreateMainFrame()
     -- dropdown: narrow the checked nodes to any combination of item types
     f.dropdown = self:CreateDropdown(f, 288, 22, { GT.TR("All checked") }, function(index, _, checked)
         GT:PickMainItem(index, checked)
-    end, 12, 18, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end })
+    end, 12, 18, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end,
+        text = function(index) GT:FocusMainItem(index) end })
     f.dropdown:SetPoint("TOPLEFT", f.header, "BOTTOMLEFT", 6, -6)
     -- always rebuild the list from the current checkboxes when it is opened
     f.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown() end)

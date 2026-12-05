@@ -1,5 +1,8 @@
 # GTBag
 
+## 0.26.4 (2026-12-05)
+- Version aligned with GatherTimes 0.26.4 (no code changes).
+
 ## 0.26.3 (2026-12-02)
 - Fix: bag window renders above the objective tracker.
 - Change: bag window uses less CPU while open.

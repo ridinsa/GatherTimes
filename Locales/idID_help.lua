@@ -37,7 +37,7 @@ Mengubah minimap sungguhan menjadi peta besar tembus pandang yang membentang di 
 - Profil: simpan beberapa tampilan, beralih atau hapus. Profil digunakan bersama semua karakter; setiap karakter mengingat profilnya sendiri.
 - Atur ulang profil memulihkan nilai default.]]
 
-T.credits = H .. "GatherTimes 0.26.3" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
 
 Penulis: miRidinsa
 Situs web: https://github.com/ridinsa/
@@ -45,11 +45,10 @@ Lisensi: GNU GPL v3 atau lebih baru (lihat file LICENSE di folder addon).
 
 ]] .. H .. "Yang baru" .. E .. [[
 
-- Baru: zoom otomatis peta Eagle, mode label (tersembunyi / hanya siap / semua), dan panah Anda.
-- Baru: daftar jarak musuh yang mengejar Anda di bawah HUD (/gthud chase).
-- Baru: ikon item pada chip grup dan pin peta (bisa dimatikan).
-- Perubahan: peta Eagle, HUD, dan bilah kecil memakai CPU dan memori lebih sedikit.
-- Pembersihan: kode yang tidak terpakai dihapus.
+- Baru: klik pada nama item di daftar (bukan kotak centangnya) menjadikan item itu yang pertama di jendela utama, bilah kecil, dan jendela grup; namanya ditampilkan dengan teks emas.
+- Perubahan: di daftar item, hanya kotak centang yang mencentang item; klik pada nama tidak lagi mencentang.
+- Baru: tombol GTH di jendela utama membuka atau menutup jendela GTFriendsHealthMonitor; jika add-on belum terpasang, muncul pesan.
+- Perubahan: angka emas sesi dihapus dari jendela utama.
 
 ]] .. H .. "Pustaka" .. E .. [[
 
@@ -68,7 +67,14 @@ Salinan modul HideUnitNames yang disertakan (addon mandiri dengan nama yang sama
 
 ]] .. H .. "Terjemahan" .. E .. [[
 
-File bahasa di folder Locales. Terima kasih kepada semua yang membantu menerjemahkannya dan kepada semua yang mengirim laporan debug.]]
+File bahasa di folder Locales. Terima kasih kepada semua yang membantu menerjemahkannya dan kepada semua yang mengirim laporan debug.
+
+]] .. H .. "Project" .. E .. [[
+
+1. GatherTimes
+2. GTBag
+3. GTMouse
+4. GTFriendsHealthMonitor]]
 
 T.start = H .. "Selamat datang di GatherTimes" .. E .. [[
 

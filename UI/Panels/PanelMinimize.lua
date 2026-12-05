@@ -3,7 +3,7 @@
 -- sure only one panel is open at a time.  Everything here is about the minimized bar (UI\MiniBar.lua, UI\BarDock.lua).
 -- Tabs (same look as Settings):
 --   Bar    : always show, summary, bar size and opacity, fading (combat / mouse away)
---   Chips  : bar mode, group chips, urgency colours and blink
+--   Chips  : group chips, urgency colours and blink
 --   XP     : the XP button and what its line shows, level-up alerts
 --   Goals  : the goal boxes shown on the bar
 --   Pings  : what shows on the second bar (fps and pings), the red-ping sound and its repeat delay
@@ -111,11 +111,13 @@ GT.panelBuilders.Minimize = function(panel, content)
     end
 
     -- dependsOn (optional): function() -> bool; the option is greyed out while it returns false
-    local function Check(parent, text, get, set, description, dependsOn)
-        local cb, fs = GT:CreateCheckLabel(parent, text, get, set)
-        cb:SetPoint("TOPLEFT", 2, parent.y)
+    -- opts (optional): x = left edge, maxW = caption width, keepRow = the next option goes on the same row
+    local function Check(parent, text, get, set, description, dependsOn, opts)
+        opts = opts or {}
+        local cb, fs = GT:CreateCheckLabel(parent, text, get, set, opts.maxW)
+        cb:SetPoint("TOPLEFT", opts.x or 2, parent.y)
         AddOptionTip(cb, text, description)
-        parent.y = parent.y - CHECK_STEP
+        if not opts.keepRow then parent.y = parent.y - CHECK_STEP end
         if dependsOn then Depend({ cb, fs }, dependsOn) end
         return cb
     end
@@ -232,28 +234,8 @@ GT.panelBuilders.Minimize = function(panel, content)
         FadeOn)
 
     ---------------------------------------------------------------- Chips
-    Heading(chips, "Bar mode")
-    local normalBarCheck, groupsFrameCheck
-    normalBarCheck = Check(chips, "Normal bar",
-        function() return cfg().miniBarMode ~= "groups" end,
-        function(v)
-            cfg().miniBarMode = v and "bar" or "groups"
-            normalBarCheck:Refresh()
-            groupsFrameCheck:Refresh()
-            Touch()
-        end,
-        "Show the minimized bar with its paged group chips.")
-
-    groupsFrameCheck = Check(chips, "Groups frame",
-        function() return cfg().miniBarMode == "groups" end,
-        function(v)
-            cfg().miniBarMode = v and "groups" or "bar"
-            normalBarCheck:Refresh()
-            groupsFrameCheck:Refresh()
-            Touch()
-        end,
-        "Replace the minimized bar with a frame that shows every group.")
-
+    -- The bar mode (Normal bar / Groups frame) has no check boxes here; it is still saved as cfg().miniBarMode
+    -- and is switched with the G / B buttons on the bar.
     Heading(chips, "Group chips")
     -- auto width: each chip is sized to its text and shows the node count; off: only Gx and the timer
     Check(chips, "Auto width (show node count)",
@@ -265,10 +247,9 @@ GT.panelBuilders.Minimize = function(panel, content)
         "On: each chip is sized to its text and shows the group and how many nodes you took in it, e.g. G1 12:34 /2. Off: each chip shows only Gx and the timer.")
 
     Check(chips, "Item icon on chips",
-        function() return cfg().itemTags ~= false end,
+        function() return cfg().chipItemIcons ~= false end,
         function(v)
-            cfg().itemTags = v
-            if GT.SyncSpawnPins then pcall(GT.SyncSpawnPins) end
+            cfg().chipItemIcons = v
             Touch()
         end,
         "On: when several items are shown, each chip starts with that item's icon, e.g. [icon] G1. Off: chips show only Gx.")
@@ -295,6 +276,14 @@ GT.panelBuilders.Minimize = function(panel, content)
             Touch()
         end,
         "On: the minimized bar shows only groups that are running or ready. Groups with no timer (Idle) are left out. Off: every known group is shown.")
+
+    Check(chips, "Bag items: this zone only",
+        function() return cfg().miniBagZone ~= false end,
+        function(v)
+            cfg().miniBagZone = v
+            Touch()
+        end,
+        "On: the icons with bag counts (the strip behind the \"<\" button and the Groups frame footer) show only the items ticked in the Nodes panel that have learned spots in the zone you are in. Off: every ticked item you carry is shown.")
 
     Heading(chips, "Warnings")
     Check(chips, "Urgency colors",

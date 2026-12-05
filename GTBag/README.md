@@ -1,4 +1,4 @@
-# GTBag 0.26.3
+# GTBag 0.26.4
 
 An inventory browser for gatherers, with five window styles (Baganator-like by default). Open with `B` or `/gtbag`. When opened out of combat, GTBag hides the Blizzard bag windows; it defers hiding them during combat to avoid protected-frame errors. Blizzard's native windows handle item transfers.
 

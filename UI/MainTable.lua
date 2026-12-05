@@ -88,6 +88,22 @@ local function NameDesc(a, b)
     return (a.ord or 0) > (b.ord or 0)
 end
 
+-- the item clicked by its name (ui.mainFirst) comes first; the other items keep their order
+local frontTmp = {}
+local function FrontItem(items)
+    local key = GatherTimesDB._ui.mainFirst
+    if not key or #items < 2 then return end
+    local k = 0
+    for i = 1, #items do
+        if items[i].key == key then k = k + 1; frontTmp[k] = items[i] end
+    end
+    if k == 0 then return end
+    for i = 1, #items do
+        if items[i].key ~= key then k = k + 1; frontTmp[k] = items[i] end
+    end
+    for i = 1, #items do items[i] = frontTmp[i] end
+end
+
 local function SortByName(items)
     local direction = GatherTimesDB._ui.mainSort
     if direction ~= "asc" and direction ~= "desc" then return end
@@ -203,6 +219,7 @@ local function BuildItems()
     if selected then
         local items, summary = BuildChecked(mapID, selected)
         SortByName(items)
+        FrontItem(items)
         return items, now, nil, summary
     end
     local only = ui.mainItem          -- legacy single-item selection; "all" means every checked node
@@ -210,11 +227,13 @@ local function BuildItems()
     if only then
         local items, spots = BuildSingle(only, mapID)
         SortByName(items)
+        FrontItem(items)
         local summary = #items > 0 and GT.CountsText(nil, #items, spots) or nil
         return items, now, only, summary
     end
     local items, summary = BuildChecked(mapID)
     SortByName(items)
+    FrontItem(items)
     return items, now, nil, summary
 end
 

@@ -4,7 +4,7 @@
 -- under both (UI\BarDock.lua); when the window comes back they return to normal.
 -- Design: on the left a dropdown to pick the item (same as the main window), then groups sorted by item name:
 --   [|Copper G1   Ready ]  [|Copper G2   Waiting 3:41]  [|Tin G1   Idle]
--- (with several different items on the bar each chip also shows the item's icon, e.g. "[icon] G1"; option itemTags)
+-- (with several different items on the bar each chip also shows the item's icon, e.g. "[icon] G1"; option chipItemIcons)
 -- a coloured edge in the item's colour, the group, its status and timer, and a thin bar along the bottom that is
 -- full while the group is ready and drains as the respawn gets closer.  On the right, aligned to the right edge:
 -- the bags (while one item is picked) and the session gold, then the red "x" button.  Chips that do not fit are
@@ -94,6 +94,8 @@ function GT.BuildMiniBarData()
     -- Sort BEFORE the MAX_ITEMS cut so each item stays together on the bar and in the Groups frame.
     if total > 1 then
         local urgency = cfgOpt.miniSortUrgency ~= false
+        local uiDB = GatherTimesDB and GatherTimesDB._ui
+        local first = uiDB and uiDB.mainFirst       -- the item clicked by its name goes before the others
         local order = sortOrder
         for i = 1, total do order[i] = i end
         for i = total + 1, #order do order[i] = nil end
@@ -110,6 +112,9 @@ function GT.BuildMiniBarData()
             sortRank[i], sortLeft[i] = rank, left
         end
         table.sort(order, function(a, b)
+            if first and sortKey[a] ~= sortKey[b] and (sortKey[a] == first or sortKey[b] == first) then
+                return sortKey[a] == first
+            end
             if sortName[a] ~= sortName[b] then return sortName[a] < sortName[b] end
             if sortKey[a] ~= sortKey[b] then return sortKey[a] < sortKey[b] end
             if urgency then
@@ -128,9 +133,9 @@ function GT.BuildMiniBarData()
     if total > 0 then
         n = math.min(total, MAX_ITEMS)
         -- several different items on the bar: every chip gets its item's icon in front of the group
-        -- ("[icon] G1"), so a Gromsblood chip cannot be mistaken for another herb or ore (option cfg.itemTags)
+        -- ("[icon] G1"), so a Gromsblood chip cannot be mistaken for another herb or ore (option cfg.chipItemIcons)
         local multiItems = false
-        if cfgOpt.itemTags ~= false then
+        if cfgOpt.chipItemIcons ~= false then
             local first = items[1].key
             for i = 2, total do
                 if items[i].key ~= first then multiItems = true; break end
@@ -841,6 +846,14 @@ end
 local STRIP_ICON, STRIP_GAP, ITEM_GAP = 14, 3, 5
 local stripItems = {}
 
+-- Which ticked items get an icon and a number (the strip and the Groups frame footer): the ones ticked in the
+-- Nodes panel and, with "Bag items: this zone only", only those that have learned spots in the current zone.
+local function BagItemPresent()
+    if (GT.cfg().miniBagZone ~= false) and C_Map and C_Map.GetBestMapForUnit then
+        return GT:NodesInZone(C_Map.GetBestMapForUnit("player"))
+    end
+end
+
 local function ItemIcon(id)
     local icon
     if C_Item and C_Item.GetItemIconByID then icon = C_Item.GetItemIconByID(id) end
@@ -871,13 +884,14 @@ local function HideStrip(f)
     f.stripN = 0
 end
 
--- Fills the strip with every ticked item.  Returns the strip's width (0 when there is nothing to show).
+-- Fills the strip with every ticked item (only those with spots in this zone when that option is on).  Returns the strip's width (0 when there is nothing to show).
 local function BuildStrip(f)
     local n, width = 0, 0
     -- every item ticked in the Nodes panel (not only the one picked in the dropdown, and not filtered by the
     -- herb / ore view or the this-zone view of the Nodes frame)
+    local present = BagItemPresent()
     for _, key in ipairs(GT.order) do
-        if GT.IsEnabled(key) then
+        if GT.IsEnabled(key) and (not present or present[key]) then
             local def = GT.nodes[key]
             local id = def.countId or def.id                  -- Thorium counts Arcane Crystal
             local have = GetItemCount and (GetItemCount(id) or 0) or 0
@@ -948,8 +962,9 @@ UpdateGroupsInfo = function(f, gf, PADX)
 
     -- the ticked items with something in the bags; the layout is redone only when this changes
     local cnt, changed = 0, false
+    local present = BagItemPresent()
     for _, key in ipairs(GT.order) do
-        if GT.IsEnabled(key) then
+        if GT.IsEnabled(key) and (not present or present[key]) then
             local def = GT.nodes[key]
             local id = def.countId or def.id
             local have = GetItemCount and (GetItemCount(id) or 0) or 0
@@ -1461,7 +1476,8 @@ function GT:CreateMiniBar()
     -- item dropdown, before the first group
     f.dropdown = self:CreateDropdown(f, DD_W, DD_H, { GT.TR("All checked") }, function(index, _, checked)
         GT:PickMainItem(index, checked)
-    end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end })
+    end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end,
+        text = function(index) GT:FocusMainItem(index) end })
     f.dropdown:SetPoint("LEFT", f, "LEFT", PAD, 0)
     f.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown(); GT:SyncBarDropdown() end)
 
@@ -1535,7 +1551,8 @@ function GT:CreateMiniBar()
     -- header row: the same item dropdown and XP button as on the bar (they share the pick and the XP mode with it)
     gf.dropdown = self:CreateDropdown(gf, DD_W, DD_H, { GT.TR("All checked") }, function(index, _, checked)
         GT:PickMainItem(index, checked)
-    end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end })
+    end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end,
+        text = function(index) GT:FocusMainItem(index) end })
     gf.dropdown:SetPoint("TOPLEFT", gf, "TOPLEFT", 6, -3)
     gf.dropdown.list:SetFrameLevel(math.max(50, gf:GetFrameLevel() + 30))      -- above the chips and the footer
     gf.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown(); GT:SyncBarDropdown() end)

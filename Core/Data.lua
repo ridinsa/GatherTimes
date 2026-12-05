@@ -176,12 +176,9 @@ function GT.ItemIcon(key)
     return icon
 end
 
--- the item's icon as inline text ("|T..|t") for the pins / chips; nil when the person switched the option off
--- (cfg.itemTags == false), so the caller keeps its old text.  Icon only, no name; when the client has no icon for
--- the item yet (not cached) the short name stands in until it does.
+-- the item's icon as inline text ("|T..|t") for pins / chips. Icon only, no name; when the client has no icon
+-- for the item yet (not cached) the short name stands in until it does. Callers apply their own display option.
 function GT.ItemTag(key)
-    local c = GT.cfg and GT.cfg()
-    if c and c.itemTags == false then return nil end
     local icon = GT.ItemIcon(key)
     if icon then return "|T" .. tostring(icon) .. ":0|t" end
     return GT.ShortName(key)

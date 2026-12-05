@@ -1,5 +1,8 @@
 # GTMouse
 
+## 0.26.4 (2026-12-05)
+- Version aligned with GatherTimes 0.26.4 (no code changes).
+
 ## 0.26.3 (2026-12-02)
 - Change: optional double-right-click starts mouse-look; right-click re-enable option removed.
 

@@ -18,7 +18,8 @@ local nodes = GT.nodes
 local order = GT.order
 
 local HEADER = "GTSPOTS1"
-local MAX_SPOTS = 3000                  -- more than this in one text is refused (GT.MAX_SPAWNS is 3000)
+local MAX_TEXT_BYTES = 262144            -- bound copying, whitespace removal and checksum work before parsing
+local MAX_SPOTS = math.floor(MAX_TEXT_BYTES / 4) -- the byte limit is tighter than any valid coordinate list
 local SCALE = 10000
 local MOD = 65521
 
@@ -54,7 +55,7 @@ end
 -- EXPORT
 -- ============================================================
 
--- Returns the text and the number of spots in it (the text is "" when you have none).
+-- Returns the text and spot count (text is "" when empty, nil when it exceeds the import size limit).
 function GT.ExportSpots()
     local groups, total = {}, 0
     for _, key in ipairs(order) do
@@ -74,7 +75,9 @@ function GT.ExportSpots()
     end
     if total == 0 then return "", 0 end
     local body = table.concat(groups, ";")
-    return string.format("%s;%d;%s;%s", HEADER, total, Check(body), body), total
+    local text = string.format("%s;%d;%s;%s", HEADER, total, Check(body), body)
+    if #text > MAX_TEXT_BYTES then return nil, total end
+    return text, total
 end
 
 -- ============================================================
@@ -85,6 +88,7 @@ end
 -- or nil, "reason".  Nothing is changed in the saved data here.
 function GT.ParseSpotText(text)
     if type(text) ~= "string" then return nil, "empty" end
+    if #text > MAX_TEXT_BYTES then return nil, "toolong" end
     text = text:gsub("%s+", "")                               -- a paste that was wrapped into several lines still works
     if text == "" then return nil, "empty" end
     local head, count, check, body = text:match("^([^;]*);(%d+);(%x+);(.*)$")
@@ -93,13 +97,19 @@ function GT.ParseSpotText(text)
     if #check ~= 8 or body == "" then return nil, "damaged" end
     if count > MAX_SPOTS then return nil, "toomany", count end
     if Check(body) ~= check:lower() then return nil, "damaged" end
+    if body:sub(1, 1) == ";" or body:sub(-1) == ";" or body:find(";;", 1, true) then
+        return nil, "damaged"
+    end
 
     local list = { unknown = 0, invalid = 0 }
     local seen = 0
     for group in body:gmatch("[^;]+") do
         local key, map, coords = group:match("^([%w_]+):(%d+):([%d,]+)$")
         local mapID = ToInt(map)
-        if not (key and mapID and coords) then return nil, "damaged" end
+        if not (key and mapID and mapID > 0 and coords) then return nil, "damaged" end
+        if coords:sub(1, 1) == "," or coords:sub(-1) == "," or coords:find(",,", 1, true) then
+            return nil, "damaged"
+        end
         local nums = {}
         for n in coords:gmatch("[^,]+") do nums[#nums + 1] = ToInt(n) or -1 end
         if #nums % 2 ~= 0 then return nil, "damaged" end
@@ -167,6 +177,7 @@ local REASON = {
     empty   = "Nothing to import: paste the text from /gt export first.",
     format  = "That is not a GatherTimes spot list (it should start with GTSPOTS1).",
     damaged = "The spot list is damaged or incomplete (copied only in part?). Nothing was imported.",
+    toolong = "That spot list is too large to import. Nothing was imported.",
 }
 local function PrintResult(res)
     GT.cprint(GT.TRF("Spots imported: %d new, %d already known.", res.added, res.known))
@@ -280,6 +291,9 @@ local function Show(mode)
         f.go:Hide()
         if n == 0 then
             f.hint:SetText(GT.TR("You have no spots of your own to share yet. Gather some herbs or ore first."))
+            f.edit:SetText("")
+        elseif not text then
+            f.hint:SetText(GT.TR("Your spot list is too large to export as one text."))
             f.edit:SetText("")
         else
             f.hint:SetText(GT.TRF("%d spots. Click the box, press Ctrl+C and send the text to your friend.", n))

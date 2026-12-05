@@ -219,6 +219,118 @@ test("timer changes invalidate group and pin caches", function()
     GT.InvalidateSpawnPins = nil
 end)
 
+test("spawn coordinate refinement invalidates cached groups", function()
+    local key = "peacebloom"
+    local cfg = GT.cfg()
+    local oldList, oldSpawns = GatherTimesDB[key], GT.spawns[key]
+    local oldSpawn, oldNext, oldRebuild = GT.spawnBySid[500], GatherTimesDB._spawnNext, GT.groupRebuild
+    local oldStore, oldGroupMode = cfg.groupStore, cfg.groupMode
+    local oldMap, oldLootFromNode, oldFindImported = C_Map, GT.LootFromNode, GT.FindNearestImported
+    local oldFindSpawn, oldMergeSpawn, oldRegisterLoot = GT.FindSpawn, GT.MergeSpawn, GT.RegisterLoot
+    local oldInterval, oldUpsert, oldYield, oldSave = GT.RecordInterval, GT.UpsertTimer, GT.RecordZoneYield, GT.SaveSession
+    local oldSessionSpots, oldSessionSpotsForKey, oldLastLoot = GT.sessionGatheredSpots,
+        GT.sessionGatheredSpots and GT.sessionGatheredSpots[key], GT.lastLootRec
+    local oldCount = GT.stats.counts[key]
+    local sp = { sid = 500, mapID = 85, x = 0.5, y = 0.5, hits = 1 }
+    local ok, err = pcall(function()
+        GatherTimesDB[key] = {}
+        GT.spawns[key] = { sp }
+        GT.spawnBySid[sp.sid] = sp
+        GatherTimesDB._spawnNext = 501
+        cfg.groupStore, cfg.groupMode = {}, false
+        C_Map = {
+            GetBestMapForUnit = function() return 85 end,
+            GetPlayerMapPosition = function()
+                return { GetXY = function() return 0.6, 0.5 end }
+            end,
+        }
+        GT.LootFromNode = function() return true end
+        GT.FindNearestImported = function() return nil end
+        GT.FindSpawn = function() return sp end
+        GT.MergeSpawn = function() sp.hits = sp.hits + 1; return sp end
+        GT.RegisterLoot = function() end
+        GT.RecordInterval = function() end
+        GT.UpsertTimer = function() return {} end
+        GT.RecordZoneYield = function() end
+        GT.SaveSession = function() end
+        GT.ResetLootDedup()
+
+        local before = GT.ComputeGroups(key, 85)
+        GT.HandleItem("Peacebloom", 2447, "loot", 1)
+        assertTrue(cfg.groupStore["peacebloom:85"] == nil)
+        local after = GT.ComputeGroups(key, 85)
+        assertTrue(sp.x == 0.55 and after ~= before)
+    end)
+    C_Map, GT.LootFromNode, GT.FindNearestImported = oldMap, oldLootFromNode, oldFindImported
+    GT.FindSpawn, GT.MergeSpawn, GT.RegisterLoot = oldFindSpawn, oldMergeSpawn, oldRegisterLoot
+    GT.RecordInterval, GT.UpsertTimer, GT.RecordZoneYield, GT.SaveSession = oldInterval, oldUpsert, oldYield, oldSave
+    GatherTimesDB[key], GT.spawns[key] = oldList, oldSpawns
+    GT.spawnBySid[sp.sid] = oldSpawn
+    GatherTimesDB._spawnNext, GT.groupRebuild = oldNext, oldRebuild
+    cfg.groupStore, cfg.groupMode = oldStore, oldGroupMode
+    GT.sessionGatheredSpots = oldSessionSpots
+    if oldSessionSpots then oldSessionSpots[key] = oldSessionSpotsForKey end
+    GT.lastLootRec = oldLastLoot
+    GT.stats.counts[key] = oldCount
+    GT.ResetLootDedup()
+    collectgarbage("collect")
+    assertTrue(ok, tostring(err))
+end)
+
+test("quarantined timer diagnostics omit realm names", function()
+    local key = "peacebloom"
+    local oldLists, oldDistance, oldEnabled, oldMap, oldReport = {}, GT.GetDistance, GT.IsEnabled, C_Map, GT.ReportError
+    for _, nodeKey in ipairs(GT.order) do
+        oldLists[nodeKey] = GatherTimesDB[nodeKey]
+        GatherTimesDB[nodeKey] = {}
+    end
+    GT.ClearAllTimers()
+    local node = { sid = 501, mapID = 85, x = 0.5, y = 0.5, time = GetServerTime(), realm = "PrivateRealm" }
+    local ok, err = pcall(function()
+        GatherTimesDB[key] = { node }
+        GT.GetDistance = function() error("test quarantine") end
+        GT.IsEnabled = function() return true end
+        C_Map = { GetBestMapForUnit = function() return 85 end }
+        GT.ReportError = function() end
+        GT.RefreshTimers()
+        local details = table.concat(GT.QuarantinedTimerDetails(), "\n")
+        assertTrue(details:find("sid=501", 1, true) ~= nil, details)
+        assertTrue(details:find("PrivateRealm", 1, true) == nil)
+    end)
+    for _, nodeKey in ipairs(GT.order) do GatherTimesDB[nodeKey] = oldLists[nodeKey] end
+    GT.GetDistance, GT.IsEnabled, C_Map, GT.ReportError = oldDistance, oldEnabled, oldMap, oldReport
+    node = nil
+    collectgarbage("collect")
+    assertTrue(ok, tostring(err))
+end)
+
+test("spot sharing accepts exports across item types", function()
+    local oldSpawns = GT.spawns
+    local ok, err = pcall(function()
+        GT.spawns = {}
+        for _, key in ipairs(GT.order) do GT.spawns[key] = {} end
+        for i = 1, 3001 do
+            local key = i <= 1501 and "peacebloom" or "copperore"
+            GT.spawns[key][#GT.spawns[key] + 1] = {
+                mapID = 85, x = (i % 1000) / 1000, y = math.floor(i / 1000) / 10,
+            }
+        end
+        loadAddonFile(root .. "..\\GatherTimes_Share\\Share.lua")
+        local text, count = GT.ExportSpots()
+        local parsed, why = GT.ParseSpotText(text)
+        assertTrue(count == 3001 and parsed and #parsed == count, tostring(why))
+        GT.spawns.peacebloom = {}
+        GT.spawns.copperore = {}
+        for i = 1, 25000 do
+            GT.spawns.peacebloom[i] = { mapID = 85, x = 1, y = 1 }
+        end
+        local tooLarge, largeCount = GT.ExportSpots()
+        assertTrue(tooLarge == nil and largeCount == 25000)
+    end)
+    GT.spawns = oldSpawns
+    assertTrue(ok, tostring(err))
+end)
+
 test("loot chat parser accepts localized-format link quantities", function()
     _G.LOOT_ITEM_SELF = "You receive loot: %s."
     _G.LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
@@ -384,6 +496,25 @@ test("event driver ticks timers and only enables frame updates when needed", fun
     CreateFrame, C_Timer, GT.HUD = oldCreateFrame, oldTimer, oldHUD
     GT.ready, GT.RefreshTimers = oldReady, oldRefresh
     GT.ClearFrames, GT.Startup, GT.SyncHUDUpdate = oldClearFrames, oldStartup, oldSync
+    assertTrue(ok, tostring(err))
+end)
+
+test("random-name module loads when only group-name hiding is enabled", function()
+    local oldSlash, oldModules, oldNames = SlashCmdList, GatherTimesDB._ui.modules, GatherTimesHUNDB
+    local ok, err = pcall(function()
+        SlashCmdList = {}
+        GatherTimesDB._ui.modules = {}
+        GatherTimesHUNDB = { hideAll = false, groupNames = true }
+        loadAddonFile(root .. "Core\\Modules.lua")
+        assertTrue(GT.ModuleWanted("names"))
+        GatherTimesHUNDB.groupNames = false
+        assertTrue(not GT.ModuleWanted("names"))
+        GatherTimesHUNDB.hideAll = true
+        assertTrue(GT.ModuleWanted("names"))
+    end)
+    SlashCmdList = oldSlash
+    GatherTimesDB._ui.modules = oldModules
+    GatherTimesHUNDB = oldNames
     assertTrue(ok, tostring(err))
 end)
 

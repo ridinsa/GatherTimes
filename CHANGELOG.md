@@ -1,5 +1,13 @@
 # GatherTimes
 
+## 0.26.4 (2026-12-05)
+- New: GTH button in the main window opens or closes the GTFriendsHealthMonitor window (shows a message if that addon is not installed).
+- Change: the session gold number is removed from the main window.
+- New: the item shown first is in gold text in the item dropdown.
+- New: click an item's name in the item dropdown (not its check box) to make it the first item in the main window, the minimized bar and the Groups frame.
+- Change: in the item dropdowns (main window, minimized bar, Groups frame) only the check box ticks an item; a click on its text does nothing.
+- New: "Bag items: this zone only" (Minimize > Chips, on by default): the bag icons and counts show only ticked items with spots in your zone.
+
 ## 0.26.3 (2026-12-02)
 - New: Eagle map auto-fit zoom, label modes (hidden / ready only / all) and your own arrow.
 - New: chasing-mobs distance list under the HUD (/gthud chase).

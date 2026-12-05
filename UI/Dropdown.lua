@@ -1,14 +1,16 @@
 -- Dropdown.lua : flat dropdown box (no Blizzard dropdown template)
 --   dd = GT:CreateDropdown(parent, w, h, items, onSelect [, maxRows [, rowH [, multiSelect [, opts]]]])
---   items    : strings or { text, count, tooltip, checked, checkable, dot, font }
+--   items    : strings or { text, count, tooltip, checked, checkable, dot, font, color }
+--              color = { r, g, b } colours the entry's text (unless it is the picked entry of a single-select list)
 --              dot = { r, g, b } draws a small colour mark before the text (the item's kind)
 --   onSelect(index, text, checked) runs when the user picks one
 --   maxRows  : rows shown before the list scrolls (default 10)
 --   rowH     : height of one list row (default 18; the minimized bar uses a smaller one)
---   multiSelect : keep the list open and show a checkbox in each row
+--   multiSelect : keep the list open and show a checkbox in each row; only the check box picks (a click on the text does nothing)
 --   opts (optional table):
 --     search = true | false   a search box at the top of the list (default: shown when there are more than SEARCH_MIN entries)
 --     bulk   = function(checked, indices)   "All" / "None" buttons at the bottom; they act on the visible checkable rows
+--     text   = function(index, text)        a click on the name (not the check box) of a multi-select row
 --   dd:SetItems(list)        replace the entries at any time
 --   dd:SetSelected(index)    set the shown entry (single select)
 --   dd:SetMultiLabel(text)   the label of a multi-select box
@@ -26,7 +28,7 @@ local GAP = 4                   -- space around the search box and the footer
 local function normalize(item, i)
     if type(item) == "table" then
         return { index = i, text = item.text, count = item.count, tooltip = item.tooltip, font = item.font,
-            checked = item.checked == true, checkable = item.checkable ~= false, dot = item.dot }
+            checked = item.checked == true, checkable = item.checkable ~= false, dot = item.dot, color = item.color }
     end
     return { index = i, text = item, checked = false, checkable = true }
 end
@@ -150,8 +152,27 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
         row:SetScript("OnLeave", function() hl:Hide(); GT.Tip:Hide() end)
         row:SetScript("OnClick", function(rowFrame)
             local it = rowFrame.item
-            if it then pick(it) end
+            if not it then return end
+            -- multi-select rows with a check box: the box ticks it (see below); the text calls opts.text
+            if dd.multiSelect and it.checkable ~= false then
+                if opts.text then opts.text(it.index, it.text) end
+                return
+            end
+            pick(it)
         end)
+        if dd.multiSelect then
+            -- the check box is its own click target, a little larger than the square
+            local box = CreateFrame("Button", nil, row)
+            box:SetPoint("TOPLEFT", row.checkBorder, "TOPLEFT", -3, 3)
+            box:SetPoint("BOTTOMRIGHT", row.checkBorder, "BOTTOMRIGHT", 3, -3)
+            box:SetScript("OnClick", function()
+                local it = row.item
+                if it then pick(it) end
+            end)
+            -- hovering the box keeps the row's highlight and tooltip (the box sits on top of the row)
+            box:SetScript("OnEnter", function() row:GetScript("OnEnter")(row) end)
+            box:SetScript("OnLeave", function() row:GetScript("OnLeave")(row) end)
+        end
         return row
     end
 
@@ -206,6 +227,8 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
             else
                 row.text:SetTextColor(1, 0.82, 0)
             end
+        elseif it.color then
+            row.text:SetTextColor(it.color[1], it.color[2], it.color[3])
         elseif tc then
             row.text:SetTextColor(tc[1], tc[2], tc[3])
         else

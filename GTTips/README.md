@@ -1,10 +1,12 @@
 # GTTips
 
-The game's unit tooltip (mouse over a mob, NPC or player) stays while the cursor is on the unit. Once the cursor
-moves off it, the tooltip hides after a set number of seconds.
+GTTips is a load-on-demand module of GatherTimes. The game's tooltip for a mob, NPC or player stays visible while
+the cursor is on that unit, then hides after the configured delay.
 
-- `/gttips` shows the current setting
-- `/gttips 1` hides the tooltip 1 second after the cursor leaves the unit (0 to 60)
-- `/gttips off` / `/gttips on` turns the feature off or on
+- `/gttips` shows the current delay and whether the module is enabled
+- `/gttips 1` sets the delay to 1 second (0 to 60)
+- `/gt module tips off` prevents the module from loading after `/reload`
+- `/gt module tips on` enables it again
 
-The setting is saved per account in `GTTipsDB`. The add-on does not need GatherTimes.
+The delay is saved account-wide in `GatherTimesDB._cfg.tipSecs`. GTTips requires the GatherTimes addon; it cannot be
+installed or used by itself.

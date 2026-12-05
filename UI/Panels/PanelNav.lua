@@ -178,14 +178,13 @@ GT.panelBuilders.Nav = function(panel, content)
             if GT.RefreshMenuMouse then GT.RefreshMenuMouse() end
         end,
         "Show the GatherTimes spot actions menu when you right-click a map or minimap spot.")
-    Check(markers, -136, "Item icon on pins and chips",
-        function() return cfg().itemTags ~= false end,
+    Check(markers, -136, "Show item icons on pins",
+        function() return cfg().pinItemIcons ~= false end,
         function(v)
-            cfg().itemTags = v
+            cfg().pinItemIcons = v
             pcall(GT.SyncSpawnPins)
-            if GT.UpdateMiniBar then pcall(GT.UpdateMiniBar, GT) end
         end,
-        "When several items are shown together, label each pin and each minimized-bar chip with the item's own icon so herbs and ores cannot be mixed up.")
+        "Show each item's icon in its map pin label.")
     Button(markers, "Refresh pins", 120, 0, -162, function()
         pcall(GT.SyncSpawnPins)
         GT.cprint(GT.TR("Map / minimap pins refreshed."))
