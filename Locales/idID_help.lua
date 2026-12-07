@@ -37,7 +37,7 @@ Mengubah minimap sungguhan menjadi peta besar tembus pandang yang membentang di 
 - Profil: simpan beberapa tampilan, beralih atau hapus. Profil digunakan bersama semua karakter; setiap karakter mengingat profilnya sendiri.
 - Atur ulang profil memulihkan nilai default.]]
 
-T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 Penulis: miRidinsa
 Situs web: https://github.com/ridinsa/
@@ -45,10 +45,9 @@ Lisensi: GNU GPL v3 atau lebih baru (lihat file LICENSE di folder addon).
 
 ]] .. H .. "Yang baru" .. E .. [[
 
-- Baru: klik pada nama item di daftar (bukan kotak centangnya) menjadikan item itu yang pertama di jendela utama, bilah kecil, dan jendela grup; namanya ditampilkan dengan teks emas.
-- Perubahan: di daftar item, hanya kotak centang yang mencentang item; klik pada nama tidak lagi mencentang.
-- Baru: tombol GTH di jendela utama membuka atau menutup jendela GTFriendsHealthMonitor; jika add-on belum terpasang, muncul pesan.
-- Perubahan: angka emas sesi dihapus dari jendela utama.
+- Baru: GTFriendsHealthMonitor kini disertakan dalam GatherTimes.zip.
+- Perubahan: hover Eagle menggunakan Auto secara default; opsi label dan tombol hover disembunyikan.
+- Perbaikan: penanda unit HUD menggunakan gaya Blizzard.
 
 ]] .. H .. "Pustaka" .. E .. [[
 

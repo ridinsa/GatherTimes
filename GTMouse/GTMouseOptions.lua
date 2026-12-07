@@ -2,7 +2,7 @@
 local mouse = _G.GTMouse
 if not mouse then return end
 
-local WIDTH, HEIGHT = 340, 490
+local WIDTH, HEIGHT = 340, 520
 local MARGIN = 16
 local GOLD = { 0.72, 0.58, 0.2 }
 
@@ -18,6 +18,55 @@ frame:SetScript("OnDragStart", frame.StartMoving)
 frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
 frame:Hide()
 tinsert(UISpecialFrames, "GTMouseOptionsFrame")     -- Esc closes the menu
+
+-- tooltips: shown on hover for every control in this window (keys match the settings, or a name for other controls)
+local TIPS = {
+    gtmoveEnabled = { "Enable GTMouse", "Master switch. When off, the key binding, slash commands, automatic mouse-look and the red arrow do nothing. It is off by default; once turned on it stays on after reload or login." },
+    gtmoveMount = { "Turn on when mounted", "Turn mouse-look on when you mount and off when you dismount. It is never turned on by login or reload." },
+    gtmoveDoubleRight = { "Double right-click turns mouse-look on", "Double-click the right mouse button within 0.4 seconds to start mouse-look." },
+    gtmoveDoubleRightConfirm = { "Confirm with Yes first", "When a double right-click starts mouse-look, show a small panel with a Yes button above your character first. Drag its top bar to move it. Yes starts mouse-look; a left click outside the panel, or no answer after 6 seconds, cancels. Off: a double right-click starts mouse-look straight away." },
+    gtmoveFarmArrow = { "Red player arrow on HUD", "While mouse-look is on and a HUD (FarmHud or the GatherTimes HUD) is showing, draw the player arrow in bright red." },
+    gtmoveSensitivity = { "Sensitivity", "How quickly the camera turns in mouse-look, from 1 (slow) to 10 (fast). This is a game setting shared by all characters." },
+    gtmoveArrowSize = { "Arrow size", "Size of the red player arrow on the HUD, in pixels." },
+    gtmoveNoteTop = { "Notice position", "Vertical position of mouse-look notices, in pixels from the top of the screen." },
+    gtmoveNoteSecs = { "Notice time", "How long mouse-look notices stay on screen, in seconds." },
+    gtmoveCursorTrail = { "Cursor trail after looking", "After mouse-look ends, a pulsing ring follows the cursor for about 1.5 seconds so you can find it." },
+    gtmoveTrailColor = { "Trail colour", "Colour of the cursor trail and the character marker. Click to choose a colour." },
+    gtmoveTrailOpacity = { "Trail opacity", "How visible the cursor trail and the character marker are." },
+    gtmoveCursorSpot = { "Show cursor spot while looking", "While mouse-look is on, a ring with a crosshair marks where the cursor was when mouse-look started." },
+    gtmoveSpotColor = { "Spot colour", "Colour of the cursor spot. Click to choose a colour." },
+    gtmoveSpotOpacity = { "Spot opacity", "How visible the cursor spot is." },
+    gtmoveCursorSpotSize = { "Spot size", "Size of the cursor spot: Tiny, Small, Medium or Large." },
+    keybind = { "Toggle key", "Click the button, then press the key to use for mouse-look. Right-click clears it. Esc cancels." },
+    close = { "Close", "Close this window. Esc also closes it." },
+}
+
+-- attaches the tooltip for TIPS[key] to a region (a frame or button); does nothing if the key has no tip
+local function Tip(region, key)
+    local tip = TIPS[key]
+    if not tip then return end
+    region:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(tip[1], 1, 0.82, 0)
+        GameTooltip:AddLine(tip[2], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    region:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+frame:HookScript("OnHide", function() GameTooltip:Hide() end)
+
+-- an invisible area over a label, so the tooltip also shows when the label text is pointed at. It still lets the
+-- window be dragged, since the drag is passed on to the window.
+local function HoverArea(x, y, width, height, key)
+    local hover = CreateFrame("Frame", nil, frame)
+    hover:SetPoint("TOPLEFT", x, y)
+    hover:SetSize(width, height)
+    hover:EnableMouse(true)
+    hover:RegisterForDrag("LeftButton")
+    hover:SetScript("OnDragStart", function() frame:StartMoving() end)
+    hover:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
+    Tip(hover, key)
+end
 
 local background = frame:CreateTexture(nil, "BACKGROUND")
 background:SetAllPoints()
@@ -56,6 +105,7 @@ local closeText = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 closeText:SetPoint("CENTER")
 closeText:SetText("X")
 close:SetScript("OnClick", function() frame:Hide() end)
+Tip(close, "close")
 status:SetPoint("RIGHT", close, "LEFT", -4, 0)
 UpdateTitle()
 
@@ -118,6 +168,8 @@ local function AddCheckbox(key, text, y, onChange)
     checked:SetColorTexture(0.25, 0.78, 0.38, 1)
     check:SetCheckedTexture(checked)
     AddLabel(text, MARGIN + 24, y, nil, 16)
+    Tip(check, key)
+    HoverArea(MARGIN + 24, y, WIDTH - MARGIN * 2 - 24, 16, key)
     check:SetScript("OnClick", function(self)
         mouse.ChangeSetting(key, self:GetChecked() and true or false)
         if onChange then onChange() end
@@ -136,8 +188,8 @@ local function AddSlider(key, label, y, minimum, maximum, step, formatter, gette
     valueText:SetWidth(50)
     valueText:SetJustifyH("RIGHT")
     local slider = CreateFrame("Slider", nil, frame)
-    slider:SetPoint("TOPLEFT", 112, y)
-    slider:SetSize(160, 14)
+    slider:SetPoint("TOPLEFT", 120, y)
+    slider:SetSize(150, 14)
     slider:SetOrientation("HORIZONTAL")
     slider:SetMinMaxValues(minimum, maximum)
     slider:SetValueStep(step)
@@ -145,7 +197,7 @@ local function AddSlider(key, label, y, minimum, maximum, step, formatter, gette
     slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
     local track = slider:CreateTexture(nil, "BACKGROUND")
     track:SetPoint("CENTER")
-    track:SetSize(160, 4)
+    track:SetSize(150, 4)
     track:SetColorTexture(0.2, 0.22, 0.26, 1)
     local updating = false
     slider:SetScript("OnValueChanged", function(_, value)
@@ -153,6 +205,8 @@ local function AddSlider(key, label, y, minimum, maximum, step, formatter, gette
         if not updating then setter(value) end
         valueText:SetText(formatter(value))
     end)
+    Tip(slider, key)
+    HoverArea(MARGIN, y, 96, 14, key)
     refreshers[#refreshers + 1] = function()
         local value = getter()
         updating = true
@@ -205,6 +259,7 @@ local function AddColorSwatch(key, x, y)
     highlight:SetAllPoints()
     highlight:SetColorTexture(1, 1, 1, 0.15)
     button:SetHighlightTexture(highlight)
+    Tip(button, key)
     local function Show()
         local r, g, b = mouse.GetColor(key)
         fill:SetColorTexture(r, g, b, 1)
@@ -227,32 +282,34 @@ AddSection("General", -34)
 AddCheckbox("gtmoveEnabled", "Enable GTMouse", -56, UpdateTitle)
 AddCheckbox("gtmoveMount", "Turn on when mounted", -78)
 AddCheckbox("gtmoveDoubleRight", "Double right-click turns mouse-look on", -100)
-AddCheckbox("gtmoveFarmArrow", "Red player arrow on FarmHud", -122)
+AddCheckbox("gtmoveDoubleRightConfirm", "Confirm with Yes first", -122)
+AddCheckbox("gtmoveFarmArrow", "Red player arrow on HUD", -144)
 
-AddSection("Mouse-look", -150)
-AddSlider("gtmoveSensitivity", "Sensitivity", -174, 1, 10, 0.5,
+AddSection("Mouse-look (sensitivity: all characters)", -172)
+AddSlider("gtmoveSensitivity", "Sensitivity", -196, 1, 10, 0.5,
     function(value) return string.format("%.1f", value) end,
     function() return mouse.GetSensitivityLevel() end,
     function(value) mouse.SetSensitivityLevel(value, true) end)
-AddSlider("gtmoveArrowSize", "Arrow size", -198, 16, 128, 4,
+AddSlider("gtmoveArrowSize", "Arrow size", -220, 16, 128, 4,
     function(value) return value .. " px" end)
-AddSlider("gtmoveNoteTop", "Notice position", -222, 40, 400, 10,
+AddSlider("gtmoveNoteTop", "Notice position", -244, 40, 400, 10,
     function(value) return value .. " px" end)
-AddSlider("gtmoveNoteSecs", "Notice time", -246, 1, 10, 1,
+AddSlider("gtmoveNoteSecs", "Notice time", -268, 1, 10, 1,
     function(value) return value .. " s" end)
 ------------------------------------------------------------------------------------------------------------------
 -- cursor aids (WoW cannot move the real cursor)
 ------------------------------------------------------------------------------------------------------------------
 
-AddSection("Cursor", -264)
-AddCheckbox("gtmoveCursorTrail", "Cursor trail after looking", -286)
-AddColorSwatch("gtmoveTrailColor", 232, -284)
-AddSlider("gtmoveTrailOpacity", "Trail opacity", -310, 10, 100, 5,
+AddSection("Cursor", -286)
+AddCheckbox("gtmoveCursorTrail", "Cursor trail after looking", -308)
+AddColorSwatch("gtmoveTrailColor", 232, -306)
+AddSlider("gtmoveTrailOpacity", "Trail opacity", -332, 10, 100, 5,
     function(value) return value .. "%" end)
-AddCheckbox("gtmoveCursorSpot", "Show cursor spot while looking", -334)
-AddLabel("Spot colour", MARGIN, -358, nil, 20)
-AddColorSwatch("gtmoveSpotColor", 112, -358)
-AddSlider("gtmoveSpotOpacity", "Spot opacity", -384, 10, 100, 5,
+AddCheckbox("gtmoveCursorSpot", "Show cursor spot while looking", -356)
+AddLabel("Spot colour", MARGIN, -380, nil, 20)
+HoverArea(MARGIN, -382, 96, 16, "gtmoveSpotColor")
+AddColorSwatch("gtmoveSpotColor", 112, -380)
+AddSlider("gtmoveSpotOpacity", "Spot opacity", -406, 10, 100, 5,
     function(value) return value .. "%" end)
 
 -- size dropdown on the same line as the spot checkbox: a button that opens a short list
@@ -261,8 +318,9 @@ do
     local function Current()
         return math.max(1, math.min(4, tonumber(mouse.GetSetting("gtmoveCursorSpotSize")) or 3))
     end
-    local drop = AddButton("", 232, -332, 84, 20, nil)
+    local drop = AddButton("", 232, -354, 84, 20, nil)
     drop.text:SetFontObject("GameFontHighlightSmall")
+    Tip(drop, "gtmoveCursorSpotSize")
     local list = CreateFrame("Frame", nil, drop)
     list:SetPoint("TOPLEFT", drop, "BOTTOMLEFT", 0, -1)
     list:SetSize(84, 4 * 20 + 2)
@@ -388,12 +446,12 @@ local function StartCapture(button)
     frame:SetScript("OnKeyDown", OnCaptureKey)
 end
 
-AddSection("Key binding", -410)
+AddSection("Key binding", -432)
 
 for _, info in ipairs(ACTIONS) do
     local action, name = info[1], info[2]
-    AddLabel(name .. " key", MARGIN, -434, nil, 22)
-    local button = AddButton("", 112, -434, 160, 22, nil)
+    AddLabel(name .. " key", MARGIN, -456, nil, 22)
+    local button = AddButton("", 112, -456, 160, 22, nil)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetScript("OnClick", function(self, mouseButton)
         if mouseButton == "RightButton" then
@@ -409,11 +467,13 @@ for _, info in ipairs(ACTIONS) do
             StartCapture(self)
         end
     end)
+    Tip(button, "keybind")
+    HoverArea(MARGIN, -456, 96, 22, "keybind")
     button.action = action                      -- OnCaptureKey reads the action from the button being captured
     bindButtons[#bindButtons + 1] = { action = action, button = button }
 end
 
-AddLabel("Click, then press a key. Right-click clears.", MARGIN, -460, "GameFontDisableSmall")
+AddLabel("Click, then press a key. Right-click clears.", MARGIN, -482, "GameFontDisableSmall")
 
 ------------------------------------------------------------------------------------------------------------------
 

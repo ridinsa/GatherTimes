@@ -37,7 +37,7 @@ Convierte el minimapa real en un gran mapa translúcido que ocupa la pantalla, c
 - Perfil: guardar varios aspectos, cambiar entre ellos o borrarlos. Los perfiles se comparten entre todos los personajes; cada personaje recuerda el suyo.
 - Restablecer perfil restaura los valores predeterminados.]]
 
-T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 Autor: miRidinsa
 Web: https://github.com/ridinsa/
@@ -45,10 +45,9 @@ Licencia: GNU GPL v3 o posterior (consulta el archivo LICENSE en la carpeta del 
 
 ]] .. H .. "Novedades" .. E .. [[
 
-- Nuevo: al hacer clic en el nombre de un objeto de la lista (no en su casilla), ese objeto pasa a ser el primero en la ventana principal, la barra minimizada y el marco de grupos; su nombre se muestra en dorado.
-- Cambio: en las listas de objetos, solo la casilla marca un objeto; hacer clic en el nombre ya no lo marca.
-- Nuevo: el botón GTH de la ventana principal abre o cierra la ventana de GTFriendsHealthMonitor; si el complemento no está instalado, aparece un mensaje.
-- Cambio: el número de oro de la sesión se ha quitado de la ventana principal.
+- Nuevo: GTFriendsHealthMonitor ahora se incluye en GatherTimes.zip.
+- Cambio: el hover de Eagle usa Auto por defecto; se ocultan las opciones de etiquetas y tecla.
+- Corrección: las marcas y tooltips de unidades del HUD siguen el estilo de Blizzard.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 

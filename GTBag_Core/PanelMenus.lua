@@ -210,7 +210,7 @@ function P.HideContainers() if cwin then cwin:Hide() end end
 function P.ShowMenu(anchor, entries, openRight)
     if not P.menu then
         P.menu = CreateFrame("Frame", "GTBagMenu", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-        P.menu:SetFrameStrata("DIALOG")
+        P.menu:SetFrameStrata("TOOLTIP")
         P.menu:SetClampedToScreen(true)
         P.menu:EnableMouse(true)
         if P.menu.SetBackdrop then
@@ -220,7 +220,7 @@ function P.ShowMenu(anchor, entries, openRight)
         P.menu.items = {}
         local catcher = CreateFrame("Button", nil, UIParent)       -- a click anywhere else closes the menu
         catcher:SetAllPoints(UIParent)
-        catcher:SetFrameStrata("DIALOG")
+        catcher:SetFrameStrata("TOOLTIP")
         catcher:SetFrameLevel(1)
         catcher:RegisterForClicks("AnyUp")
         catcher:SetScript("OnClick", function() P.menu:Hide() end)
@@ -285,6 +285,7 @@ function P.ShowMenu(anchor, entries, openRight)
         P.menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
     end
     P.menu:Show()
+    P.menu:Raise()
 end
 
 function P.CharMenu(anchor)

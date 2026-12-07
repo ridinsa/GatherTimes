@@ -477,7 +477,9 @@ function GT:CreateMainFrame()
         acc = acc + elapsed
         if acc < 0.1 then return end
         acc = 0
-        local faded = ui.fadeMoving and GetUnitSpeed("player") > 0
+        local speed = ui.fadeMoving and GetUnitSpeed("player")
+        local faded = ui.fadeMoving and not (issecretvalue and issecretvalue(speed))
+            and type(speed) == "number" and speed > 0
         if faded and MouseOverWindow(frame) then faded = false end     -- hovering = fully visible
         local a = faded and (ui.moveAlpha or 0.35) or 1
         if frame._alpha ~= a then frame._alpha = a; frame:SetAlpha(a) end

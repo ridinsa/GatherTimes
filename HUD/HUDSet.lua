@@ -77,8 +77,8 @@ function HUD.Set(key, value, fromUI)
         HUD.UpdateEagleLabels()
     elseif key == "hideLayer" then
         if HUD.HideLayerText then pcall(HUD.HideLayerText, true) end
-    elseif key == "hudHover" or key == "hudHoverKey" then
-        -- Applies at once in both modes: the Eagle map uses eagleHover plus this hover-key choice.
+    elseif key == "hudHover" or key == "hudHoverKey" or key == "eagleHoverKey" then
+        -- Applies the active map's independent hover-key choice immediately.
         if S.active and S.orig then
             S.applying = true
             pcall(HUD.I.SetMinimapMouse, HUD.I.HoverWanted())

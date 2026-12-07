@@ -62,7 +62,7 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
     -- popup list
     local list = self:CreateFlatFrame(nil, dd, w, 2 + ROW_H)
     list:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, -1)
-    list:SetFrameStrata("DIALOG")
+    list:SetFrameStrata("TOOLTIP")
     list:SetFrameLevel(50)
     list:Hide()
     dd.list = list
@@ -70,12 +70,15 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
     -- invisible full-screen catcher: click anywhere else to close the list
     local catcher = CreateFrame("Button", nil, UIParent)
     catcher:SetAllPoints(UIParent)
-    catcher:SetFrameStrata("DIALOG")
+    catcher:SetFrameStrata("TOOLTIP")
     catcher:SetFrameLevel(49)
+    catcher:RegisterForClicks("AnyUp")
     catcher:Hide()
     catcher:SetScript("OnClick", function() list:Hide() end)
     list:SetScript("OnShow", function()
         catcher:Show()
+        catcher:Raise()
+        list:Raise()
         dd.arrow:SetText("^")
     end)
     list:SetScript("OnHide", function()

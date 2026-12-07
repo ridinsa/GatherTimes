@@ -134,7 +134,8 @@ HUD.DEFAULTS = {
     eagleHideLabels = true,        -- hide the Gx group labels and the (G) timers on the map while the Eagle map is up
     hideLayer     = false,         -- hide the layer info (e.g. "Layer 1") while the HUD or the Eagle map is on (off by default)
     eagleHover    = true,          -- the Eagle map takes the mouse (clicks pass through) so the game's herb / ore hover tooltips work
-    hudHoverKey   = "auto",        -- map hover (normal HUD and Eagle map): "auto" = the map takes the mouse over blips and hands it to the game when you rest on a mob / NPC / player; ctrl / shift = only while that key is held; "always" = the map keeps the mouse (blocks mob / NPC / player tooltips). An old saved "alt" means "auto".
+    eagleHoverKey = "auto",        -- Eagle map hover key, independent from the normal HUD's hudHoverKey
+    hudHoverKey   = "auto",        -- normal HUD hover key; an old saved "alt" means "auto"
     hudHover      = true,          -- the HUD map shows node hover tooltips in auto mode (off: it ignores the mouse)
     chaseReadout  = true,          -- in combat: the enemies targeting you, with their distance in yards (HUDChase.lua)
     chaseOffX     = 0,             -- that list sits just below the HUD map; these move it from there (px)

@@ -1,5 +1,11 @@
 # GatherTimes
 
+## 0.26.5 (2026-12-07)
+- HUD: smoother unit hover and Blizzard-style blips; Eagle hover defaults to Auto.
+- UI: dropdowns stay on top and close on outside clicks; Eagle label and hover-key controls are hidden.
+- Fixes: secret-value safety, auction and tooltip compatibility, and XP tracking/history.
+- Package: GTFriendsHealthMonitor is bundled in GatherTimes.zip.
+
 ## 0.26.4 (2026-12-05)
 - New: GTH button in the main window opens or closes the GTFriendsHealthMonitor window (shows a message if that addon is not installed).
 - Change: the session gold number is removed from the main window.

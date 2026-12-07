@@ -75,6 +75,7 @@ end
 
 -- ---------------------------------------------------------------------------------------------- the scan
 local btn, status
+local resultEvents = {}
 local scanning, processing = false, false
 local lastStart = 0                          -- when the last full scan was asked for (this session)
 local scanToken = 0
@@ -150,8 +151,12 @@ end
 
 local function Process()
     local batch = GetNumAuctionItems and GetNumAuctionItems("list") or 0
-    if not GT.IsFiniteNumber(batch) or batch <= 0 then return false end
+    if not GT.IsFiniteNumber(batch) or batch < 0 then return false end
     batch = math.floor(batch)
+    if batch == 0 then
+        Finish({})
+        return true
+    end
     processing = true
     local best, i = {}, 1
     runner:SetScript("OnUpdate", function()
@@ -179,7 +184,7 @@ end
 
 local function StartScan()
     if scanning then return end
-    if not (QueryAuctionItems and GetNumAuctionItems and GetAuctionItemInfo) then
+    if not next(resultEvents) or not (QueryAuctionItems and GetNumAuctionItems and GetAuctionItemInfo) then
         GT.cprint(GT.TR("This game version has no full auction scan."))
         return
     end
@@ -255,7 +260,10 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("AUCTION_HOUSE_SHOW")
 f:RegisterEvent("AUCTION_HOUSE_CLOSED")
-f:RegisterEvent("AUCTION_ITEM_LIST_UPDATE")
+for _, eventName in ipairs({ "AUCTION_ITEM_LIST_UPDATE", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" }) do
+    local ok = pcall(f.RegisterEvent, f, eventName)
+    if ok then resultEvents[eventName] = true end
+end
 f:SetScript("OnEvent", function(_, event)
     if event == "AUCTION_HOUSE_SHOW" then
         CreateButton()
@@ -265,7 +273,7 @@ f:SetScript("OnEvent", function(_, event)
             runner:SetScript("OnUpdate", nil)
             Stop(GT.TR("Scan stopped: the auction house was closed."))
         end
-    elseif event == "AUCTION_ITEM_LIST_UPDATE" then
+    elseif resultEvents[event] then
         if scanning and not processing then
             local ok, started = pcall(Process)
             if not ok then

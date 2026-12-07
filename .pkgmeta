@@ -28,9 +28,9 @@ move-folders:
   GatherTimes/GTMouse: GTMouse
   GatherTimes/GTTips: GTTips
   GatherTimes/GatherTimes_Eagle: GatherTimes_Eagle
-  GatherTimes/GatherTimes_GTMove: GatherTimes_GTMove
   GatherTimes/GatherTimes_Names: GatherTimes_Names
   GatherTimes/GatherTimes_Notifier: GatherTimes_Notifier
   GatherTimes/GatherTimes_Share: GatherTimes_Share
   GatherTimes/GatherTimes_Whisper: GatherTimes_Whisper
   GatherTimes/GatherTimes_XP: GatherTimes_XP
+  GatherTimes/GTFriendsHealthMonitor: GTFriendsHealthMonitor

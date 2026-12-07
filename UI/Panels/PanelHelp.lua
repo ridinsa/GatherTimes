@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.4" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.5" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,10 +285,9 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- New: click an item's name in the item dropdown (not its check box) to make that item the first one in the main window, the minimized bar and the Groups frame. Its name is shown in gold.
-- Change: in the item dropdowns only the check box ticks an item; a click on the name no longer does.
-- New: the GTH button in the main window opens or closes the GTFriendsHealthMonitor window, or shows a message if that addon is not installed.
-- Change: the session gold number is removed from the main window.
+- New: GTFriendsHealthMonitor is included in GatherTimes.zip.
+- Change: Eagle hover defaults to Auto; its label and hover-key controls are hidden.
+- Fix: HUD hover markers, dropdown layering, privacy, and client compatibility.
 
 ]] .. H .. "Libraries" .. E .. [[
 

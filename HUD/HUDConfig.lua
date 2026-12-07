@@ -65,6 +65,7 @@ end
 
 -- shared layout for every HUD tab: rows and sliders step down the panel, groups are separated by GAP_H
 local ROW_H, SLIDER_H, SECTION_H, GAP_H = 20, 34, 22, 8
+local HOVER_KEY_ORDER = { "auto", "ctrl", "shift", "always" }
 
 -- tooltip for any control: a title and a short description, same look as the other panels
 local function Tip(frame, title, text)
@@ -668,7 +669,6 @@ local function BuildOptions(f)
         "On: the map is drawn smaller (75%) with no rings, no compass letters and no heading readout. Turn it off to bring them back; your saved values are kept.")
 
     -- hover key: which key makes the HUD map take the mouse for tooltips; click to cycle through the modes
-    local HOVER_KEY_ORDER = { "auto", "ctrl", "shift", "always" }
     local hoverKeyBtn = Button(f, "", 170, 0, y)
     local function HoverKeyLabel()
         local k = HUD.db.hudHoverKey
@@ -842,28 +842,10 @@ local function BuildEagle(f)
     y = y - ROW_H
     local hover = KeyCheck(f, 0, y, "Hover tooltips on the map", "eagleHover")
     Tip(hover, "Hover tooltips on the map", "On: hover a gathering node on the Eagle map to see its name; the map switches automatically so the game's own mob, NPC and player tooltips still work.")
-    y = y - ROW_H
-    -- Gx labels and (G) timers on the map: hidden / ready nodes only / all (one button, three states)
-    local LABEL_MODES = { "Labels on map: hidden", "Labels on map: ready only", "Labels on map: all" }
-    local function LabelMode()
-        if HUD.db.eagleReadyOnly then return 2 end
-        return HUD.db.eagleHideLabels and 1 or 3
-    end
-    local labels = Button(f, "", COL_W, 0, y)
-    local function LabelText() labels.label:SetText(GT.TR(LABEL_MODES[LabelMode()])) end
-    labels:SetScript("OnClick", function()
-        local nextMode = LabelMode() % 3 + 1
-        HUD.Set("eagleReadyOnly", nextMode == 2, true)
-        HUD.Set("eagleHideLabels", nextMode == 1, true)
-        LabelText()
-    end)
-    Tip(labels, "Gx and (G) labels on the map", "Hidden: no Gx labels or (G) timers on the Eagle map. Ready only: only the spots with no timer running and the timers that have run out show their label, so a ready node stands out. All: every label shows.")
-    refreshers[#refreshers + 1] = LabelText
-    byKey.eagleLabels = labels
 
     Gate(function() return HUD.db.eagleMap and true or false end, {
         "eagleSize", "eagleAlpha", "eagleZoom", "eagleRotate", "eagleScale", "eagleArrow",
-        "eagleNearest", "eagleHover", "eagleLabels", "eagleAutoZoom",
+        "eagleNearest", "eagleHover", "eagleAutoZoom",
     })
 end
 

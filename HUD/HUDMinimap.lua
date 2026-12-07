@@ -233,14 +233,22 @@ end
 local HOVER_KEYS = { ctrl = "IsControlKeyDown", shift = "IsShiftKeyDown" }
 -- Auto is the default hover mode; ctrl / shift / always remain as /gthud hoverkey choices. "alt" is what older versions
 -- saved for auto, so it still means auto.
+local function CurrentHoverKey(db)
+    local eagle = S.eagleMode or (HUD.LowSpec() and HUD.EagleEyeActive())
+    local key
+    if eagle then key = db.eagleHoverKey or "auto"
+    else key = db.hudHoverKey or "auto" end
+    if key == nil or key == "alt" then return "auto" end
+    return key
+end
 local function AutoHover(db)
-    local k = db.hudHoverKey or "auto"
-    return k == "auto" or k == "alt"
+    return CurrentHoverKey(db) == "auto"
 end
 local function HoverKeyHeld(db)
     if S.hoverLatched then return true end               -- switched on by the toggle key (HUD.ToggleHover)
-    if AutoHover(db) then return S.autoWorld ~= true end   -- map takes the mouse unless a mob/player is under it
-    local fn = HOVER_KEYS[db.hudHoverKey or "auto"]
+    local key = CurrentHoverKey(db)
+    if key == "auto" then return S.autoWorld ~= true end   -- map takes the mouse unless a mob/player is under it
+    local fn = HOVER_KEYS[key]
     if not fn then return true end                       -- "always"
     local f = _G[fn]
     return f and f() and true or false
@@ -250,7 +258,7 @@ local function HoverWanted()
     if not db then return false end
     local on
     if S.eagleMode then
-        on = HUD.Cfg().hoverTips and HoverKeyHeld(db)    -- same hold-key as the normal HUD (/gthud hoverkey)
+        on = HUD.Cfg().hoverTips and HoverKeyHeld(db)    -- Eagle's independent hover key
     elseif HUD.LowSpec() and HUD.EagleEyeActive() then
         on = db.eagleHover and HoverKeyHeld(db)          -- lower-spec: no Eagle map, but Eagle Eye still shows the names
     else
@@ -405,7 +413,7 @@ end
 -- rests on the map without a blip tooltip it hands the mouse to the world for a moment, and stays there while a unit is
 -- under the cursor (mob / NPC / player tooltip), otherwise it swaps back to probing the blips.
 do
-    local DWELL, acc, since = 0.15, 0, 0   -- shorter handoff delay for mob / NPC / player tooltips; pin tooltips keep the map active
+    local DWELL, acc, since = 0.03, 0, 0   -- one poll: give map pins a chance to show, then hand off to world units
     local lastX, lastY = 0, 0
     local MOVE_PX = 3                     -- the cursor counts as moving after this many pixels
     local auto = CreateFrame("Frame")
@@ -420,9 +428,16 @@ do
             return
         end
         local want = S.autoWorld and true or false
-        if not (Minimap:IsShown() and MouseIsOver(Minimap)) then
+        if not Minimap:IsShown() then
             since = 0
             if want then S.autoWorld = false; QueueMouseFix() end
+            return
+        end
+        local mouseoverUnit = UnitExists("mouseover")
+        -- World unit frames can cover the HUD minimap. Once the handoff has happened, do not revoke it just
+        -- because the minimap is no longer the top mouse frame; keep checking for a mouseover unit/tooltip below.
+        if not want and not MouseIsOver(Minimap) and not mouseoverUnit then
+            since = 0
             return
         end
         local cx, cy = GetCursorPosition()
@@ -439,7 +454,7 @@ do
             -- (owned by a unit marker on the map); handing the mouse back would hide that tooltip.
             local wt = GameTooltip and GameTooltip:IsShown() and GameTooltip:GetOwner()
             local ownUnitTip = wt and wt ~= UIParent and wt.GetParent and wt:GetParent() == Minimap
-            if UnitExists("mouseover") or (wt and wt == UIParent) or ownUnitTip then
+            if mouseoverUnit or (wt and wt == UIParent) or ownUnitTip then
                 since = 0
             elseif moved then
                 flip = true
@@ -449,7 +464,9 @@ do
             -- A moving cursor keeps probing; once it rests with nothing under it, the world gets the mouse.
             -- Any tooltip that is showing keeps it, whoever owns it: the game's blip tooltips do not always use the Minimap
             -- as owner, and the time the game needs to show one after the cursor lands on a blip is covered by DWELL.
-            if moved or (GameTooltip and GameTooltip:IsShown()) then since = 0
+            if mouseoverUnit then
+                flip = true
+            elseif moved or (GameTooltip and GameTooltip:IsShown()) then since = 0
             elseif since >= DWELL then flip = true end
         end
         if flip then

@@ -1,0 +1,12 @@
+## Interface: 11509, 20506, 40402, 50503, 50504, 16001, 120105
+## Title: GTFriendsHealthMonitor
+## Notes: Monitor your friends' health without being in a party. Share your health with friends (automatic) or players you explicitly allow, watch any number of players, with a low health alert.
+## Author: miRidinsa
+## X-Website: https://github.com/ridinsa/
+## X-License: GPL-3.0-or-later
+## Version: 0.26.5
+## Dependencies: GatherTimes
+## SavedVariables: GTHealthDB
+## SavedVariablesPerCharacter: GTFriendsHealthMonitorCharDB
+
+GTFriendsHealthMonitor.lua

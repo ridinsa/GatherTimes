@@ -1,5 +1,10 @@
 # GTBag
 
+## 0.26.5 (2026-12-07)
+- Fix: privacy mode hides real names and realms, including Blizzard's player frame.
+- UI: dropdowns stay on top and close on outside clicks.
+- Fix: malformed per-character settings are cleaned up.
+
 ## 0.26.4 (2026-12-05)
 - Version aligned with GatherTimes 0.26.4 (no code changes).
 

@@ -88,6 +88,16 @@ function ns.SanitizeDB()
         end
     end
 
+    if type(db.charOpts) ~= "table" then
+        db.charOpts = {}
+    else
+        for key, opts in pairs(db.charOpts) do
+            if type(key) ~= "string" or key == "" or type(opts) ~= "table" then
+                db.charOpts[key] = nil
+            end
+        end
+    end
+
     -- session tracking was removed: its saved data is dropped
     db.sessions, db.sessionHistory, db.sessionHistoryByChar, db.session = nil, nil, nil, nil
 
@@ -1122,7 +1132,7 @@ function ns.Scramble(name)
 end
 
 -- a character record's name in its class colour
--- useNick: show the nickname (if any) instead of the real name, scrambled when the Scramble names option is on
+-- useNick selects the display name; privacy mode scrambles either name and the realm.
 local classPrefix = {}          -- "|cffrrggbb" per class token, built once
 local function ClassPrefix(class)
     local p = classPrefix[class]
@@ -1141,13 +1151,14 @@ function ns.ClassName(rec, withRealm, useNick)
     if not rec then return "?" end
     local prefix = rec.class and ClassPrefix(rec.class)
     local name = rec.name or "?"
+    local privacy = ns.Privacy()
     if useNick then
         if type(rec.nick) == "string" and rec.nick ~= "" then name = rec.nick end
-        if ns.Opt("scrambleNames") then name = ns.Scramble(name) end
     end
+    if privacy then name = ns.Scramble(name) end
     if withRealm and rec.realm then
         local realm = rec.realm
-        if useNick and ns.Privacy() then realm = ns.Scramble(realm) end
+        if privacy then realm = ns.Scramble(realm) end
         name = name .. " - " .. realm
     end
     if prefix then return prefix .. name .. "|r" end
@@ -1195,6 +1206,18 @@ local function PlainReplace(text, from, to)
     return table.concat(out)
 end
 
+local function ReplacePairs(text, replacements, fromKey, toKey)
+    local ordered = {}
+    for i, pair in ipairs(replacements) do ordered[i] = pair end
+    table.sort(ordered, function(a, b)
+        return #(a[fromKey] or "") > #(b[fromKey] or "")
+    end)
+    for _, pair in ipairs(ordered) do
+        text = PlainReplace(text, pair[fromKey], pair[toKey])
+    end
+    return text
+end
+
 local function BlizzRegion(path)
     local obj = _G
     for part in path:gmatch("[^%.]+") do
@@ -1208,25 +1231,44 @@ end
 local function ScrambledText(text, unit)
     if not ns.Privacy() or not text or text == "" then return nil end
     if unit == "pet" and not UnitExists("pet") then return nil end
-    local real = UnitName(unit)
-    if not real or real == "" or not text:find(real, 1, true) then return nil end
-    return PlainReplace(text, real, ns.Scramble(real)), real
+    local real, realm = UnitName(unit)
+    if unit == "player" and (not realm or realm == "") and GetRealmName then
+        realm = GetRealmName()
+    end
+    local replacements = {}
+    local function Add(value)
+        if type(value) ~= "string" or value == "" or not text:find(value, 1, true) then return end
+        for _, pair in ipairs(replacements) do
+            if pair.real == value then return end
+        end
+        replacements[#replacements + 1] = { real = value, scr = ns.Scramble(value) }
+    end
+    Add(real)
+    Add(realm)
+    if #replacements == 0 then return nil end
+    return ReplacePairs(text, replacements, "real", "scr"), replacements
 end
 
 local function ScrambleRegion(fs)
     local cur = fs:GetText()
-    if fs.gtPair and ns.Privacy() and cur and cur:find(fs.gtPair.scr, 1, true) then
-        local oldScr, real = fs.gtPair.scr, fs.gtPair.real
-        local newScr = ns.Scramble(real)
-        blizzApplying = true
-        fs:SetText(PlainReplace(cur, oldScr, newScr))
-        blizzApplying = false
-        fs.gtPair.scr = newScr
-        return
+    if fs.gtPairs and ns.Privacy() and cur then
+        local found
+        for _, pair in ipairs(fs.gtPairs) do
+            if cur:find(pair.scr, 1, true) then found = true; break end
+        end
+        if found then
+            for _, pair in ipairs(fs.gtPairs) do pair.nextScr = ns.Scramble(pair.real) end
+            local new = ReplacePairs(cur, fs.gtPairs, "scr", "nextScr")
+            blizzApplying = true
+            fs:SetText(new)
+            blizzApplying = false
+            for _, pair in ipairs(fs.gtPairs) do pair.scr = pair.nextScr; pair.nextScr = nil end
+            return
+        end
     end
-    local new, real = ScrambledText(cur, fs.gtUnit)
+    local new, replacements = ScrambledText(cur, fs.gtUnit)
     if not new or new == cur then return end
-    fs.gtPair = { real = real, scr = ns.Scramble(real) }
+    fs.gtPairs = replacements
     blizzApplying = true
     fs:SetText(new)
     blizzApplying = false
@@ -1248,12 +1290,12 @@ function ns.ApplyBlizzardNames()
             end
             if ns.Privacy() then
                 ScrambleRegion(fs)
-            elseif fs.gtPair then
+            elseif fs.gtPairs then
                 local cur = fs:GetText()
                 blizzApplying = true
-                fs:SetText(PlainReplace(cur, fs.gtPair.scr, fs.gtPair.real))
+                fs:SetText(ReplacePairs(cur, fs.gtPairs, "scr", "real"))
                 blizzApplying = false
-                fs.gtPair = nil
+                fs.gtPairs = nil
             end
         end
     end

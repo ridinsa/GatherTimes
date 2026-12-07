@@ -37,7 +37,7 @@ T.hud = H .. "小地图 HUD" .. E .. [[
 - 配置档：保存多种外观、切换或删除。所有角色共享配置档；每个角色分别记住自己的选择。
 - 重置配置档会恢复默认设置。]]
 
-T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 作者：miRidinsa
 网站：https://github.com/ridinsa/
@@ -58,10 +58,9 @@ T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
 
 ]] .. H .. "新增内容" .. E .. [[
 
-- 新增：在物品下拉列表中点击物品名称（而非复选框），该物品会排在主窗口、最小化栏和分组窗口的最前面，名称以金色显示。
-- 变更：在物品下拉列表中，只有复选框能勾选物品；点击名称不再勾选。
-- 新增：主窗口中的 GTH 按钮可打开或关闭 GTFriendsHealthMonitor 窗口；未安装该插件时会显示提示。
-- 变更：主窗口中已移除本次会话的金币数字。
+- 新增：GTFriendsHealthMonitor 现已包含在 GatherTimes.zip 中。
+- 变更：Eagle 悬停默认使用 Auto，并隐藏地图标签和悬停按键选项。
+- 修复：改进 HUD 单位标记和悬停提示。
 
 ]] .. H .. "辅助插件" .. E .. [[
 

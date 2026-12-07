@@ -1,4 +1,6 @@
-local root = "D:\\Games\\World of Warcraft\\_classic_era_\\Interface\\AddOns\\"
+local scriptPath = arg and arg[0] or ""
+local scriptDir = scriptPath:match("^(.*[/\\])") or ""
+local root = scriptDir .. "..\\..\\"
 
 local failures = 0
 local function test(name, fn)
@@ -14,10 +16,18 @@ _G.time = _G.time or function() return 1000 end
 _G.C_Item = _G.C_Item or {}
 _G.C_GameRules = _G.C_GameRules or { IsHardcoreActive = function() return false end }
 _G.GetRealmName = _G.GetRealmName or function() return "Test Realm" end
-_G.UnitName = _G.UnitName or function() return "Tester" end
+_G.UnitName = _G.UnitName or function() return "Tester", "Test Realm" end
 _G.UnitFactionGroup = _G.UnitFactionGroup or function() return "Alliance" end
 _G.UnitClass = _G.UnitClass or function() return "Warrior", "WARRIOR" end
 _G.GetTime = _G.GetTime or function() return 1000 end
+_G.wipe = _G.wipe or function(t) for k in pairs(t) do t[k] = nil end return t end
+_G.hooksecurefunc = _G.hooksecurefunc or function(target, method, hook)
+    local original = target[method]
+    target[method] = function(self, ...)
+        original(self, ...)
+        hook(self, ...)
+    end
+end
 _G.CreateFrame = _G.CreateFrame or function()
     return {
         RegisterEvent = function() end,
@@ -64,6 +74,42 @@ local function loadAddonFile(path)
 end
 
 loadAddonFile(root .. "GTBag_Core\\Core.lua")
+
+test("privacy scrambles real names and realms independently of nickname display", function()
+    local original = GTBagDB.scrambleNames
+    local ok, err = pcall(function()
+        local rec = { name = "RealName", nick = "Nickname", realm = "Test Realm" }
+        GTBagDB.scrambleNames = false
+        assertTrue(ns.ClassName(rec, true, false) == "RealName - Test Realm")
+        GTBagDB.scrambleNames = true
+        assertTrue(ns.ClassName(rec, true, false) ==
+            ns.Scramble("RealName") .. " - " .. ns.Scramble("Test Realm"))
+        assertTrue(ns.ClassName(rec, false, false) == ns.Scramble("RealName"))
+        assertTrue(ns.ClassName(rec, false, true) == ns.Scramble("Nickname"))
+    end)
+    GTBagDB.scrambleNames = original
+    if not ok then error(err) end
+end)
+
+test("privacy scrambles and restores the player name and realm in Blizzard frames", function()
+    local originalOption = GTBagDB.scrambleNames
+    local originalRegion = _G.PlayerName
+    local region = { text = "Tester Test Realm" }
+    function region:GetText() return self.text end
+    function region:SetText(text) self.text = text end
+    local ok, err = pcall(function()
+        _G.PlayerName = region
+        GTBagDB.scrambleNames = true
+        ns.ApplyBlizzardNames()
+        assertTrue(region.text == ns.Scramble("Tester") .. " " .. ns.Scramble("Test Realm"))
+        GTBagDB.scrambleNames = false
+        ns.ApplyBlizzardNames()
+        assertTrue(region.text == "Tester Test Realm")
+    end)
+    GTBagDB.scrambleNames = originalOption
+    _G.PlayerName = originalRegion
+    if not ok then error(err) end
+end)
 
 test("top-level GTBag data is sanitized", function()
     local db = ns.SanitizeDB()

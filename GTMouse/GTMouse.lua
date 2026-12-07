@@ -7,8 +7,9 @@ local PREFIX_OK, PREFIX_ERR = "|cff80ff80GTMouse:|r", "|cffff4040GTMouse:|r"
 local DEFAULTS = {
     gtmoveEnabled        = false,   -- master switch; off by default, then remembered across login / reload
     gtmoveDoubleRight    = false,   -- double right-click starts mouse-look
+    gtmoveDoubleRightConfirm = true, -- double right-click asks for Yes first; off = starts mouse-look straight away
     gtmoveMount          = false,   -- mouse-look follows mounting and dismounting
-    gtmoveFarmArrow      = true,    -- red arrow on FarmHud while mouse-look is on
+    gtmoveFarmArrow      = true,    -- red arrow on the HUD (FarmHud or GatherTimes) while mouse-look is on
     gtmoveArrowSize      = 40,      -- 16-128 px
     gtmoveNoteTop        = 160,     -- 40-400 px from the top of the screen
     gtmoveNoteSecs       = 3,       -- 1-10 s
@@ -393,6 +394,142 @@ local function ToggleMouseLooking()
     SetMouseLooking(not ownLook)
 end
 
+-- Confirmation: after a double right-click, a small panel with a Yes button appears above the character's head (the
+-- centre of the screen). Drag its top bar to move it; the position is saved. Yes starts mouse-look. A left click
+-- click outside the panel, opening the game menu, or no answer within CONFIRM_SECS cancels it.
+local CONFIRM_OFFSET_Y = 90        -- default: pixels above the screen centre, where the character's head is
+local CONFIRM_SECS = 6
+local CONFIRM_W, CONFIRM_H, CONFIRM_BAR = 84, 30, 8
+local CONFIRM_BTN_Y, CONFIRM_BTN_W, CONFIRM_BTN_H = CONFIRM_BAR + 2, 68, 18   -- Yes button: distance from the top, width, height
+local GOLD_R, GOLD_G, GOLD_B = 0.72, 0.58, 0.2
+local confirmFrame
+local confirmToken = 0
+local HideConfirm                       -- defined below; the watcher calls it
+
+-- runs only while the panel is shown: a new left click outside the panel closes it (the click still passes through)
+local confirmWatch = CreateFrame("Frame")
+confirmWatch:Hide()
+local watchLeft = false
+confirmWatch:SetScript("OnUpdate", function()
+    local left = IsMouseButtonDown("LeftButton") and true or false
+    local pressed = left and not watchLeft
+    watchLeft = left
+    if pressed and confirmFrame and confirmFrame:IsShown() and not MouseIsOver(confirmFrame) then
+        HideConfirm()
+    end
+end)
+
+HideConfirm = function()
+    confirmToken = confirmToken + 1
+    confirmWatch:Hide()
+    if confirmFrame then confirmFrame:Hide() end
+end
+
+-- the saved position is an offset from the screen centre; without one the panel sits above the character
+local function PlaceConfirm()
+    local x = tonumber(GTMouseDB.gtmoveConfirmX) or 0
+    local y = tonumber(GTMouseDB.gtmoveConfirmY) or CONFIRM_OFFSET_Y
+    confirmFrame:ClearAllPoints()
+    confirmFrame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+end
+
+-- a thin outline drawn as four edge textures around a frame or button
+local function AddOutline(frame, size, r, g, b, a)
+    local function Edge(corner1, corner2, horizontal)
+        local t = frame:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(r, g, b, a)
+        t:SetPoint(corner1)
+        t:SetPoint(corner2)
+        if horizontal then t:SetHeight(size) else t:SetWidth(size) end
+    end
+    Edge("TOPLEFT", "TOPRIGHT", true)
+    Edge("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    Edge("TOPLEFT", "BOTTOMLEFT", false)
+    Edge("TOPRIGHT", "BOTTOMRIGHT", false)
+end
+
+-- background opacity of the Yes button (0 = fully transparent, 1 = solid green). The label and hover highlight stay visible.
+local YES_BG_ALPHA = 0.35
+
+local function AnswerButton(parent, text, r, g, b, x, width, onClick)
+    local button = CreateFrame("Button", nil, parent)
+    button:SetSize(width, CONFIRM_BTN_H)
+    button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -CONFIRM_BTN_Y)
+    local fill = button:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    fill:SetColorTexture(r, g, b, YES_BG_ALPHA)
+    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints()
+    highlight:SetColorTexture(1, 1, 1, 0.2)
+    button:SetHighlightTexture(highlight)
+    AddOutline(button, 1, GOLD_R, GOLD_G, GOLD_B, 1)
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("CENTER")
+    label:SetText(text)
+    label:SetTextColor(1, 0.82, 0)
+    button:SetScript("OnClick", onClick)
+    return button
+end
+
+local function BuildConfirm()
+    confirmFrame = CreateFrame("Frame", "GTMouseConfirmFrame", UIParent)
+    confirmFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+    confirmFrame:SetSize(CONFIRM_W, CONFIRM_H)
+    confirmFrame:SetMovable(true)
+    confirmFrame:SetClampedToScreen(true)
+    confirmFrame:EnableMouse(true)
+    confirmFrame:Hide()
+    local bg = confirmFrame:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.03, 0.035, 0.05, 0.94)
+    AddOutline(confirmFrame, 1, GOLD_R, GOLD_G, GOLD_B, 1)
+
+    -- top bar: the only part that drags the panel, so clicks on Y and N are never taken for a drag
+    local bar = CreateFrame("Frame", nil, confirmFrame)
+    bar:SetPoint("TOPLEFT")
+    bar:SetPoint("TOPRIGHT")
+    bar:SetHeight(CONFIRM_BAR)
+    bar:EnableMouse(true)
+    bar:RegisterForDrag("LeftButton")
+    local barTexture = bar:CreateTexture(nil, "ARTWORK")
+    barTexture:SetAllPoints()
+    barTexture:SetColorTexture(0.72, 0.58, 0.2, 0.8)
+    bar:SetScript("OnDragStart", function() confirmFrame:StartMoving() end)
+    bar:SetScript("OnDragStop", function()
+        confirmFrame:StopMovingOrSizing()
+        -- store the centre as an offset from the screen centre, so the place survives reloads
+        local cx, cy = confirmFrame:GetCenter()
+        local ux, uy = UIParent:GetCenter()
+        if cx and ux then
+            GTMouseDB.gtmoveConfirmX = math.floor(cx - ux + 0.5)
+            GTMouseDB.gtmoveConfirmY = math.floor(cy - uy + 0.5)
+        end
+        PlaceConfirm()
+    end)
+
+    AnswerButton(confirmFrame, "Yes", 0.2, 0.6, 0.3, (CONFIRM_W - CONFIRM_BTN_W) / 2, CONFIRM_BTN_W, function()
+        HideConfirm()
+        if IsEnabled() and not ownLook then
+            mountStarted = false
+            SetMouseLooking(true)
+        end
+    end)
+end
+
+local function ShowConfirm()
+    if not confirmFrame then BuildConfirm() end
+    PlaceConfirm()
+    -- buttons already held when the panel opens (the second right-click) do not count as a new click
+    watchLeft = IsMouseButtonDown("LeftButton") and true or false
+    confirmFrame:Show()
+    confirmWatch:Show()
+    confirmToken = confirmToken + 1
+    local token = confirmToken
+    C_Timer.After(CONFIRM_SECS, function()
+        if token == confirmToken then HideConfirm() end
+    end)
+end
+
 -- Double right-click starts GTMouse mouse-look. Start on release so the game's temporary
 -- right-button mouse-look has ended before GTMouse requests persistent mouse-look.
 local doubleRightWatch = CreateFrame("Frame")
@@ -401,7 +538,12 @@ local firstRightRelease = 0
 local rightWasDown = false
 local DOUBLE_RIGHT_INTERVAL = 0.40
 
-doubleRightWatch:SetScript("OnUpdate", function()
+-- checked about 30 times a second, not every frame: still well inside the 0.4 s double-click window
+local rightElapsed = 0
+doubleRightWatch:SetScript("OnUpdate", function(_, delta)
+    rightElapsed = rightElapsed + delta
+    if rightElapsed < 0.03 then return end
+    rightElapsed = 0
     local down = IsMouseButtonDown("RightButton") and true or false
     if down then
         rightWasDown = true
@@ -411,8 +553,12 @@ doubleRightWatch:SetScript("OnUpdate", function()
         if firstRightRelease ~= 0 and now - firstRightRelease <= DOUBLE_RIGHT_INTERVAL then
             firstRightRelease = 0
             if IsEnabled() and not ownLook then
-                mountStarted = false
-                SetMouseLooking(true)
+                if GetSetting("gtmoveDoubleRightConfirm") == true then
+                    ShowConfirm()
+                else
+                    mountStarted = false
+                    SetMouseLooking(true)
+                end
             end
         else
             firstRightRelease = now
@@ -434,6 +580,7 @@ end
 
 -- opening the game menu, closing windows, starting to type in chat, or pressing Esc in the chat box ends mouse-look
 local function StopMouseLookForUI()
+    HideConfirm()
     if IsEnabled() and ownLook and IsMouseLooking() then SetMouseLooking(false, true) end
 end
 for _, name in ipairs({ "ToggleGameMenu", "CloseWindows", "ChatEdit_ActivateChat", "ChatEdit_OnEscapePressed" }) do
@@ -460,13 +607,14 @@ local function SetEnabled(value)
     if value == true then
         if MountCheck then MountCheck() end
     else
+        HideConfirm()
         mountStarted = false
         if ownLook then SetMouseLooking(false, true) end     -- only GTMouse's own mouse-look; the player's own is left alone
     end
 end
 
 ------------------------------------------------------------------------------------------------------------------
--- red player arrow on FarmHud
+-- red player arrow on the HUD (FarmHud or GatherTimes)
 ------------------------------------------------------------------------------------------------------------------
 
 -- FarmHud turns the minimap into the HUD, and the game draws its player arrow at a fixed size that addons cannot
@@ -715,9 +863,11 @@ watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
 pcall(watcher.RegisterEvent, watcher, "PLAYER_MOUNT_DISPLAY_CHANGED")
 watcher:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" and not restoreDone then
+        -- login or /reload: mouse-look always starts off, mounted or not. Mounting only turns it on from a mount or
+        -- dismount after this point. A look left on by the previous session is turned off too.
         restoreDone = true
         graceUntil = GetTime() + 5
-        C_Timer.After(5.2, MountCheck)
+        if IsMouseLooking() and MouselookStop then MouselookStop() end
     end
     MountCheck()
 end)

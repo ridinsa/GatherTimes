@@ -38,9 +38,9 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
     end
 end)
 
--- the game's mouse-over tooltip is owned by the world (UIParent / WorldFrame); tooltips that other parts of GatherTimes
--- put on a unit (the HUD markers) have their own owner and are left alone
-GameTooltip:HookScript("OnTooltipSetUnit", function(tt)
+-- The game's mouse-over tooltip is owned by the world (UIParent / WorldFrame); tooltips that other parts of GatherTimes
+-- put on a unit (the HUD markers) have their own owner and are left alone.
+local function OnUnitTooltip(tt)
     if not GT.ModuleEnabled("tips") then return end
     local owner = tt:GetOwner()
     if owner ~= UIParent and owner ~= WorldFrame then return end
@@ -50,7 +50,22 @@ GameTooltip:HookScript("OnTooltipSetUnit", function(tt)
     shownGuid = guid
     leftAt = nil
     watcher:Show()
-end)
+end
+
+local hooked, hookError = pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetUnit", OnUnitTooltip)
+if not hooked then
+    local dataType = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and dataType then
+        local ok, err = pcall(TooltipDataProcessor.AddTooltipPostCall, dataType, OnUnitTooltip)
+        if not ok then
+            if GT.ReportError then GT.ReportError("unit tooltip timer hook", err) end
+            return
+        end
+    else
+        if GT.ReportError then GT.ReportError("unit tooltip timer hook", hookError) end
+        return
+    end
+end
 
 GameTooltip:HookScript("OnHide", function()
     shownGuid, leftAt, acc = nil, nil, 0

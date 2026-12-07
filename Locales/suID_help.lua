@@ -37,7 +37,7 @@ Ngarobah minimap asli jadi peta gedé transparan nu nutupan layar, kalawan pilih
 - Profil: simpen sababaraha tampilan, pindah atawa hapus. Profil dipaké bareng ku sakabéh karakter; unggal karakter nyimpen pilihanana sorangan.
 - Reset profil mulangkeun setélan baku.]]
 
-T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 Nu nyieun: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,10 +45,9 @@ Lisénsi: GNU GPL v3 atawa leuwih anyar (tingali file LICENSE dina folder addon)
 
 ]] .. H .. "Nu anyar" .. E .. [[
 
-- Anyar: klik kana ngaran item dina daptar (lain kotak centangna) ngajadikeun eta item pangheulana di jendela utama, bilah leutik, jeung jendela grup; ngaranna ditémbongkeun ku warna emas.
-- Parobahan: dina daptar item, ngan kotak centang nu nyéntang item; klik kana ngaran henteu nyéntang deui.
-- Anyar: tombol GTH di jendela utama muka atawa nutup jendela GTFriendsHealthMonitor; lamun add-on teu asup, aya pesan.
-- Parobahan: angka emas sési dihapus tina jendela utama.
+- Anyar: GTFriendsHealthMonitor ayeuna kaasup dina GatherTimes.zip.
+- Parobahan: hover Eagle sacara standar maké Auto; pilihan label jeung konci hover disumputkeun.
+- Benerkeun: tanda unit jeung tooltip HUD ayeuna ngagunakeun gaya Blizzard.
 
 ]] .. H .. "Library" .. E .. [[
 

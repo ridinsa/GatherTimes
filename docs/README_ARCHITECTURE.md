@@ -2,7 +2,7 @@
 
 ## Scope and evidence
 
-This blueprint covers the installed GatherTimes suite under `Interface\AddOns`: the main `GatherTimes` addon and seven sibling addons (`GatherTimes_Names`, `GatherTimes_XP`, `GatherTimes_Notifier`, `GatherTimes_Whisper`, `GatherTimes_Eagle`, `GatherTimes_Share`, and `GTTips`). The source reports version 0.26.4 and Interface 11509 among its declared client interfaces. Static inspection does not establish that every API behaves identically on every listed client family.
+This blueprint covers the installed GatherTimes suite under `Interface\AddOns`: the main `GatherTimes` addon and seven sibling addons (`GatherTimes_Names`, `GatherTimes_XP`, `GatherTimes_Notifier`, `GatherTimes_Whisper`, `GatherTimes_Eagle`, `GatherTimes_Share`, and `GTTips`). The source reports version 0.26.5 and Interface 11509 among its declared client interfaces. Static inspection does not establish that every API behaves identically on every listed client family.
 
 The documentation describes the current implementation separately from the requested future architecture. No Lua, XML, TOC, asset, or other original source file was changed for this documentation phase.
 

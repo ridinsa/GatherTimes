@@ -31,6 +31,40 @@ local function Secret(v)
     return (issecretvalue and issecretvalue(v)) and true or false
 end
 
+-- Kills: the game prints "<mob> dies, you gain N experience." for each kill of yours. The text comes from the
+-- game's own format strings, so it matches the client language. Turned into a Lua pattern once.
+local killPatterns
+local function FormatToPattern(fmt)
+    local out, i = {}, 1
+    while i <= #fmt do
+        local c, nxt = fmt:sub(i, i), fmt:sub(i + 1, i + 1)
+        if c == "%" and nxt == "s" then out[#out + 1] = "(.+)"; i = i + 2
+        elseif c == "%" and nxt == "d" then out[#out + 1] = "(%d+)"; i = i + 2
+        else
+            out[#out + 1] = c:match("%w") and c or ("%" .. c)
+            i = i + 1
+        end
+    end
+    return "^" .. table.concat(out) .. "$"
+end
+
+local function IsOwnKill(text)
+    if type(text) ~= "string" or Secret(text) then return false end
+    if not killPatterns then
+        killPatterns = {}
+        for _, name in ipairs({ "COMBATLOG_XPGAIN_FIRSTPERSON", "COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED" }) do
+            local fmt = _G[name]
+            if type(fmt) == "string" then killPatterns[#killPatterns + 1] = FormatToPattern(fmt) end
+        end
+        if #killPatterns == 0 then killPatterns[1] = "dies, you gain" end   -- last resort: English text
+    end
+    for _, p in ipairs(killPatterns) do
+        local ok, found = pcall(string.find, text, p)
+        if ok and found then return true end
+    end
+    return false
+end
+
 local function PlayerXP()
     local cur, max = UnitXP("player"), UnitXPMax("player")
     if Secret(cur) or type(cur) ~= "number" then cur = nil end
@@ -67,7 +101,7 @@ end
 -- ---------------------------------------------------------------- state
 local st = {
     sessionStart = GetTime(),
-    heroSession = 0, petSession = 0, gains = 0,             -- session totals
+    heroSession = 0, petSession = 0, gains = 0, kills = 0,   -- session totals (kills = your own kills)
     heroBattles = 0, heroBattleXP = 0, heroCombatXP = 0,    -- finished battles / XP of the battle now
     petBattles = 0, petBattleXP = 0, petCombatXP = 0,
     oldHero = nil, oldPet = nil, lastHeroMax = 0,           -- last seen values (nil = not read yet)
@@ -322,7 +356,7 @@ end
 -- the numbers of the session now (gold/hr is the one the gold summary shows: copper per hour, nil in the first minute)
 local function SessionEntry()
     ZoneTick()
-    return { t = time(), dur = ActiveElapsed(), xp = st.heroSession, zone = MainZone(),
+    return { t = time(), dur = ActiveElapsed(), xp = st.heroSession, kills = st.kills, zone = MainZone(),
              gold = GT.SessionGoldPerHour and GT.SessionGoldPerHour() or nil }
 end
 
@@ -334,6 +368,7 @@ local function AddHistory(e)
     local list = History()
     if not list then return end
     table.insert(list, 1, { t = math.floor(Num(e.t)), dur = math.floor(dur), xp = math.floor(xp),
+        kills = math.floor(Num(e.kills)),
         gold = gold > 0 and math.floor(gold) or nil, zone = type(e.zone) == "string" and e.zone or nil })
     while #list > MAX_HISTORY do table.remove(list) end
 end
@@ -353,8 +388,9 @@ local function HistoryLine(e)
         local ok, text = pcall(date, "%d %b", e.t)
         if ok and text then when = text end
     end
-    return string.format("%s  %s  %s %s  %s g/hr  %s", when, type(e.zone) == "string" and e.zone or "?",
-        xph > 0 and FormatNumber(xph) or "--", GT.TR("XP/hr"), gph > 0 and GoldText(gph) or "--", FormatDuration(Num(e.dur)))
+    local kills = Num(e.kills) > 0 and string.format("  %d %s", Num(e.kills), GT.TR("kills")) or ""
+    return string.format("%s  %s  %s %s  %s g/hr  %s%s", when, type(e.zone) == "string" and e.zone or "?",
+        xph > 0 and FormatNumber(xph) or "--", GT.TR("XP/hr"), gph > 0 and GoldText(gph) or "--", FormatDuration(Num(e.dur)), kills)
 end
 
 -- the best kept session: the highest XP per hour, or the highest gold per hour when none of them has XP
@@ -377,7 +413,7 @@ local function SaveLive()
     local t, key = Slot("xpLive")
     if not t then return end
     local e = SessionEntry()
-    e.pet, e.gains = st.petSession, st.gains
+    e.pet, e.gains, e.kills = st.petSession, st.gains, st.kills
     e.heroBattles, e.heroBattleXP = st.heroBattles, st.heroBattleXP
     e.petBattles, e.petBattleXP = st.petBattles, st.petBattleXP
     e.startPos = st.startPos
@@ -404,6 +440,7 @@ local function RestoreLive()
         st.idleTotal, st.idleFrom, st.lastActive = 0, nil, GetTime()
         wipe(idleLog)
         st.heroSession, st.petSession, st.gains = Num(live.xp), Num(live.pet), Num(live.gains)
+        st.kills = Num(live.kills)
         st.heroBattles, st.heroBattleXP = Num(live.heroBattles), Num(live.heroBattleXP)
         st.petBattles, st.petBattleXP = Num(live.petBattles), Num(live.petBattleXP)
         st.startPos = type(live.startPos) == "number" and live.startPos or nil
@@ -913,6 +950,11 @@ function XP.ShowTip(owner)
         GT.TR("hero"), FormatNumber(st.heroSession), GT.TR("pet"), FormatNumber(st.petSession),
         st.gains, GT.TR("gains"), FormatDuration(ActiveElapsed())), 0.85, 0.85, 0.85)
     do
+        local avg = st.kills > 0 and st.heroSession > 0
+            and string.format(" (%s %s %s)", GT.TR("about"), FormatNumber(st.heroSession / st.kills), GT.TR("exp each")) or ""
+        tip:AddLine(string.format("%s: %d%s", GT.TR("Mobs killed"), st.kills, avg), 0.85, 0.85, 0.85)
+    end
+    do
         local c = GT.cfg and GT.cfg()
         local idle = (GetTime() - st.sessionStart) - ActiveElapsed()
         if (not c or c.miniXPIdle ~= false) and idle >= 60 then
@@ -1086,7 +1128,7 @@ end
 local ev = CreateFrame("Frame")
 for _, name in ipairs({ "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "UNIT_PET_EXPERIENCE", "UNIT_PET",
                         "PLAYER_LEVEL_UP", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-                        "ZONE_CHANGED_NEW_AREA", "PLAYER_LOGOUT", "LOOT_OPENED" }) do
+                        "ZONE_CHANGED_NEW_AREA", "PLAYER_LOGOUT", "LOOT_OPENED", "CHAT_MSG_COMBAT_XP_GAIN" }) do
     ev:RegisterEvent(name)
 end
 
@@ -1109,6 +1151,12 @@ local function Handle(event, arg1)
         end
     elseif event == "LOOT_OPENED" then
         Touch()
+    elseif event == "CHAT_MSG_COMBAT_XP_GAIN" then
+        -- the localized "dies, you gain N experience" line is used because combat-log access is restricted
+        if IsOwnKill(arg1) then
+            Touch()
+            st.kills = st.kills + 1
+        end
     elseif event == "UNIT_PET" then
         if arg1 == "player" then
             st.oldPet = UnitExists("pet") and PetXP() or nil   -- new pet: start from its current XP
@@ -1160,7 +1208,7 @@ function XP.Reset()
     st.sessionStart = GetTime()
     st.idleTotal, st.idleFrom, st.lastActive = 0, nil, GetTime()
     wipe(idleLog)
-    st.heroSession, st.petSession, st.gains = 0, 0, 0
+    st.heroSession, st.petSession, st.gains, st.kills = 0, 0, 0, 0
     wipe(gainLog); logStart = GetTime()
     st.heroBattles, st.heroBattleXP, st.heroCombatXP = 0, 0, 0
     st.petBattles, st.petBattleXP, st.petCombatXP = 0, 0, 0

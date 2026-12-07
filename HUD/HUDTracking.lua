@@ -270,17 +270,22 @@ do
     local function EnsureFlatMenu()
         if flatMenu then return end
         flatMenu = GT:CreateFlatFrame("GatherTimesHUDTrackingFlatMenu", UIParent, 190, ROW_H + 4)
-        flatMenu:SetFrameStrata("DIALOG")
+        flatMenu:SetFrameStrata("TOOLTIP")
         flatMenu:SetFrameLevel(60)
         flatMenu:SetClampedToScreen(true)
         flatMenu:Hide()
         flatCatcher = CreateFrame("Button", nil, UIParent)       -- click anywhere else to close
         flatCatcher:SetAllPoints(UIParent)
-        flatCatcher:SetFrameStrata("DIALOG")
+        flatCatcher:SetFrameStrata("TOOLTIP")
         flatCatcher:SetFrameLevel(59)
+        flatCatcher:RegisterForClicks("AnyUp")
         flatCatcher:Hide()
         flatCatcher:SetScript("OnClick", CloseFlatMenu)
-        flatMenu:SetScript("OnShow", function() flatCatcher:Show() end)
+        flatMenu:SetScript("OnShow", function()
+            flatCatcher:Show()
+            flatCatcher:Raise()
+            flatMenu:Raise()
+        end)
         flatMenu:SetScript("OnHide", function() flatCatcher:Hide() end)
     end
 
@@ -342,6 +347,7 @@ do
         flatMenu:ClearAllPoints()
         flatMenu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -5)
         flatMenu:Show()
+        flatMenu:Raise()
         return true
     end
 

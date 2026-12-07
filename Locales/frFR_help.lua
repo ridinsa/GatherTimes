@@ -37,7 +37,7 @@ Transforme la vraie minicarte en une grande carte translucide sur votre écran, 
 - Profil : enregistrer plusieurs apparences, passer de l’une à l’autre ou les supprimer. Les profils sont partagés par tous les personnages ; chacun mémorise le sien.
 - Réinitialiser le profil restaure les valeurs par défaut.]]
 
-T.credits = H .. "GatherTimes 0.26.4" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 Auteur : miRidinsa
 Site web : https://github.com/ridinsa/
@@ -45,10 +45,9 @@ Licence : GNU GPL v3 ou ultérieure (voir le fichier LICENSE dans le dossier de 
 
 ]] .. H .. "Nouveautés" .. E .. [[
 
-- Nouveau : cliquer sur le nom d’un objet dans la liste (et non sur sa case) le place en premier dans la fenêtre principale, la barre réduite et le cadre des groupes ; son nom s’affiche en doré.
-- Modification : dans les listes d’objets, seule la case coche un objet ; cliquer sur le nom ne le coche plus.
-- Nouveau : le bouton GTH de la fenêtre principale ouvre ou ferme la fenêtre de GTFriendsHealthMonitor ; si l’addon n’est pas installé, un message s’affiche.
-- Modification : le montant d’or de la session a été retiré de la fenêtre principale.
+- Nouveau : GTFriendsHealthMonitor est désormais inclus dans GatherTimes.zip.
+- Modification : Eagle utilise Auto par défaut ; les options de libellés et de touche de survol sont masquées.
+- Correction : les repères et infobulles d’unités du HUD suivent le style Blizzard.
 
 ]] .. H .. "Bibliothèques" .. E .. [[
 

@@ -9,6 +9,8 @@ local HOVER_RADIUS = 12
 local KEEP_RADIUS = 24          -- once a unit tooltip is up, the cursor may drift this far before it counts as left
 local MISS_POLLS = 10           -- polls (0.03 s each, about 0.3 s) without a hovered marker before the tooltip is hidden
 local MAX_NAMEPLATES = 40
+local UNIT_DOT_MASK = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local UNIT_DOT_ATLAS = "WhiteCircle-RaidBlips"
 local markers = {}
 local visibleUnits, seenUnits = {}, {}
 local visibleUnitsDirty = true
@@ -26,12 +28,18 @@ end
 
 local function NewMarker()
     local marker = CreateFrame("Frame", nil, Minimap)
-    marker:SetSize(14, 14)
+    marker:SetSize(8, 8)
     marker:SetFrameLevel(Minimap:GetFrameLevel() + 10)
     marker:EnableMouse(false)
     marker.dot = marker:CreateTexture(nil, "OVERLAY")
     marker.dot:SetAllPoints()
-    marker.dot:SetTexture("Interface\\Buttons\\WHITE8X8")
+    if marker.dot.SetAtlas and C_Texture and C_Texture.GetAtlasInfo
+       and C_Texture.GetAtlasInfo(UNIT_DOT_ATLAS) then
+        marker.dot:SetAtlas(UNIT_DOT_ATLAS)
+    else
+        marker.dot:SetTexture("Interface\\Buttons\\WHITE8X8")
+        if marker.dot.SetMask then pcall(marker.dot.SetMask, marker.dot, UNIT_DOT_MASK) end
+    end
     marker:Hide()
     return marker
 end
@@ -75,16 +83,12 @@ local function VisibleUnits()
 end
 
 local function UnitColor(unit)
-    if UnitCanAttack and UnitCanAttack("player", unit) then
-        return 1, 0.2, 0.2, 1
+    if UnitIsPlayer and UnitIsPlayer(unit) then
+        local _, classFile = UnitClass(unit)
+        local color = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+        if color then return color.r, color.g, color.b, 1 end
     end
-    if unit:find("^nameplate") then                     -- find: no captured string is made (this runs per unit, 33 times a second)
-        return 0.3, 1, 0.4, 1
-    end
-    local _, classFile = UnitClass(unit)
-    local color = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
-    if color then return color.r, color.g, color.b, 1 end
-    return 1, 0.85, 0.1, 1
+    return 1, 1, 1, 1
 end
 
 -- facing: the player's facing for this poll (only read when the map rotates; the caller fetches it once, not per unit).

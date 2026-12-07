@@ -1,7 +1,13 @@
 # GTMouse
 
+## 0.26.5 (2026-12-07)
+- New: optional double-right-click confirmation with a draggable Yes panel.
+- Fix: mouse-look stays off after login and /reload.
+
 ## 0.26.4 (2026-12-05)
-- Version aligned with GatherTimes 0.26.4 (no code changes).
+- Version aligned with GatherTimes 0.26.4.
+- Change: double right-click check runs about 30 times a second instead of every frame.
+- Change: sensitivity is labelled as shared by all characters.
 
 ## 0.26.3 (2026-12-02)
 - Change: optional double-right-click starts mouse-look; right-click re-enable option removed.
