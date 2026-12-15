@@ -250,3 +250,87 @@ function UI.ScrollList(parent, rowHeight)
     scroll:SetScript("OnSizeChanged", function(_, w) if w and w > 0 then child:SetWidth(w) end end)
     return panel, scroll, child
 end
+
+-- Small tooltip for GTBag's own buttons.  GameTooltip draws its first line in the game's header font, which is bigger
+-- than these buttons need, so this one uses small fonts and the window theme.  title is one line, lines is a list of
+-- { text, r, g, b } shown under it.
+local smallTip, smallTitle
+local smallLines = {}
+
+local function BuildSmallTip()
+    smallTip = CreateFrame("Frame", "GTBagSmallTip", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    smallTip:SetFrameStrata("TOOLTIP")
+    smallTip:SetClampedToScreen(true)
+    smallTip:EnableMouse(false)
+    if smallTip.SetBackdrop then
+        smallTip:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+        UI.ThemeFrame(smallTip)
+    end
+    smallTitle = smallTip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    smallTitle:SetPoint("TOPLEFT", smallTip, "TOPLEFT", 6, -5)
+    smallTitle:SetJustifyH("LEFT")
+    smallTip:Hide()
+end
+
+function ns.ShowSmallTip(owner, title, lines)
+    if not smallTip then BuildSmallTip() end
+    smallTitle:SetText(title or "")
+    local width = smallTitle:GetStringWidth()
+    local y = 5 + smallTitle:GetStringHeight()
+    lines = lines or {}
+    for i, line in ipairs(lines) do
+        local fs = smallLines[i]
+        if not fs then
+            fs = smallTip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            fs:SetJustifyH("LEFT")
+            smallLines[i] = fs
+        end
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", smallTip, "TOPLEFT", 6, -(y + 2))
+        fs:SetText(line[1] or "")
+        fs:SetTextColor(line[2] or 1, line[3] or 1, line[4] or 1)
+        fs:Show()
+        width = math.max(width, fs:GetStringWidth())
+        y = y + fs:GetStringHeight() + 2
+    end
+    for i = #lines + 1, #smallLines do smallLines[i]:Hide() end
+    smallTip:SetSize(width + 14, y + 6)
+    smallTip:ClearAllPoints()
+    smallTip:SetPoint("TOP", owner, "BOTTOM", 0, -4)
+    smallTip:Show()
+end
+
+function ns.HideSmallTip()
+    if smallTip then smallTip:Hide() end
+end
+
+-- GTBag's tooltips are drawn at 80% size.  The game's tooltip is scaled only while its owner sits inside a GTBag
+-- window (every GTBag window is named GTBag...), and it is set back to 100% when it hides.  Tooltips of other
+-- addons and the game are not changed.
+local GT_TIP_SCALE = 0.8
+local function InGTBag(frame)
+    local f, depth = frame, 0
+    while f and depth < 15 do
+        local name = f.GetName and f:GetName()
+        if type(name) == "string" and name:sub(1, 5) == "GTBag" then return true end
+        f = f.GetParent and f:GetParent()
+        depth = depth + 1
+    end
+    return false
+end
+
+if GameTooltip and GameTooltip.HookScript then
+    GameTooltip:HookScript("OnShow", function(tip)
+        local owner = tip.GetOwner and tip:GetOwner()
+        if owner and InGTBag(owner) then
+            tip:SetScale(GT_TIP_SCALE)
+            tip.gtBagScaled = true
+        end
+    end)
+    GameTooltip:HookScript("OnHide", function(tip)
+        if tip.gtBagScaled then
+            tip:SetScale(1)
+            tip.gtBagScaled = nil
+        end
+    end)
+end

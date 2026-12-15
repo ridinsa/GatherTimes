@@ -16,7 +16,7 @@ Events listed below are statically registered or dispatched in the inspected sou
 | `PLAYER_TARGET_CHANGED`, `PLAYER_FOCUS_CHANGED`, `GROUP_ROSTER_UPDATE`, `NAME_PLATE_UNIT_ADDED`, `NAME_PLATE_UNIT_REMOVED`, `UPDATE_MOUSEOVER_UNIT` | Core frame → HUD | Invalidate cached unit/marker list. |
 | `UNIT_AURA`, `UNIT_SPELLCAST_CHANNEL_START`, `UNIT_SPELLCAST_CHANNEL_STOP`, `UNIT_SPELLCAST_SUCCEEDED`, `UNIT_SPELLCAST_INTERRUPTED` (player) | Core frame → HUD/Eagle | Aura, spell/channel and remote-view changes. |
 | `SKILL_LINES_CHANGED`, `CHAT_MSG_SKILL` | Core frame | Skill ETA updates; registration is defensive on builds that omit an event. |
-| `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_CLOSED`, `AUCTION_ITEM_LIST_UPDATE` | `Gathering\AuctionScan.lua` frame | Add/drive/stop auction scan UI and cached pricing. |
+| `AUCTION_HOUSE_SHOW`, `AUCTION_HOUSE_CLOSED`, `AUCTION_ITEM_LIST_UPDATE`, `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED`, `AUCTION_HOUSE_BROWSE_RESULTS_ADDED`, `REPLICATE_ITEM_LIST_UPDATE` | `Gathering\AuctionScan.lua` frame | Add/drive/stop auction scan UI and cached pricing. Browse results drive the browse scan; the other two drive the older full-scan modes. |
 | `PLAYER_ENTERING_WORLD`, `ZONE_CHANGED_NEW_AREA` | `Gathering\Competition.lua` frame | Initialize/roll zone competition tracking. |
 | `PLAYER_TARGET_CHANGED`, `UPDATE_MOUSEOVER_UNIT`, `PLAYER_ENTERING_WORLD`, `ZONE_CHANGED_NEW_AREA` | `UI\MiniBar.lua` layer frame | Refresh layer-related minimized-bar data. |
 | `PLAYER_REGEN_ENABLED`, `PLAYER_LOGOUT`, `DISPLAY_SIZE_CHANGED` | `UI\BarDock.lua` frame | Safe bar-dock restoration/position synchronization. |
@@ -66,7 +66,7 @@ Frames are often created dynamically by builders; exact anonymous frame counts d
 | Name disguise safety refresh | `OnUpdate` assigned only while enabled and not standalone, plus event/hook refreshes | Safety net for text/UI regions; source comments explicitly avoid an idle loop while disabled. |
 | Unit tooltip watcher | 0.1s threshold, only while unit tooltip is shown | Checks same GUID / cursor departure and hides after `tipSecs`. |
 | XP tickers | 2s and 3s in MiniXP module | Update rates/goal-related state while that optional code is loaded; profile exact work and disabled behavior before redesign. |
-| Guild roster ticker | 60s when roster APIs exist and notifier code initializes | Refreshes roster information; popup animations and hides use short `C_Timer.After` callbacks. |
+| Guild roster ticker | 60s only while the notifier setting is enabled and roster APIs exist | Starts with the notifier, is cancelled when the setting is disabled, and rechecks the setting before delayed startup; popup animations and hides use short `C_Timer.After` callbacks. |
 | Import coroutines | Frame `OnUpdate` only while import is active | Yields during large imports and removes update script on completion/error. |
 | Name/bag refresh delays | `C_Timer.After` on UI changes and selected delayed searches | One-shot retries for frame/bag discovery and text refresh; do not form permanent polling. |
 | Core login delays | 4s skill init; 3s auto-nearest waypoint; short one-shots | Allow client skill/bag/map state to settle before optional initialization. |

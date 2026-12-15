@@ -11,6 +11,10 @@ end
 local function Follow(on)
     local db = GatherTimesDB
     local names = _G.GatherTimesNameDisguise
+    if on and not names and GT.LoadModule then
+        GT.LoadModule("names", true)
+        names = _G.GatherTimesNameDisguise
+    end
     if db and names and names.SetEnabled and names.IsEnabled then
         if on then
             if db.privacyNamesPrev == nil then db.privacyNamesPrev = names.IsEnabled() and 1 or 0 end

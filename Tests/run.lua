@@ -76,6 +76,52 @@ loadAddonFile(root .. "Gathering\\Loot.lua")
 loadAddonFile(root .. "Gathering\\Import.lua")
 loadAddonFile(root .. "Locales\\Locales.lua")
 
+test("realm name falls back to normalized name when the display name is blank", function()
+    local oldRealm, oldNormalized = _G.GetRealmName, _G.GetNormalizedRealmName
+    _G.GetRealmName = function() return "" end
+    _G.GetNormalizedRealmName = function() return "ForeverRealm" end
+    local ok, err = pcall(function()
+        assertTrue(GT.RealmName() == "ForeverRealm")
+    end)
+    _G.GetRealmName, _G.GetNormalizedRealmName = oldRealm, oldNormalized
+    if not ok then error(err) end
+end)
+
+test("realm name falls back to player info when realm APIs are blank", function()
+    local oldRealm, oldNormalized = _G.GetRealmName, _G.GetNormalizedRealmName
+    local oldGUID, oldPlayerInfo = _G.UnitGUID, _G.GetPlayerInfoByGUID
+    _G.GetRealmName = function() return "" end
+    _G.GetNormalizedRealmName = function() return "" end
+    _G.UnitGUID = function(unit) return unit == "player" and "Player-1-ABC" end
+    _G.GetPlayerInfoByGUID = function()
+        return "Warrior", "WARRIOR", "Human", "Human", 2, "Tester", "ForeverRealm"
+    end
+    local ok, err = pcall(function()
+        assertTrue(GT.RealmName() == "ForeverRealm")
+    end)
+    _G.GetRealmName, _G.GetNormalizedRealmName = oldRealm, oldNormalized
+    _G.UnitGUID, _G.GetPlayerInfoByGUID = oldGUID, oldPlayerInfo
+    if not ok then error(err) end
+end)
+
+test("server label stays visible on Forever when realm APIs are unavailable", function()
+    local oldRealm, oldNormalized = _G.GetRealmName, _G.GetNormalizedRealmName
+    local oldGUID, oldPlayerInfo = _G.UnitGUID, _G.GetPlayerInfoByGUID
+    local oldFlavor = GT.flavor
+    _G.GetRealmName = function() return "" end
+    _G.GetNormalizedRealmName = function() return "" end
+    _G.UnitGUID = function() return nil end
+    _G.GetPlayerInfoByGUID = nil
+    GT.flavor = "forever"
+    local ok, err = pcall(function()
+        assertTrue(GT.ServerLabel() == "WoW Forever")
+    end)
+    _G.GetRealmName, _G.GetNormalizedRealmName = oldRealm, oldNormalized
+    _G.UnitGUID, _G.GetPlayerInfoByGUID = oldGUID, oldPlayerInfo
+    GT.flavor = oldFlavor
+    if not ok then error(err) end
+end)
+
 
 test("finite numbers reject NaN and infinity", function()
     assertTrue(not GT.IsFiniteNumber(0/0))
@@ -115,7 +161,12 @@ end)
 
 test("spawn counter is normalized", function()
     GatherTimesDB._spawnNext = "broken"
-    GatherTimesDB._spawns = {}
+    GatherTimesDB._spawns = {
+        peacebloom = {
+            { sid = 40, mapID = 85, x = 0.4, y = 0.4, hits = 0, imported = true },
+            { sid = 41, mapID = 85, x = 0.5, y = 0.5, hits = 0 },
+        },
+    }
     GatherTimesDB.peacebloom = {}
     for _, key in ipairs(GT.order) do
         GatherTimesDB[key] = GatherTimesDB[key] or {}
@@ -124,6 +175,10 @@ test("spawn counter is normalized", function()
     GT.SanitizeDB()
     assertTrue(GatherTimesDB._spawnNext >= 1)
     assertTrue(GatherTimesDB._spawnNext == math.floor(GatherTimesDB._spawnNext))
+    assertTrue(GT.spawns.peacebloom[1].hits == 0 and GT.spawns.peacebloom[1].imported,
+        "unvisited imported spots should remain unverified after sanitizing saved data")
+    assertTrue(GT.spawns.peacebloom[2].hits == 1,
+        "learned spots should retain at least one observation")
 end)
 
 test("malformed session entries are cleaned", function()
@@ -217,6 +272,68 @@ test("timer changes invalidate group and pin caches", function()
     assertTrue(GT.groupTimersDirty)
     assertTrue(invalidations == 1)
     GT.InvalidateSpawnPins = nil
+end)
+
+test("spawn confidence distinguishes unvisited, learning and confirmed spots", function()
+    local confidence, visits = GT.SpawnConfidence({ imported = true, hits = 1 })
+    assertTrue(confidence == "unverified" and visits == 0)
+    confidence, visits = GT.SpawnConfidence({ hits = 2 })
+    assertTrue(confidence == "learning" and visits == 2)
+    confidence, visits = GT.SpawnConfidence({ hits = 4, lootTime = 100 })
+    assertTrue(confidence == "established" and visits == 4)
+    confidence, visits = GT.SpawnConfidence({ hits = 6, lootTime = 100 })
+    assertTrue(confidence == "confirmed" and visits == 6)
+end)
+
+test("route confirmed-only option excludes low-confidence timer spots", function()
+    local key = "peacebloom"
+    local cfg = GT.cfg()
+    local fields = { "groupMode", "routeConfirmedOnly", "routeOnlyReady", "routeItem", "routeDrawMap",
+        "routeAutoArrow", "routeRange", "routeMaxNodes", "routeLowStock", "routeTimeWindow", "speed", "zoneOnly" }
+    local oldCfg = {}
+    for _, field in ipairs(fields) do oldCfg[field] = cfg[field] end
+    local oldTimers, oldMap, oldDistance, oldEnabled = GatherTimesDB[key], C_Map, GT.GetDistance, GT.IsEnabled
+    local oldPrint, oldClearTomTom, oldTarget = GT.cprint, GT.UI.ClearTomTom, GT.routeTarget
+    local ids = { 901001, 901002, 901003 }
+    local oldSpawns = {}
+    for _, sid in ipairs(ids) do oldSpawns[sid] = GT.spawnBySid[sid] end
+    local ok, err = pcall(function()
+        local spots = {
+            { sid = ids[1], mapID = 85, x = 0.4, y = 0.4, hits = 6, lootTime = 900 },
+            { sid = ids[2], mapID = 85, x = 0.5, y = 0.5, hits = 2, lootTime = 900 },
+            { sid = ids[3], mapID = 85, x = 0.6, y = 0.6, hits = 7, lootTime = 900 },
+        }
+        for i, sp in ipairs(spots) do
+            GT.spawnBySid[sp.sid] = sp
+            spots[i] = { sid = sp.sid, mapID = 85, x = sp.x, y = sp.y, time = 900, _left = 0 }
+        end
+        GatherTimesDB[key] = spots
+        C_Map = { GetBestMapForUnit = function() return 85 end }
+        GT.GetDistance = function() return 20 end
+        GT.IsEnabled = function() return true end
+        GT.cprint = function() end
+        GT.UI.ClearTomTom = function() end
+        cfg.groupMode, cfg.routeConfirmedOnly, cfg.routeOnlyReady = false, true, true
+        cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoArrow = key, false, false
+        cfg.routeRange, cfg.routeMaxNodes, cfg.routeLowStock = 500, 10, false
+        cfg.routeTimeWindow, cfg.speed, cfg.zoneOnly = 600, 11, true
+
+        GT.UI.RouteOptimizer:Plan()
+        local guidance = GT.RouteOptimizerGuidance()
+        assertTrue(guidance and guidance.total == 2,
+            "confirmed-only route should omit the learning spot")
+        cfg.routeConfirmedOnly = false
+        GT.UI.RouteOptimizer:Plan()
+        guidance = GT.RouteOptimizerGuidance()
+        assertTrue(guidance and guidance.total == 3,
+            "turning off the filter should restore all eligible spots")
+        GT.UI.RouteOptimizer:Clear()
+    end)
+    for _, field in ipairs(fields) do cfg[field] = oldCfg[field] end
+    GatherTimesDB[key], C_Map, GT.GetDistance, GT.IsEnabled = oldTimers, oldMap, oldDistance, oldEnabled
+    GT.cprint, GT.UI.ClearTomTom, GT.routeTarget = oldPrint, oldClearTomTom, oldTarget
+    for _, sid in ipairs(ids) do GT.spawnBySid[sid] = oldSpawns[sid] end
+    assertTrue(ok, tostring(err))
 end)
 
 test("spawn coordinate refinement invalidates cached groups", function()
@@ -518,6 +635,128 @@ test("random-name module loads when only group-name hiding is enabled", function
     assertTrue(ok, tostring(err))
 end)
 
+test("privacy activation loads random-name module on demand", function()
+    local oldCreateFrame, oldBag, oldNames = CreateFrame, _G.GTBagAPI, _G.GatherTimesNameDisguise
+    local oldLoadModule, oldPrivacyOn = GT.LoadModule, GT.PrivacyOn
+    local oldPrevious = GatherTimesDB.privacyNamesPrev
+    local callback, enabled, loads, frame
+    local ok, err = pcall(function()
+        GatherTimesDB.privacyNamesPrev = nil
+        _G.GatherTimesNameDisguise = nil
+        CreateFrame = function()
+            frame = {}
+            function frame:RegisterEvent() end
+            function frame:SetScript(name, fn) self[name] = fn end
+            return frame
+        end
+        _G.GTBagAPI = {
+            RegisterPrivacyCallback = function(fn) callback = fn end,
+            IsPrivacyOn = function() return true end,
+        }
+        GT.LoadModule = function(key, quiet)
+            assertTrue(key == "names" and quiet == true)
+            loads = (loads or 0) + 1
+            _G.GatherTimesNameDisguise = {
+                IsEnabled = function() return enabled == true end,
+                SetEnabled = function(value) enabled = value end,
+            }
+            return true
+        end
+        loadAddonFile(root .. "Core\\Privacy.lua")
+        frame.OnEvent(frame, "PLAYER_LOGIN")
+        assertTrue(type(callback) == "function", "privacy callback should be registered")
+        assertTrue(loads == 1 and enabled == true, "privacy should load and enable Random Name")
+        assertTrue(GatherTimesDB.privacyNamesPrev == 0, "the previous disguise state should be saved")
+        callback(false)
+        assertTrue(enabled == false and GatherTimesDB.privacyNamesPrev == nil,
+            "turning privacy off should restore the prior disguise state")
+    end)
+    CreateFrame, _G.GTBagAPI, _G.GatherTimesNameDisguise = oldCreateFrame, oldBag, oldNames
+    GT.LoadModule, GT.PrivacyOn = oldLoadModule, oldPrivacyOn
+    GatherTimesDB.privacyNamesPrev = oldPrevious
+    assertTrue(ok, tostring(err))
+end)
+
+test("wanted module load failures are recorded once without startup chat", function()
+    local oldAddons, oldIsLoaded, oldLoad, oldCfg, oldSlash = C_AddOns, IsAddOnLoaded, LoadAddOn, GT.cfg, SlashCmdList
+    local oldModules, oldReport = GatherTimesDB._ui.modules, GT.ReportError
+    local reports = {}
+    local ok, err = pcall(function()
+        C_AddOns = {
+            IsAddOnLoaded = function() return false end,
+            LoadAddOn = function() return nil, "MISSING" end,
+        }
+        IsAddOnLoaded, LoadAddOn = nil, nil
+        SlashCmdList = {}
+        GatherTimesDB._ui.modules = { names = false, notifier = false, whisper = false, tips = false }
+        GT.cfg = function() return { miniShowXP = true } end
+        GT.ReportError = function(where, detail, quiet)
+            reports[#reports + 1] = { where = where, detail = detail, quiet = quiet }
+        end
+        loadAddonFile(root .. "Core\\Modules.lua")
+        GT.LoadWantedModules("early")
+        assertTrue(#reports == 1, "the failed wanted module should be reported once")
+        assertTrue(reports[1].where == "module xp")
+        assertTrue(reports[1].detail:find("MISSING", 1, true) ~= nil)
+        assertTrue(reports[1].quiet == true, "startup failure should be recorded without chat spam")
+        GT.LoadWantedModules("early")
+        assertTrue(#reports == 1, "a failed module must not be retried on every startup pass")
+    end)
+    C_AddOns, IsAddOnLoaded, LoadAddOn, GT.cfg, SlashCmdList = oldAddons, oldIsLoaded, oldLoad, oldCfg, oldSlash
+    GatherTimesDB._ui.modules, GT.ReportError = oldModules, oldReport
+    assertTrue(ok, tostring(err))
+end)
+
+test("notifier roster ticker follows its enabled setting", function()
+    local oldGlobal, oldTimer, oldGuildInfo = _G.GatherTimesAddon, C_Timer, C_GuildInfo
+    local oldCfg, oldTicker = GT.cfg, GT.rosterTicker
+    local oldStart, oldStop = GT.StartGuildRosterTicker, GT.StopGuildRosterTicker
+    local enabled, created, cancelled = false, 0, 0
+    local delayed = {}
+    local ok, err = pcall(function()
+        _G.GatherTimesAddon = GT
+        C_GuildInfo = { GuildRoster = function() end }
+        C_Timer = {
+            After = function(_, fn) delayed[#delayed + 1] = fn end,
+            NewTicker = function()
+                created = created + 1
+                return { Cancel = function() cancelled = cancelled + 1 end }
+            end,
+        }
+        GT.cfg = function() return { guildOnline = enabled } end
+        GT.rosterTicker = nil
+        loadAddonFile(root .. "..\\GatherTimes_Notifier\\GuildPopup.lua")
+
+        delayed[1]()
+        assertTrue(created == 0, "delayed startup must not start a disabled notifier")
+        enabled = true
+        GT.StartGuildRosterTicker()
+        assertTrue(created == 1 and GT.rosterTicker ~= nil)
+        enabled = false
+        GT.StopGuildRosterTicker()
+        assertTrue(cancelled == 1 and GT.rosterTicker == nil)
+        GT.StartGuildRosterTicker()
+        assertTrue(created == 1, "the ticker must stay stopped while the notifier is disabled")
+    end)
+    _G.GatherTimesAddon, C_Timer, C_GuildInfo = oldGlobal, oldTimer, oldGuildInfo
+    GT.cfg, GT.rosterTicker = oldCfg, oldTicker
+    GT.StartGuildRosterTicker, GT.StopGuildRosterTicker = oldStart, oldStop
+    assertTrue(ok, tostring(err))
+end)
+
+test("quiet error reporting logs without printing", function()
+    local oldCprint = GT.cprint
+    local before, printed = #GT.errLog, false
+    local ok, err = pcall(function()
+        GT.cprint = function() printed = true end
+        GT.ReportError("test module", "missing", true)
+        assertTrue(#GT.errLog == before + 1, "quiet errors should remain in the debug report")
+        assertTrue(not printed, "quiet errors should not print to chat")
+    end)
+    GT.cprint = oldCprint
+    assertTrue(ok, tostring(err))
+end)
+
 test("configuration panels are built on first open and then reused", function()
     local oldCreateFrame = CreateFrame
     local builds, ok, err = 0
@@ -593,6 +832,456 @@ test("locale tables load and audit safely", function()
     for _, row in ipairs(coverage) do
         assertTrue(row.total > 0 and row.coverage >= 0 and row.coverage <= 100)
     end
+end)
+
+test("auction scan search returns matching item names and last-scan prices", function()
+    local oldCreateFrame, oldTooltip, oldItemTooltip = CreateFrame, GameTooltip, ItemRefTooltip
+    local oldUIParent = UIParent
+    local oldProcessor, oldEnum, oldAuctionFrame, oldItemAPI = TooltipDataProcessor, Enum, AuctionFrame, C_Item
+    local oldTimer, oldQuery, oldCanQuery = C_Timer, QueryAuctionItems, CanSendAuctionQuery
+    local oldAuctionCount, oldAuctionInfo, oldAuctionClose = GetNumAuctionItems, GetAuctionItemInfo, AuctionFrameCloseButton
+    local oldPrices = GatherTimesDB.ahPrices
+    local oldScanPrice, oldScanSearch, oldAddScanPrice = GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice
+    local oldPrint = GT.cprint
+    local ok, err = pcall(function()
+        local frames = {}
+        CreateFrame = function()
+            local frame = { scripts = {} }
+            function frame:Hide() self.shown = false end
+            function frame:Show() self.shown = true end
+            function frame:SetScript(name, fn) self.scripts[name] = fn end
+            function frame:RegisterEvent() end
+            function frame:SetSize() end
+            function frame:SetPoint(...) self.point = { ... } end
+            function frame:ClearAllPoints() self.point = nil end
+            function frame:SetFrameStrata() end
+            function frame:CreateFontString()
+                return {
+                    SetText = function() end,
+                    SetPoint = function() end,
+                    ClearAllPoints = function() end,
+                    SetJustifyH = function() end,
+                }
+            end
+            function frame:SetText(text) self.text = text end
+            function frame:Enable() end
+            function frame:Disable() end
+            function frame:Show() self.shown = true end
+            function frame:Hide() self.shown = false end
+            frames[#frames + 1] = frame
+            return frame
+        end
+        GameTooltip = { HookScript = function() end }
+        ItemRefTooltip, TooltipDataProcessor, Enum, AuctionFrame = nil, nil, nil, nil
+            UIParent = {}
+        AuctionFrame = {
+                IsShown = function() return true end,
+            CreateFontString = function()
+                return {
+                    SetText = function() end,
+                    SetPoint = function() end,
+                    SetJustifyH = function() end,
+                }
+            end,
+        }
+        AuctionFrameCloseButton = nil
+        C_Timer = nil
+        CanSendAuctionQuery = function() return true, true end
+        QueryAuctionItems = function() end
+        GetNumAuctionItems = function() return 2 end
+        GetAuctionItemInfo = function(_, index)
+            if index == 1 then
+                return "Wool Cloth", nil, 2, nil, nil, nil, nil, nil, nil, 500,
+                    nil, nil, nil, nil, nil, nil, 303, true
+            end
+            return "Wool Cloth", nil, 1, nil, nil, nil, nil, nil, nil, 200,
+                nil, nil, nil, nil, nil, nil, 303, true
+        end
+        GT.cprint = function() end
+        C_Item = { GetItemNameByID = function(id) return id == 303 and "Wool Cloth" end }
+        local realm = GT.RealmName()
+        GatherTimesDB.ahPrices = {
+            [realm] = {
+                t = 900,
+                p = { [101] = 900, [202] = 250, [303] = 700 },
+                names = { [101] = "Linen Cloth", [202] = "Heavy Linen Bandage" },
+            },
+        }
+        loadAddonFile(root .. "Gathering\\AuctionScan.lua")
+
+        local rows, count = GT.ScanSearch("linen", 1)
+        assertTrue(count == 2 and #rows == 1, "the result count should include matches beyond the display limit")
+        assertTrue(rows[1].id == 202 and rows[1].name == "Heavy Linen Bandage")
+        assertTrue(rows[1].price == 250 and rows[1].t == 900, "rows should carry last-scan unit price and time")
+
+        rows, count = GT.ScanSearch("heavy bandage", 10)
+        assertTrue(count == 1 and rows[1].id == 202, "every search word should match the item name")
+        rows, count = GT.ScanSearch("wool", 10)
+        assertTrue(count == 1 and rows[1].name == "Wool Cloth", "uncached legacy names should use the item API")
+        assertTrue(GatherTimesDB.ahPrices[realm].names[303] == "Wool Cloth", "resolved legacy names should be cached")
+        rows, count = GT.ScanSearch("  ", 10)
+        assertTrue(count == 0 and #rows == 0, "blank searches should not list the whole scan")
+
+        local eventFrame, button
+        for _, frame in ipairs(frames) do
+            if frame.scripts.OnEvent then eventFrame = frame end
+            if frame.scripts.OnClick then button = frame end
+        end
+        assertTrue(eventFrame, "the auction event frame should be installed")
+        eventFrame.scripts.OnEvent(eventFrame, "AUCTION_HOUSE_SHOW")
+        assertTrue(button and button.scripts.OnClick, "the GT Scan button should be built")
+        button.scripts.OnClick(button)
+        eventFrame.scripts.OnEvent(eventFrame, "AUCTION_ITEM_LIST_UPDATE")
+        assertTrue(frames[1].scripts.OnUpdate, "auction results should be processed")
+        frames[1].scripts.OnUpdate(frames[1])
+        local scan = GatherTimesDB.ahPrices[realm]
+        assertTrue(scan.names[303] == "Wool Cloth", "full scans should persist item names with prices")
+        assertTrue(scan.sellers == nil, "full scans should no longer persist seller names")
+        rows, count = GT.ScanSearch("wool", 10)
+        assertTrue(count == 1 and rows[1].price == 200,
+            "search should return the cheapest listing's price")
+    end)
+    CreateFrame, GameTooltip, ItemRefTooltip = oldCreateFrame, oldTooltip, oldItemTooltip
+    UIParent = oldUIParent
+    TooltipDataProcessor, Enum, AuctionFrame, C_Item = oldProcessor, oldEnum, oldAuctionFrame, oldItemAPI
+    C_Timer, QueryAuctionItems, CanSendAuctionQuery = oldTimer, oldQuery, oldCanQuery
+    GetNumAuctionItems, GetAuctionItemInfo, AuctionFrameCloseButton = oldAuctionCount, oldAuctionInfo, oldAuctionClose
+    GatherTimesDB.ahPrices = oldPrices
+    GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice = oldScanPrice, oldScanSearch, oldAddScanPrice
+    GT.cprint = oldPrint
+    assertTrue(ok, tostring(err))
+end)
+
+test("auction scan button and full scan work with the modern auction house API", function()
+    local oldCreateFrame, oldTooltip, oldProcessor, oldEnum = CreateFrame, GameTooltip, TooltipDataProcessor, Enum
+    local oldUIParent = UIParent
+    local oldAHFrame, oldAuctionFrame, oldClose = AuctionHouseFrame, AuctionFrame, AuctionHouseFrameCloseButton
+    local oldAuctionAPI, oldPrices = C_AuctionHouse, GatherTimesDB.ahPrices
+    local oldQuery, oldAuctionCount, oldAuctionInfo, oldAuctionLink =
+        QueryAuctionItems, GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemLink
+    local oldTimer, oldPrint, oldReport = C_Timer, GT.cprint, GT.ReportError
+    local oldScanPrice, oldScanSearch, oldAddScanPrice = GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice
+    local ok, err = pcall(function()
+        local frames, replicated, ready, reject = {}, false, false, false
+        CreateFrame = function(_, _, parent)
+            local frame = { scripts = {}, parent = parent }
+            function frame:Hide() self.shown = false end
+            function frame:Show() self.shown = true end
+            function frame:SetScript(name, fn) self.scripts[name] = fn end
+            function frame:RegisterEvent() end
+            function frame:SetSize() end
+            function frame:SetPoint(...) self.point = { ... } end
+            function frame:ClearAllPoints() self.point = nil end
+            function frame:SetFrameStrata() end
+            function frame:CreateFontString()
+                return {
+                    SetText = function() end,
+                    SetPoint = function() end,
+                    ClearAllPoints = function() end,
+                    SetJustifyH = function() end,
+                }
+            end
+            function frame:SetText(text) self.text = text end
+            function frame:Enable() end
+            function frame:Disable() end
+            function frame:Show() self.shown = true end
+            function frame:Hide() self.shown = false end
+            frames[#frames + 1] = frame
+            return frame
+        end
+        GameTooltip = { HookScript = function() end }
+        UIParent = {}
+        TooltipDataProcessor, Enum = nil, nil
+        AuctionFrame, AuctionFrameCloseButton, AuctionHouseFrameCloseButton, AuctionHouseFrame = nil, nil, nil, nil
+        local auctionHouseFrame = {
+            IsShown = function() return true end,
+            CreateFontString = function()
+                return {
+                    SetText = function() end,
+                    SetPoint = function() end,
+                    SetJustifyH = function() end,
+                }
+            end,
+        }
+        C_Timer = nil
+        QueryAuctionItems, GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemLink = nil, nil, nil, nil
+        C_AuctionHouse = {
+            IsThrottledMessageSystemReady = function() return ready end,
+            ReplicateItems = function()
+                if reject then return false end
+                replicated = true
+            end,
+            GetNumReplicateItems = function() return 2 end,
+            GetReplicateItemInfo = function(index)
+                if index == 0 then
+                    return "Runecloth", nil, 2, nil, nil, nil, nil, nil, nil, 40000,
+                        nil, nil, nil, nil, nil, nil, 300
+                end
+                return "Runecloth", nil, 1, nil, nil, nil, nil, nil, nil, 15000,
+                    nil, nil, nil, nil, nil, nil, 300
+            end,
+            GetReplicateItemLink = function() return "|Hitem:300::::::::|h[Runecloth]|h" end,
+        }
+        GatherTimesDB.ahPrices = {}
+        GT.cprint = function() end
+        GT.ReportError = function() end
+        loadAddonFile(root .. "Gathering\\AuctionScan.lua")
+        local eventFrame
+        for _, frame in ipairs(frames) do
+            if frame.scripts.OnEvent then eventFrame = frame end
+        end
+        assertTrue(eventFrame, "the auction event frame should be installed")
+        AuctionHouseFrame = auctionHouseFrame
+        eventFrame.scripts.OnEvent(eventFrame, "ADDON_LOADED", "Blizzard_AuctionHouse")
+        local button
+        for _, frame in ipairs(frames) do
+            if frame.scripts.OnClick then button = frame end
+        end
+        assertTrue(button and button.scripts.OnClick, "the GT Scan button should be built")
+        assertTrue(button.parent == UIParent, "the button should remain visible independently of AH frame parenting")
+        assertTrue(button.point and button.point[2] == AuctionHouseFrame,
+            "the button should anchor to the late-loaded auction house")
+        button.scripts.OnClick(button)
+        assertTrue(not replicated, "a busy auction-house throttle should prevent a request")
+        assertTrue(not GatherTimesDB.ahPrices[GT.RealmName()],
+            "a throttled request must not consume the saved scan cooldown")
+        ready = true
+        reject = true
+        button.scripts.OnClick(button)
+        assertTrue(not GatherTimesDB.ahPrices[GT.RealmName()],
+            "a rejected request must not consume the saved scan cooldown")
+        reject = false
+        button.scripts.OnClick(button)
+        assertTrue(replicated, "the modern full-scan API should be requested")
+        eventFrame.scripts.OnEvent(eventFrame, "REPLICATE_ITEM_LIST_UPDATE")
+        assertTrue(frames[1].scripts.OnUpdate, "replicated results should be processed")
+        frames[1].scripts.OnUpdate(frames[1])
+        local scan = GatherTimesDB.ahPrices[GT.RealmName()]
+        assertTrue(scan and scan.p[300] == 15000, "the cheapest replicated unit price should be saved")
+        assertTrue(scan.names[300] == "Runecloth", "replicated item names should be saved")
+    end)
+    CreateFrame, GameTooltip, TooltipDataProcessor, Enum = oldCreateFrame, oldTooltip, oldProcessor, oldEnum
+    UIParent = oldUIParent
+    AuctionHouseFrame, AuctionFrame, AuctionHouseFrameCloseButton = oldAHFrame, oldAuctionFrame, oldClose
+    C_AuctionHouse, GatherTimesDB.ahPrices = oldAuctionAPI, oldPrices
+    QueryAuctionItems, GetNumAuctionItems = oldQuery, oldAuctionCount
+    GetAuctionItemInfo, GetAuctionItemLink = oldAuctionInfo, oldAuctionLink
+    C_Timer, GT.cprint, GT.ReportError = oldTimer, oldPrint, oldReport
+    GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice = oldScanPrice, oldScanSearch, oldAddScanPrice
+    assertTrue(ok, tostring(err))
+end)
+
+test("Mini XP uses the session rate until a full rolling window is available", function()
+    local oldCreateFrame, oldTimer, oldGetTime, oldTime = CreateFrame, C_Timer, GetTime, time
+    local oldUnitXP, oldUnitXPMax, oldUnitLevel = UnitXP, UnitXPMax, UnitLevel
+    local oldMaxLevel, oldAtMax, oldUnitName = GetMaxPlayerLevel, IsPlayerAtEffectiveMaxLevel, UnitName
+    local oldRealm, oldClass, oldExists, oldDead = GetRealmName, UnitClass, UnitExists, UnitIsDead
+    local oldExhaustion, oldZone, oldRealZone = GetXPExhaustion, GetZoneText, GetRealZoneText
+    local oldCfg, oldXP, oldBar = GT.cfg, GT.MiniXP, GT.bar
+    local oldAddon = _G.GatherTimesAddon
+    local ok, err = pcall(function()
+        local now, frames = 1000, {}
+        CreateFrame = function()
+            local f = { scripts = {} }
+            function f:RegisterEvent() end
+            function f:SetScript(name, fn) self.scripts[name] = fn end
+            frames[#frames + 1] = f
+            return f
+        end
+        C_Timer = {
+            After = function() end,
+            NewTicker = function() return {} end,
+        }
+        GetTime = function() return now end
+        time = function() return 1000 end
+        UnitXP = function() return 500 end
+        UnitXPMax = function() return 1000 end
+        UnitLevel = function() return 10 end
+        GetMaxPlayerLevel = function() return 60 end
+        IsPlayerAtEffectiveMaxLevel = function() return false end
+        UnitName = function(unit) return unit == "player" and "Tester" end
+        GetRealmName = function() return "Test Realm" end
+        UnitClass = function() return "Mage", "MAGE" end
+        UnitExists = function() return false end
+        UnitIsDead = function() return false end
+        GetXPExhaustion = function() return 0 end
+        GetZoneText = function() return "Test Zone" end
+        GetRealZoneText = function() return "Test Zone" end
+        _G.GatherTimesAddon = GT
+        GT.cfg = function()
+            return {
+                miniXPIdle = false, miniXPRate = true, miniXPHero = false,
+                miniXPRested = false, miniXPGold = false, miniXPPet = false,
+                miniXPLevelIn = false,
+                xpLive = {
+                    ["Tester-Test Realm"] = { t = 1000, dur = 3600, xp = 36000 },
+                },
+            }
+        end
+        GT.bar = nil
+        loadAddonFile(root .. "..\\GatherTimes_XP\\MiniXP.lua")
+        assertTrue(frames[1] and frames[1].scripts.OnEvent, "Mini XP should install its event frame")
+        frames[1].scripts.OnEvent(frames[1], "PLAYER_ENTERING_WORLD")
+        now = 1040
+        local line = GT.MiniXP.LineText()
+        assertTrue(line:find("35.6k XP/hr", 1, true) ~= nil,
+            "a restored session should not report zero before the rolling window is established: " .. line)
+    end)
+    CreateFrame, C_Timer, GetTime, time = oldCreateFrame, oldTimer, oldGetTime, oldTime
+    UnitXP, UnitXPMax, UnitLevel = oldUnitXP, oldUnitXPMax, oldUnitLevel
+    GetMaxPlayerLevel, IsPlayerAtEffectiveMaxLevel, UnitName = oldMaxLevel, oldAtMax, oldUnitName
+    GetRealmName, UnitClass, UnitExists, UnitIsDead = oldRealm, oldClass, oldExists, oldDead
+    GetXPExhaustion, GetZoneText, GetRealZoneText = oldExhaustion, oldZone, oldRealZone
+    GT.cfg, GT.MiniXP, GT.bar = oldCfg, oldXP, oldBar
+    _G.GatherTimesAddon = oldAddon
+    assertTrue(ok, tostring(err))
+end)
+
+test("unit tooltip timer stops tracking when another tooltip replaces the unit", function()
+    local oldCreateFrame, oldTooltip, oldUIParent, oldWorldFrame = CreateFrame, GameTooltip, UIParent, WorldFrame
+    local oldUnitGUID, oldGetTime, oldCfg = UnitGUID, GetTime, GT.cfg
+    local oldSlash, oldCommands = SLASH_GTTIPS1, SlashCmdList
+    local oldAddon = _G.GatherTimesAddon
+    local ok, err = pcall(function()
+        local now, watcher, unitHandler, owner, unit, shown = 1000
+        UIParent, WorldFrame = {}, {}
+        local itemOwner = {}
+        CreateFrame = function()
+            watcher = { scripts = {} }
+            function watcher:SetScript(name, fn) self.scripts[name] = fn end
+            function watcher:Hide() self.shown = false end
+            function watcher:Show() self.shown = true end
+            return watcher
+        end
+        GameTooltip = { hooks = {} }
+        function GameTooltip:HookScript(name, fn) self.hooks[name] = fn end
+        function GameTooltip:GetOwner() return owner end
+        function GameTooltip:GetUnit() return "Creature", unit end
+        function GameTooltip:IsShown() return shown end
+        function GameTooltip:Hide()
+            shown = false
+            if self.hooks.OnHide then self.hooks.OnHide() end
+        end
+        UnitGUID = function(token) return (token == "mouseover" or token == "target") and "unit-guid" or nil end
+        GetTime = function() return now end
+        GT.cfg = function() return { tipSecs = 1 } end
+        _G.GatherTimesAddon = GT
+        SlashCmdList = {}
+        loadAddonFile(root .. "..\\GTTips\\GTTips.lua")
+        unit = "mouseover"
+        owner, shown = WorldFrame, true
+        unitHandler = GameTooltip.hooks.OnTooltipSetUnit
+        assertTrue(type(unitHandler) == "function" and watcher.scripts.OnUpdate)
+        unitHandler(GameTooltip)
+        owner, unit = itemOwner, nil
+        watcher.scripts.OnUpdate(watcher, 0.1)
+        now = 1002
+        watcher.scripts.OnUpdate(watcher, 0.1)
+        assertTrue(shown, "the timer must not hide a different tooltip")
+    end)
+    CreateFrame, GameTooltip, UIParent, WorldFrame = oldCreateFrame, oldTooltip, oldUIParent, oldWorldFrame
+    UnitGUID, GetTime, GT.cfg = oldUnitGUID, oldGetTime, oldCfg
+    SLASH_GTTIPS1, SlashCmdList = oldSlash, oldCommands
+    _G.GatherTimesAddon = oldAddon
+    assertTrue(ok, tostring(err))
+end)
+
+test("Eagle view fallback is cleared when entering the world", function()
+    local oldHUD, oldAddon, oldClass = GT.HUD, _G.GatherTimesAddon, UnitClass
+    local oldChannel, oldTime, oldTimer, oldAuras = UnitChannelInfo, GetTime, C_Timer, C_UnitAuras
+    local ok, err = pcall(function()
+        local now = 1000
+        GT.HUD = {
+            S = { active = false },
+            I = {},
+            db = {},
+            EAGLE_SIZE_STEPS = { 1, 1.5, 0.65 },
+            Clamp = function(value, min, max) return math.max(min, math.min(max, value)) end,
+            CheckAutoGather = function() end,
+            Tracking = { Refresh = function() end },
+        }
+        _G.GatherTimesAddon = GT
+        UnitClass = function() return "Hunter", "HUNTER" end
+        UnitChannelInfo = function() return nil end
+        GetTime = function() return now end
+        C_UnitAuras = nil
+        C_Timer = { After = function() end }
+        loadAddonFile(root .. "..\\GatherTimes_Eagle\\HUDEagle.lua")
+        GT.HUD.EagleCheck = function() end
+        loadAddonFile(root .. "HUD\\HUDLifecycle.lua")
+        GT.HUD.EagleCast(6197)
+        assertTrue(GT.HUD.EagleEyeActive(), "the cast fallback should recognize a remote view")
+        GT.HUD.OnEvent("PLAYER_ENTERING_WORLD", false, false)
+        assertTrue(not GT.HUD.EagleEyeActive(),
+            "a loading-screen transition must not leave the remote-view fallback active")
+    end)
+    GT.HUD, _G.GatherTimesAddon = oldHUD, oldAddon
+    UnitClass, UnitChannelInfo, GetTime, C_Timer, C_UnitAuras = oldClass, oldChannel, oldTime, oldTimer, oldAuras
+    assertTrue(ok, tostring(err))
+end)
+
+test("pulse alignment crosshairs share the pin center and can be toggled", function()
+    local oldHUD, oldCreateFrame, oldCol = GT.HUD, CreateFrame, GT.Col
+    local ok, err = pcall(function()
+        local active = true
+        local driver = { scripts = {} }
+        function driver:SetScript(name, fn) self.scripts[name] = fn end
+        CreateFrame = function() return driver end
+        GT.HUD = {
+            db = { nodeDots = false, ringUnit = "yd", ringYd = 0 },
+            IsActive = function() return active end,
+            PerfLevel = function() return 0 end,
+            TrackedKinds = function() return {} end,
+        }
+        GT.Col = function() return { 0, 1, 0 } end
+        loadAddonFile(root .. "HUD\\HUDPins.lua")
+
+        local frame = { textures = {} }
+        function frame:CreateTexture()
+            local tex = { points = {} }
+            function tex:SetTexture(texture) self.texture = texture end
+            function tex:SetSize(width, height) self.width, self.height = width, height end
+            function tex:SetPoint(...) self.points[#self.points + 1] = { ... } end
+            function tex:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
+            function tex:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
+            function tex:Show() self.shown = true end
+            function tex:Hide() self.shown = false end
+            self.textures[#self.textures + 1] = tex
+            return tex
+        end
+        local ring = GT.HUD.NodeDotCreate(frame)
+        assertTrue(ring.points[1][1] == "CENTER" and ring.points[1][2] == frame
+            and ring.points[1][3] == "CENTER" and ring.points[1][4] == 0 and ring.points[1][5] == 0,
+            "pulse ring should use the pin-frame center")
+        GT.HUD.SetPulseDebug(true)
+        GT.HUD.NodeDotSet(frame, true, {}, "peacebloom")
+        local marker = frame._gtPulseDebug
+        assertTrue(marker and marker.horizontal.shown and marker.vertical.shown,
+            "debug crosshair should be visible for an active pin even when pulses are disabled")
+        for _, tex in ipairs({ marker.horizontal, marker.vertical }) do
+            local point = tex.points[1]
+            assertTrue(point[1] == "CENTER" and point[2] == frame and point[3] == "CENTER"
+                and point[4] == 0 and point[5] == 0,
+                "debug crosshair should share the pulse pin-center anchor")
+        end
+        active = false
+        GT.HUD.RefreshPulseDebug()
+        assertTrue(not marker.horizontal.shown and not marker.vertical.shown,
+            "debug crosshairs should hide while the HUD is inactive")
+        active = true
+        GT.HUD.RefreshPulseDebug()
+        assertTrue(marker.horizontal.shown and marker.vertical.shown,
+            "debug crosshairs should return when the HUD is active")
+        GT.HUD.SetPulseDebug(false)
+        assertTrue(not marker.horizontal.shown and not marker.vertical.shown,
+            "debug crosshairs should hide when disabled")
+        GT.HUD.SetPulseDebug(true)
+        GT.HUD.NodeDotSet(frame, false)
+        assertTrue(not marker.horizontal.shown and not marker.vertical.shown,
+            "debug crosshairs should hide when the node is no longer ready")
+    end)
+    GT.HUD, CreateFrame, GT.Col = oldHUD, oldCreateFrame, oldCol
+    assertTrue(ok, tostring(err))
 end)
 
 if failures > 0 then

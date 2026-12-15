@@ -87,7 +87,7 @@ local function InitCfg()
     if c.detectEmpty == nil then c.detectEmpty = true end
     local legacyItemTags = c.itemTags ~= false
     if c.pinItemIcons == nil then c.pinItemIcons = legacyItemTags end
-    if c.chipItemIcons == nil then c.chipItemIcons = legacyItemTags end
+    if c.chipItemIcons == nil then c.chipItemIcons = c.itemTags ~= nil and legacyItemTags or false end
     c.itemTags = nil
     if c.otherDots == nil then c.otherDots = true end        -- small dots on world-map pins that have no label (Pins.lua)
     if c.groupMode == nil then c.groupMode = true end
@@ -106,7 +106,7 @@ local function InitCfg()
     if c.nodeTips == nil then c.nodeTips = true end       -- item tooltip on hover: Nodes panel, world map and inventory
     if type(c.groupStore) ~= "table" then c.groupStore = {} end
     c.groupCap = math.max(1, math.min(3, tonumber(c.groupCap) or 1))
-    if c.screenAlert == nil then c.screenAlert = true end
+    if c.screenAlert == nil then c.screenAlert = false end
     if type(c.alertStyle) ~= "string" then c.alertStyle = "text" end       -- text | banner | toast | flash (Alerts.lua)
     c.alertTime = math.max(2, math.min(10, tonumber(c.alertTime) or 4))     -- seconds an on-screen alert stays
     -- server maintenance alert (Alerts.lua): flash + banner when the system chat announces a restart / maintenance
@@ -114,18 +114,21 @@ local function InitCfg()
     c.maintColorIdx = math.max(1, math.min(7, math.floor(tonumber(c.maintColorIdx) or 1)))   -- 1..7, see GT.MAINT_COLORS
     c.zoneOnly = true   -- always on; the option is no longer shown in Settings
     if c.clearOnZone == nil then c.clearOnZone = false end   -- Timing panel: clear timers + alerts when the zone changes
-    if c.lowHP == nil then c.lowHP = true end
+    if c.lowHP == nil then c.lowHP = false end
     c.alertRange = GT.Clamp(c.alertRange, 0, 500, 0)
     c.alertMinRange = GT.Clamp(c.alertMinRange, 0, 500, 0)
     for key, enabled in pairs(c.alertItems) do
         if not nodes[key] or type(enabled) ~= "boolean" then c.alertItems[key] = nil end
     end
     c.nodeOffsetYd = tonumber(c.nodeOffsetYd) or 3   -- yards from you to the node while gathering
-    c.fontMini = GT.Clamp(c.fontMini, 8, 24, 11)       -- same range as the Display slider
+    c.fontMini = GT.Clamp(c.fontMini, 8, 24, 8)        -- same range as the Display slider
     if type(c.font) ~= "string" then c.font = "default" end          -- font style (Locales.lua GT.FONT_CHOICES)
     if type(c.newSessionOnLogin) ~= "boolean" then c.newSessionOnLogin = false end   -- false = resume the last session
-    if type(c.gm2Auto) ~= "boolean" then c.gm2Auto = false end                       -- false = GatherMate2 import only by button (manual)
-    if type(c.whisperSound) ~= "string" then c.whisperSound = "Xbox.ogg" end         -- sound for a received whisper: "Off", "Game default" or a Media file (Modules.lua)
+    if type(c.gm2Auto) ~= "boolean" then c.gm2Auto = true end                        -- false = GatherMate2 import only by button (manual)
+    if type(c.guildOnline) ~= "boolean" then c.guildOnline = true end
+    if c.guildOnlineSecs ~= 3 and c.guildOnlineSecs ~= 6 and c.guildOnlineSecs ~= 10 and c.guildOnlineSecs ~= 20 then c.guildOnlineSecs = 10 end
+    if type(c.guildSpeak) ~= "boolean" then c.guildSpeak = true end
+    if type(c.whisperSound) ~= "string" then c.whisperSound = "Tururu.ogg" end      -- sound for a received whisper: "Off", "Game default" or a Media file (Modules.lua)
     c.fontScale = math.max(80, math.min(130, tonumber(c.fontScale) or 100))   -- text size, percent
     c.lowHPPct = GT.Clamp(c.lowHPPct, 10, 80, 35)      -- same range as the Settings slider
     -- performance helpers (Graphics.lua): quality level 0..3 with a backup of the player's own CVars, and the
@@ -134,37 +137,53 @@ local function InitCfg()
     if type(c.gfxBackup) ~= "table" then c.gfxBackup = {} end
     if type(c.fxScreen) ~= "boolean" then c.fxScreen = nil end
     if type(c.fxHaze) ~= "boolean" then c.fxHaze = nil end
-    c.fxWeather = tonumber(c.fxWeather) and GT.Clamp(c.fxWeather, 0, 3, 3) or nil
-    c.fxZoom = tonumber(c.fxZoom) and GT.Clamp(c.fxZoom, 10, 40, 10) or nil
+    c.fxWeather = tonumber(c.fxWeather) and GT.Clamp(c.fxWeather, 0, 3, 0) or 0
+    c.fxZoom = tonumber(c.fxZoom) and GT.Clamp(c.fxZoom, 10, 40, 40) or 40
     c.sessions = GT.IsFiniteNumber(c.sessions) and math.floor(tonumber(c.sessions)) or 0
     if c.includeUnchecked == nil then c.includeUnchecked = false end
+    if type(c.miniChipAuto) ~= "boolean" then c.miniChipAuto = false end
+    if type(c.miniChipTip) ~= "boolean" then c.miniChipTip = false end
     if type(c.miniSummaryAll) ~= "boolean" then c.miniSummaryAll = true end     -- minimized bar tooltip: all items / checked items only
-    if type(c.miniSortUrgency) ~= "boolean" then c.miniSortUrgency = true end     -- minimized bar: urgency within each item
-    if type(c.miniBagZone) ~= "boolean" then c.miniBagZone = true end               -- bag items on the bar: only this zone's items
+    if type(c.miniSortUrgency) ~= "boolean" then c.miniSortUrgency = false end     -- minimized bar: urgency within each item
+    if type(c.miniBagZone) ~= "boolean" then c.miniBagZone = false end               -- bag items on the bar: only this zone's items
     if type(c.miniHideIdle) ~= "boolean" then c.miniHideIdle = false end           -- minimized bar: only running / ready groups
     -- minimized bar mode: "bar" = normal paged chips, "groups" = a separate frame with every chip
     if c.miniBarMode ~= "bar" and c.miniBarMode ~= "groups" then c.miniBarMode = (c.miniGroupsFrame == true) and "groups" or "bar" end
     c.miniGroupsFrame = nil
-    c.miniBlinkSecs = GT.Clamp(c.miniBlinkSecs, 0, 30, 15)         -- minimized bar: blink at or below this many seconds (0 = off)
+    c.miniBlinkSecs = GT.Clamp(c.miniBlinkSecs, 0, 30, 30)         -- minimized bar: blink at or below this many seconds (0 = off)
     c.miniYellowSecs = GT.Clamp(c.miniYellowSecs, 0, 300, 60)     -- urgency colours: yellow at or below this many seconds
     c.miniRedSecs = GT.Clamp(c.miniRedSecs, 0, 300, 15)           -- ... red at or below this many seconds
     if c.miniRedSecs > c.miniYellowSecs then c.miniRedSecs = c.miniYellowSecs end
-    c.miniBgAlpha = GT.Clamp(c.miniBgAlpha, 0, 100, 95)            -- minimized bar: background opacity, percent
+    c.miniBgAlpha = GT.Clamp(c.miniBgAlpha, 0, 100, 100)           -- minimized bar: background opacity, percent
+    c.miniXPFrameAlpha = GT.Clamp(c.miniXPFrameAlpha, 0, 100, 30) -- XP summary frame (XP mode + "G"): background opacity, percent
+    c.miniXPAlmostN = math.floor(GT.Clamp(c.miniXPAlmostN, 1, 20, 2) + 0.5)
+    if type(c.miniShowXP) ~= "boolean" then c.miniShowXP = true end
+    if type(c.miniXPHero) ~= "boolean" then c.miniXPHero = true end
+    if type(c.miniXPRate) ~= "boolean" then c.miniXPRate = true end
+    if type(c.miniXPLevelIn) ~= "boolean" then c.miniXPLevelIn = true end
+    if type(c.miniXPRested) ~= "boolean" then c.miniXPRested = true end
+    if type(c.miniXPPet) ~= "boolean" then c.miniXPPet = false end
+    if type(c.miniXPGold) ~= "boolean" then c.miniXPGold = true end
+    if type(c.miniXPIdle) ~= "boolean" then c.miniXPIdle = true end
+    if type(c.miniXPLevelAlert) ~= "boolean" then c.miniXPLevelAlert = false end
+    if type(c.miniXPAlmost) ~= "boolean" then c.miniXPAlmost = false end
     c.tipSecs = GT.Clamp(c.tipSecs, 0, 60, 1)                      -- GTTips: unit tooltip hides this many seconds after the cursor leaves the unit
     if type(c.miniFadeCombat) ~= "boolean" then c.miniFadeCombat = false end      -- minimized bar: fade while in combat
     if type(c.miniFadeMouse) ~= "boolean" then c.miniFadeMouse = false end        -- minimized bar: fade while the mouse is not over it
     c.miniFadeAlpha = GT.Clamp(c.miniFadeAlpha, 0, 100, 30)        -- minimized bar: opacity while faded, percent
-    if type(c.miniUrgencyColors) ~= "boolean" then c.miniUrgencyColors = true end -- minimized bar: white / yellow / red progress bar
+    if type(c.miniUrgencyColors) ~= "boolean" then c.miniUrgencyColors = false end -- minimized bar: white / yellow / red progress bar
     if type(c.miniAlwaysShow) ~= "boolean" then c.miniAlwaysShow = true end        -- minimized bar: open by itself when the addon loads
     -- minimized bar: fps, home latency and world latency, one switch each (the old single switch miniPerf carries over)
     local perfWas = c.miniPerf ~= false
     if type(c.miniFps) ~= "boolean" then c.miniFps = perfWas end
     if type(c.miniHomePing) ~= "boolean" then c.miniHomePing = perfWas end
     if type(c.miniWorldPing) ~= "boolean" then c.miniWorldPing = perfWas end
+    if type(c.miniPingSound) ~= "boolean" then c.miniPingSound = true end
+    c.miniPingDelay = GT.Clamp(c.miniPingDelay, 1, 60, 30)
     if type(c.miniLayer) ~= "boolean" then c.miniLayer = true end                 -- ... and the layer, "L:1/2" (current / known)
     if type(c.miniDurability) ~= "boolean" then c.miniDurability = true end        -- ... and gear durability, "D:87%"
     c.miniPerf = nil
-    if c.showSpawns == nil then c.showSpawns = false end
+    if c.showSpawns == nil then c.showSpawns = true end
     if c.smartClusters == nil then c.smartClusters = true end
     -- speed is a divisor ("Leave now" = distance / speed, route costs): 0 or less would make every alert fire at once
     c.speed = GT.Clamp(c.speed, 1, 40, 11)                 -- yards per second
@@ -173,16 +192,17 @@ local function InitCfg()
     c.groupSize = math.max(2, math.min(50, math.floor(GT.Clamp(c.groupSize, 2, 50, 5) + 0.5)))
     c.groupSizeOre = math.max(2, math.min(50, math.floor(GT.Clamp(c.groupSizeOre or c.groupSize, 2, 50, c.groupSize) + 0.5)))
     if c.nodeShowAll == nil then c.nodeShowAll = false end
-    if c.tomtom == nil then c.tomtom = true end
+    if c.tomtom == nil then c.tomtom = false end
     if c.tomTomAutoNearest == nil then c.tomTomAutoNearest = false end
     c.groupCapOre = math.max(1, math.min(3, tonumber(c.groupCapOre) or 1))
     c.routeMaxNodes = math.floor(GT.Clamp(c.routeMaxNodes, 10, 100, 50) + 0.5)
     if c.routeOnlyReady == nil then c.routeOnlyReady = true end
+    if c.routeConfirmedOnly == nil then c.routeConfirmedOnly = false end
     c.routeTimeWindow = GT.Clamp(c.routeTimeWindow, 60, 1800, 600)
     if c.routeLowStock == nil then c.routeLowStock = false end
     c.routeStockTarget = math.floor(GT.Clamp(c.routeStockTarget, 1, 200, 20) + 0.5)
     if type(c.routeItem) ~= "string" or (c.routeItem ~= "all" and not nodes[c.routeItem]) then c.routeItem = "all" end
-    if c.routeAutoArrow == nil then c.routeAutoArrow = true end
+    if c.routeAutoArrow == nil then c.routeAutoArrow = false end
     if c.routeDrawMap == nil then c.routeDrawMap = true end
     c.readyLinger = math.max(30, math.min(1800, tonumber(c.readyLinger) or GT.READY_LINGER or 120))  -- seconds a node stays READY before it goes Idle
     for key, def in pairs(nodes) do
@@ -512,15 +532,18 @@ function GT.SanitizeDB()
                 -- sp.nexts (spot -> how often you went there next) is created by RegisterLoot when first needed;
                 -- an empty or damaged one is dropped here, which also cleans files saved by older versions
                 if type(sp.nexts) ~= "table" or next(sp.nexts) == nil then sp.nexts = nil end
+                sp.imported = sp.imported == true or nil
                 sp.x, sp.y = GT.Round5(sp.x), GT.Round5(sp.y)        -- smaller saved file
+                sp.lootTime = GT.IsFiniteNumber(sp.lootTime)
+                    and math.max(0, math.min(1000000000, math.floor(tonumber(sp.lootTime)))) or nil
                 sp.hits = GT.IsFiniteNumber(sp.hits)
-                    and math.max(1, math.min(1000000000, math.floor(tonumber(sp.hits)))) or 1
+                    and math.max(sp.imported and 0 or 1, math.min(1000000000, math.floor(tonumber(sp.hits))))
+                    or (sp.imported and 0 or 1)
+                if sp.imported and not sp.lootTime then sp.hits = 0 end
                 sp.last = GT.IsFiniteNumber(sp.last)
                     and math.max(0, math.min(1000000000, math.floor(tonumber(sp.last)))) or 0
                 sp.misses = GT.IsFiniteNumber(sp.misses)
                     and math.max(0, math.min(1000000000, math.floor(tonumber(sp.misses)))) or 0
-                sp.lootTime = GT.IsFiniteNumber(sp.lootTime)
-                    and math.max(0, math.min(1000000000, math.floor(tonumber(sp.lootTime)))) or nil
                 sp.note = GT.SanitizeSpotNote(sp.note)
                 spawnBySid[sp.sid] = sp
                 if sp.sid > maxSid then maxSid = sp.sid end
@@ -585,6 +608,17 @@ function GT.SanitizeDB()
                         end
                     end
                 end
+                if type(scan.names) ~= "table" then
+                    scan.names = {}
+                else
+                    for id, name in pairs(scan.names) do
+                        if not GT.IsFiniteNumber(id) or id <= 0 or scan.p[id] == nil
+                            or type(name) ~= "string" or name == "" or #name > 256 then
+                            scan.names[id] = nil
+                        end
+                    end
+                end
+                scan.sellers = nil
             end
         end
     end

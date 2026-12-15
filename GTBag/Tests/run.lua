@@ -175,5 +175,39 @@ test("backup preview rejects oversized text", function()
     assertTrue(ok == false)
 end)
 
+test("all-character search keeps item variants with distinct links separate", function()
+    local oldSanitize, oldMatches, oldName = ns.SanitizeDB, ns.Matches, ns.Name
+    ns.SanitizeDB = nil
+    ns.Matches = function() return true end
+    ns.Name = function(info) return tostring(info.id) end
+    local chunk, err = loadfile(root .. "GTBag_Core\\Data.lua")
+    assertTrue(chunk ~= nil, err)
+    chunk("GTBag_Core", ns)
+    GTBagDB = {
+        chars = {
+            ["Other-Test Realm"] = {
+                name = "Other", realm = "Test Realm", bagsT = 1000,
+                bags = {
+                    [0] = { n = 3,
+                        [1] = { 123, 1, "|Hitem:123:0:0:0|h[Widget]|h", "icon", 2 },
+                        [2] = { 123, 2, "|Hitem:123:456:0:0|h[Widget of Power]|h", "icon", 2 },
+                        [3] = { 123, 4, "|Hitem:123:0:0:0|h[Widget]|h", "icon", 2 },
+                    },
+                },
+            },
+        },
+        guilds = {},
+    }
+    local groups = ns.FindAll("anything")
+    assertTrue(#groups == 1 and #groups[1].rows == 2,
+        "different item links in the same location should remain separate")
+    local counts = {}
+    for _, row in ipairs(groups[1].rows) do counts[row.link] = row.count end
+    assertTrue(counts["|Hitem:123:0:0:0|h[Widget]|h"] == 5
+        and counts["|Hitem:123:456:0:0|h[Widget of Power]|h"] == 2,
+        "identical links should still aggregate while preserving variant counts")
+    ns.SanitizeDB, ns.Matches, ns.Name = oldSanitize, oldMatches, oldName
+end)
+
 if failures > 0 then os.exit(1)
 else io.write("All GTBag tests passed\n") end

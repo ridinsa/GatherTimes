@@ -37,7 +37,7 @@ Verwandelt die echte Minimap in eine große, durchscheinende Karte auf deinem Bi
 - Profil: mehrere Darstellungen speichern, wechseln oder löschen. Profile gelten für alle Charaktere; jeder Charakter merkt sich sein eigenes.
 - Profil zurücksetzen stellt die Standardwerte wieder her.]]
 
-T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.7" .. E .. [[
 
 Autor: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,9 +45,8 @@ Lizenz: GNU GPL v3 oder höher (siehe Datei LICENSE im Addon-Ordner).
 
 ]] .. H .. "Neuheiten" .. E .. [[
 
-- Neu: GTFriendsHealthMonitor ist jetzt in GatherTimes.zip enthalten.
-- Änderung: Eagle-Hover verwendet standardmäßig Auto; Kartenbeschriftungen und Hover-Taste sind ausgeblendet.
-- Fix: HUD-Markierungen und Hover-Tooltips folgen jetzt dem Blizzard-Stil.
+- HUD: Bereitschaftsringe in der gewählten Itemfarbe; Minimap-Skins und Diagnose sind jetzt unter Advanced.
+- Auktionssuche: WoW-Forever-Fallback mit Seitenwechsel; Preise bleiben je Item gespeichert.
 
 ]] .. H .. "Bibliotheken" .. E .. [[
 

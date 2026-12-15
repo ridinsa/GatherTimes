@@ -37,7 +37,7 @@ T.hud = H .. "小地图 HUD" .. E .. [[
 - 配置档：保存多种外观、切换或删除。所有角色共享配置档；每个角色分别记住自己的选择。
 - 重置配置档会恢复默认设置。]]
 
-T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.7" .. E .. [[
 
 作者：miRidinsa
 网站：https://github.com/ridinsa/
@@ -45,12 +45,8 @@ T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 ]] .. H .. "库" .. E .. [[
 
-- 新增：物品下拉列表搜索框、全部 / 无按钮及彩色标记。
-- 新增：G / B 可切换栏和分组窗口；< / > 可设置每行标签数。
-- 新增：GTTips 模块；单位提示框会在设定时间后关闭。
-- 变更：整理分组窗口并根据内容调整大小。
-- 修复：HUD 地图提示框不再落后于光标。
-- 清理：移除未使用的代码、设置和翻译。
+- HereBeDragons-2.0 和 HereBeDragons-Pins-2.0（Nevcairiel）：小地图和世界地图标记位置。
+- LibStub 和 CallbackHandler-1.0（WoW Ace 库）：库加载与回调。
 
 ]] .. H .. "随机名称" .. E .. [[
 
@@ -58,9 +54,8 @@ T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
 
 ]] .. H .. "新增内容" .. E .. [[
 
-- 新增：GTFriendsHealthMonitor 现已包含在 GatherTimes.zip 中。
-- 变更：Eagle 悬停默认使用 Auto，并隐藏地图标签和悬停按键选项。
-- 修复：改进 HUD 单位标记和悬停提示。
+- HUD：就绪节点以所选颜色脉冲显示；小地图皮肤和诊断选项移至高级标签。
+- 拍卖：新增 WoW Forever 分页备用搜索；价格按物品保存。
 
 ]] .. H .. "辅助插件" .. E .. [[
 

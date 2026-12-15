@@ -177,7 +177,7 @@ end
 -- leatherworking, inscription, cooking or fishing bag, a soul bag, and so on.  The item's family mask (GetItemFamily)
 -- is matched against each bag's family mask, so no per-profession table is needed.  It moves into an empty slot of the
 -- bag first, then into a partial stack of the same item.
-local function FindFamilyMove(groups, regularGroup, current)
+local function FindProfessionMove(groups, regularGroup, current)
     if not regularGroup then return nil end
     local routeAll = ns.Opt("routeBags")
     local specialGroups = {}
@@ -235,6 +235,44 @@ local function NewGroup()
     return { positions = {}, items = {}, family = 0 }
 end
 
+-- Moves one reagent out of the regular bags into the reagent bag: into an empty slot first, then onto a partial stack of
+-- the same item.  Items that belong in a family bag (herbs in an herb bag...) were already handled by FindProfessionMove,
+-- so nothing is moved back and forth.  Only used when "Route profession bags" is on.
+local function FindReagentMove(groups, regularGroup, current)
+    if not regularGroup or not ns.Opt("routeBags") or not ns.IsReagentItem then return nil end
+    local reagentGroup
+    for _, group in ipairs(groups) do
+        if group.reagent then reagentGroup = group; break end
+    end
+    if not reagentGroup then return nil end
+    for _, item in ipairs(regularGroup.items) do
+        if ns.IsReagentItem(item.info) then
+            local maxStack = ItemMaxStack(item.info)
+            if maxStack then
+                for _, target in ipairs(reagentGroup.items) do
+                    local targetCount = tonumber(target.info.count) or 1
+                    local sourceCount = tonumber(item.info.count) or 1
+                    if SameItem(item, target) and targetCount < maxStack and targetCount + sourceCount <= maxStack then
+                        return { sourceBag = item.bag, sourceSlot = item.slot,
+                                 targetBag = target.bag, targetSlot = target.slot }
+                    end
+                end
+            end
+            for _, position in ipairs(reagentGroup.positions) do
+                if not current[position.key] then
+                    return { sourceBag = item.bag, sourceSlot = item.slot,
+                             targetBag = position.bag, targetSlot = position.slot }
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function FindFamilyMove(groups, regularGroup, current)
+    return FindProfessionMove(groups, regularGroup, current) or FindReagentMove(groups, regularGroup, current)
+end
+
 function ns.PhysicalSortNext(bank)
     local ids = bank and ns.BANK_IDS or ns.BAGS
     if type(ids) ~= "table" then return nil, "container list unavailable" end
@@ -247,15 +285,20 @@ function ns.PhysicalSortNext(bank)
         local count = ns.GetNumSlots and ns.GetNumSlots(bag)
         local skipHidden = ns.Opt("sortSkipHidden") and ns.panel and ns.panel.IsContainerHidden
             and ns.panel.IsContainerHidden(bank and "bank" or "bags", bag)
-        if type(count) == "number" and count > 0 and not skipHidden then
+        -- the keyring is shown but never sorted or filled: its slots are not general slots
+        local keyring = not bank and ns.IsKeyring and ns.IsKeyring(bag)
+        if type(count) == "number" and count > 0 and not skipHidden and not keyring then
             local family = BagFamily(bag)
             local special = family == nil or family ~= 0 or
                 (bank and ns.REAGENT_BANK_ID == bag) or
-                (not bank and ns.IsQuiverBag and ns.IsQuiverBag(bag))
+                (not bank and ns.IsQuiverBag and ns.IsQuiverBag(bag)) or
+                (not bank and ns.REAGENT_BAG_ID == bag)             -- the reagent bag is sorted by itself, like a quiver
             local group
             if special then
                 group = NewGroup()
                 group.family = family
+                -- a general reagent bag (no family of its own): reagents are moved into it, see FindReagentMove
+                group.reagent = (not bank and ns.REAGENT_BAG_ID == bag and family == 0) or nil
                 groups[#groups + 1] = group
             else
                 if not regularGroup then regularGroup = NewGroup() end

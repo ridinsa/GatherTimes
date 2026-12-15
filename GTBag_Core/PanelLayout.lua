@@ -78,6 +78,8 @@ P.Layout = function()
             hiddenContainerCount = hiddenContainerCount + 1
         else
             local isQuiverBag = tab == "bags" and c.isQuiverBag
+            -- the keyring lists only the keys you have: its empty slots would only add clutter
+            local isKeyring = tab == "bags" and ns.IsKeyring and ns.IsKeyring(c.id)
             for slot = 1, c.n do
                 local info = c.get(slot)
                 local slotHidden = tab == "bags" and P.IsSlotHidden(tab, c.id, slot)
@@ -96,7 +98,7 @@ P.Layout = function()
                             liveSlot = c.liveSlot, container = c.label, isQuiverBag = isQuiverBag,
                             slotVisibility = true, peeked = true })
                     end
-                elseif info or (src.kind ~= "guild"
+                elseif info or (not isKeyring and src.kind ~= "guild"
                     and (not ns.Opt("ignoreEmpty") or manageSlots)) then
                     AddEntry({ bag = c.id, slot = slot, info = info, kind = src.kind, live = src.live,
                         liveSlot = c.liveSlot, container = c.label, isQuiverBag = isQuiverBag,
@@ -186,6 +188,10 @@ P.Layout = function()
             local label
             if tab == "bank" then
                 label = "Bank + reagent bank"
+            elseif tab == "bags" and ns.IsKeyring and ns.IsKeyring(e.bag) then
+                label = "Keyring"              -- keys stay in their own group even when the bags are merged
+            elseif tab == "bags" and ns.Opt("mergeBags") and ns.REAGENT_BAG_ID and e.bag == ns.REAGENT_BAG_ID then
+                label = "Reagent bag"          -- its own group, like the ammo / arrow bag, when the bags are merged
             elseif tab == "bags" and ns.Opt("mergeBags") and e.isQuiverBag then
                 label = "Ammo / arrow bag: " .. e.container
             elseif tab == "bags" and ns.Opt("mergeBags") then
@@ -368,11 +374,12 @@ P.Layout = function()
         noticeH = math.ceil(P.frame.notice:GetStringHeight() or 0) + 24
     end
 
+    local barH = P.UpdateBagBar(src, innerW)        -- container icons above the footer; the window grows to hold them
     if not geoLocked then
         P.content:SetSize(gridW, math.max(y, 1))
         -- The header stays where it is when the window changes size (Inv / Bank / Mail / Guild): the window is anchored
         -- by its top-left corner.  The first time, the new size is applied first so the window keeps the spot it had.
-        local newH = top + math.max(y, railH, noticeH, 1) + P.FOOT_H
+        local newH = top + math.max(y, railH, noticeH, 1) + P.FOOT_H + barH
         if not P.frame.gtTopLeftPinned then P.frame:SetSize(W, newH) end
         P.PinTopLeft()
         P.frame:SetSize(W, newH)

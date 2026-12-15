@@ -42,7 +42,7 @@ end
 -- ---------------------------------------------------------------- whisper sound (Settings > Look)
 -- The list, the saved choice and the player are here (not in GatherTimes_Whisper) so the Look tab can offer and preview a
 -- sound without loading the folder; the folder only listens for whispers.  The files are the ones in GatherTimes\Media.
-local WHISPER_DEFAULT = "Xbox.ogg"
+local WHISPER_DEFAULT = "Tururu.ogg"
 local whisperList
 function GT.WhisperSoundList()
     if not whisperList then
@@ -155,6 +155,8 @@ function GT.LoadModule(key, quiet)
     local ok, loaded, reason = pcall(load, m.addon)
     if IsLoaded(m.addon) then return true end
     m.failed = true                                   -- do not try again every click
+    local detail = string.format("could not load %s (%s)", m.addon, tostring(ok and reason or loaded))
+    if GT.ReportError then GT.ReportError("module " .. key, detail, true) end
     if not quiet then
         GT.cprint(GT.TRF("%s could not be loaded (%s). Is the %s folder installed and enabled?", GT.TR(m.label),
             tostring(ok and reason or loaded), m.addon))

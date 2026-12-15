@@ -304,11 +304,19 @@ local function Build()
     findBtn:SetPoint("RIGHT", P.search, "RIGHT", -2, 0)
     findBtn:SetScript("OnClick", function() if ns.ShowFind then ns.ShowFind(P.search:GetText()) end end)
     findBtn:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-        GameTooltip:SetText("Search all characters (bags, bank, mail, guild bank)")
-        GameTooltip:Show()
+        local lines = { { "Bags, bank, mail and guild bank of all characters", 0.7, 0.7, 0.7 } }
+        local gt = _G.GatherTimesAddon
+        if gt and gt.ScanInfo then
+            local ok, t, n = pcall(gt.ScanInfo)
+            if ok and t then
+                lines[#lines + 1] = { "Last AH scan: " .. ns.Ago(t) .. " (" .. n .. " items)", 1, 0.82, 0 }
+            else
+                lines[#lines + 1] = { "Last AH scan: none yet (GT Scan at the auction house)", 0.6, 0.6, 0.6 }
+            end
+        end
+        ns.ShowSmallTip(self, "Search all characters", lines)
     end)
-    findBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    findBtn:SetScript("OnLeave", function() if ns.HideSmallTip then ns.HideSmallTip() end end)
     P.frame.findBtn = findBtn
     P.hint = P.search:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     P.hint:SetPoint("LEFT", 2, 0)
@@ -537,7 +545,7 @@ end
 -- the default window: category view, 10 columns, stacked, empty slots shown, tab row hidden, lower right.  Only layout
 -- options are reset; pins, categories, hidden items, sort order and the other settings stay.
 function ns.ApplyDefaultLayout()
-    for _, key in ipairs({ "view", "cols", "scale", "style", "blocks", "mergeBags", "autoSort", "ignoreEmpty", "slotsRow", "toolbar" }) do
+    for _, key in ipairs({ "view", "cols", "scale", "style", "blocks", "mergeBags", "autoSort", "ignoreEmpty", "slotsRow", "bagBar", "toolbar" }) do
         ns.SetOpt(key, nil)
     end
     ns.ResetPosition()

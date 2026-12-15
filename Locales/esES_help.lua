@@ -37,7 +37,7 @@ Convierte el minimapa real en un gran mapa translúcido que ocupa la pantalla, c
 - Perfil: guardar varios aspectos, cambiar entre ellos o borrarlos. Los perfiles se comparten entre todos los personajes; cada personaje recuerda el suyo.
 - Restablecer perfil restaura los valores predeterminados.]]
 
-T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.7" .. E .. [[
 
 Autor: miRidinsa
 Web: https://github.com/ridinsa/
@@ -45,9 +45,8 @@ Licencia: GNU GPL v3 o posterior (consulta el archivo LICENSE en la carpeta del 
 
 ]] .. H .. "Novedades" .. E .. [[
 
-- Nuevo: GTFriendsHealthMonitor ahora se incluye en GatherTimes.zip.
-- Cambio: el hover de Eagle usa Auto por defecto; se ocultan las opciones de etiquetas y tecla.
-- Corrección: las marcas y tooltips de unidades del HUD siguen el estilo de Blizzard.
+- HUD: pulsos de nodos listos con el color elegido; skins del minimapa y diagnósticos pasan a Avanzado.
+- Subastas: búsqueda alternativa paginada para WoW Forever; precios guardados por objeto.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 

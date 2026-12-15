@@ -51,7 +51,7 @@ AddBooleanOption("gtmoveDoubleRight", "Double right-click turns mouse-look on",
     "Double-click the right mouse button within 0.4 seconds to start mouse-look.")
 AddBooleanOption("gtmoveDoubleRightConfirm", "Ask Yes before double right-click starts",
     "When a double right-click starts mouse-look, show a small panel with a Yes button above your character first. " ..
-    "Drag its top bar to move it. Yes starts mouse-look; a left click outside the panel, or no answer after 6 seconds, cancels. " ..
+    "Drag it to move it. Yes starts mouse-look; a left click outside the panel, or no answer after 6 seconds, cancels. " ..
     "Off: a double right-click starts mouse-look straight away.")
 AddBooleanOption("gtmoveMount", "Turn on when mounted",
     "Turn mouse-look on when you mount and off when you dismount. It is never turned on by login or reload.")

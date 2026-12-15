@@ -19,12 +19,19 @@ frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
 frame:Hide()
 tinsert(UISpecialFrames, "GTMouseOptionsFrame")     -- Esc closes the menu
 
+-- Layering: the label hover areas are wide and sit under the controls, so every control is raised above them.
+-- Without this, a hover area drawn over a control's middle takes its clicks, and only the top and bottom edges respond.
+local HOVER_LEVEL, CONTROL_LEVEL = 1, 3
+local function Raise(region, level)
+    region:SetFrameLevel(frame:GetFrameLevel() + level)
+end
+
 -- tooltips: shown on hover for every control in this window (keys match the settings, or a name for other controls)
 local TIPS = {
     gtmoveEnabled = { "Enable GTMouse", "Master switch. When off, the key binding, slash commands, automatic mouse-look and the red arrow do nothing. It is off by default; once turned on it stays on after reload or login." },
     gtmoveMount = { "Turn on when mounted", "Turn mouse-look on when you mount and off when you dismount. It is never turned on by login or reload." },
     gtmoveDoubleRight = { "Double right-click turns mouse-look on", "Double-click the right mouse button within 0.4 seconds to start mouse-look." },
-    gtmoveDoubleRightConfirm = { "Confirm with Yes first", "When a double right-click starts mouse-look, show a small panel with a Yes button above your character first. Drag its top bar to move it. Yes starts mouse-look; a left click outside the panel, or no answer after 6 seconds, cancels. Off: a double right-click starts mouse-look straight away." },
+    gtmoveDoubleRightConfirm = { "Confirm with Yes first", "When a double right-click starts mouse-look, show a small panel with a Yes button above your character first. Drag it to move it. Yes starts mouse-look; a left click outside the panel, or no answer after 6 seconds, cancels. Off: a double right-click starts mouse-look straight away." },
     gtmoveFarmArrow = { "Red player arrow on HUD", "While mouse-look is on and a HUD (FarmHud or the GatherTimes HUD) is showing, draw the player arrow in bright red." },
     gtmoveSensitivity = { "Sensitivity", "How quickly the camera turns in mouse-look, from 1 (slow) to 10 (fast). This is a game setting shared by all characters." },
     gtmoveArrowSize = { "Arrow size", "Size of the red player arrow on the HUD, in pixels." },
@@ -59,6 +66,7 @@ frame:HookScript("OnHide", function() GameTooltip:Hide() end)
 -- window be dragged, since the drag is passed on to the window.
 local function HoverArea(x, y, width, height, key)
     local hover = CreateFrame("Frame", nil, frame)
+    Raise(hover, HOVER_LEVEL)
     hover:SetPoint("TOPLEFT", x, y)
     hover:SetSize(width, height)
     hover:EnableMouse(true)
@@ -99,6 +107,7 @@ local function UpdateTitle()
 end
 
 local close = CreateFrame("Button", nil, frame)
+Raise(close, CONTROL_LEVEL)
 close:SetSize(20, 20)
 close:SetPoint("TOPRIGHT", -4, -4)
 local closeText = close:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -134,6 +143,7 @@ end
 
 local function AddButton(text, x, y, width, height, callback)
     local button = CreateFrame("Button", nil, frame)
+    Raise(button, CONTROL_LEVEL)
     button:SetSize(width, height)
     button:SetPoint("TOPLEFT", x, y)
     local texture = button:CreateTexture(nil, "BACKGROUND")
@@ -157,6 +167,7 @@ local refreshers = {}
 -- onChange (optional) runs after the setting is written
 local function AddCheckbox(key, text, y, onChange)
     local check = CreateFrame("CheckButton", nil, frame)
+    Raise(check, CONTROL_LEVEL)
     check:SetSize(16, 16)
     check:SetPoint("TOPLEFT", MARGIN, y)
     local normal = check:CreateTexture(nil, "BACKGROUND")
@@ -188,6 +199,7 @@ local function AddSlider(key, label, y, minimum, maximum, step, formatter, gette
     valueText:SetWidth(50)
     valueText:SetJustifyH("RIGHT")
     local slider = CreateFrame("Slider", nil, frame)
+    Raise(slider, CONTROL_LEVEL)
     slider:SetPoint("TOPLEFT", 120, y)
     slider:SetSize(150, 14)
     slider:SetOrientation("HORIZONTAL")
@@ -218,6 +230,9 @@ end
 
 -- colour picker: uses the newer ColorPickerFrame API when present, otherwise the older one
 local function OpenColorPicker(r, g, b, onChange)
+    -- the picker must sit above this window, or it can open behind it
+    ColorPickerFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+    ColorPickerFrame:SetFrameLevel(100)
     local function FromPrevious(prev)
         onChange(prev.r or prev[1], prev.g or prev[2], prev.b or prev[3])
     end
@@ -247,6 +262,7 @@ end
 -- a small swatch button showing the current colour; clicking opens the colour picker
 local function AddColorSwatch(key, x, y)
     local button = CreateFrame("Button", nil, frame)
+    Raise(button, CONTROL_LEVEL)
     button:SetSize(84, 20)
     button:SetPoint("TOPLEFT", x, y)
     local border = button:CreateTexture(nil, "BACKGROUND")
@@ -321,10 +337,13 @@ do
     local drop = AddButton("", 232, -354, 84, 20, nil)
     drop.text:SetFontObject("GameFontHighlightSmall")
     Tip(drop, "gtmoveCursorSpotSize")
-    local list = CreateFrame("Frame", nil, drop)
+    -- the list is a top-level frame anchored under the button, so the controls below it cannot cover it
+    local list = CreateFrame("Frame", nil, UIParent)
+    list:SetFrameStrata("FULLSCREEN_DIALOG")
+    list:SetFrameLevel(100)
     list:SetPoint("TOPLEFT", drop, "BOTTOMLEFT", 0, -1)
     list:SetSize(84, 4 * 20 + 2)
-    list:SetFrameLevel(drop:GetFrameLevel() + 10)
+    list:EnableMouse(true)
     list:Hide()
     local listBg = list:CreateTexture(nil, "BACKGROUND")
     listBg:SetAllPoints()

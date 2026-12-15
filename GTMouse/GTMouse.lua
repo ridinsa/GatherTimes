@@ -394,19 +394,21 @@ local function ToggleMouseLooking()
     SetMouseLooking(not ownLook)
 end
 
--- Confirmation: after a double right-click, a small panel with a Yes button appears above the character's head (the
--- centre of the screen). Drag its top bar to move it; the position is saved. Yes starts mouse-look. A left click
--- click outside the panel, opening the game menu, or no answer within CONFIRM_SECS cancels it.
-local CONFIRM_OFFSET_Y = 90        -- default: pixels above the screen centre, where the character's head is
+-- Confirmation: after a double right-click, a small rounded Yes button appears above the character's head (the
+-- centre of the screen). The button is the panel: drag it to move it, and the position is saved. Its background is
+-- fully transparent; only the gold border and its halo pulse. Yes starts mouse-look. A left click outside the button, opening the
+-- game menu, or no answer within CONFIRM_SECS cancels it.
+local CONFIRM_OFFSET_Y = 90
 local CONFIRM_SECS = 6
-local CONFIRM_W, CONFIRM_H, CONFIRM_BAR = 84, 30, 8
-local CONFIRM_BTN_Y, CONFIRM_BTN_W, CONFIRM_BTN_H = CONFIRM_BAR + 2, 68, 18   -- Yes button: distance from the top, width, height
+local CONFIRM_BTN_H = 16           -- button height in pixels
+local CONFIRM_BTN_MIN_W = 40       -- button width is at least this
+local CONFIRM_PAD = 2              -- width of the gold border around the button
+local CORNER = 8                   -- corner radius in pixels
 local GOLD_R, GOLD_G, GOLD_B = 0.72, 0.58, 0.2
 local confirmFrame
 local confirmToken = 0
-local HideConfirm                       -- defined below; the watcher calls it
+local HideConfirm
 
--- runs only while the panel is shown: a new left click outside the panel closes it (the click still passes through)
 local confirmWatch = CreateFrame("Frame")
 confirmWatch:Hide()
 local watchLeft = false
@@ -425,79 +427,100 @@ HideConfirm = function()
     if confirmFrame then confirmFrame:Hide() end
 end
 
--- the saved position is an offset from the screen centre; without one the panel sits above the character
 local function PlaceConfirm()
-    local x = tonumber(GTMouseDB.gtmoveConfirmX) or 0
-    local y = tonumber(GTMouseDB.gtmoveConfirmY) or CONFIRM_OFFSET_Y
+    local x = FiniteNumber(GTMouseDB.gtmoveConfirmX) or 0
+    local y = FiniteNumber(GTMouseDB.gtmoveConfirmY) or CONFIRM_OFFSET_Y
     confirmFrame:ClearAllPoints()
     confirmFrame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end
 
--- a thin outline drawn as four edge textures around a frame or button
-local function AddOutline(frame, size, r, g, b, a)
-    local function Edge(corner1, corner2, horizontal)
-        local t = frame:CreateTexture(nil, "OVERLAY")
-        t:SetColorTexture(r, g, b, a)
-        t:SetPoint(corner1)
-        t:SetPoint(corner2)
-        if horizontal then t:SetHeight(size) else t:SetWidth(size) end
+-- Rounded outlines. ROUND_TEX is a 24 px white rounded-corner ring, 2 px thick with an empty centre, so only its edge
+-- shows and the background stays transparent. It is drawn as nine
+-- pieces, so the corners keep their shape at any size. Layout(pad) moves the outer edge pad px outside the frame
+-- (negative = inside); Tint sets colour and opacity.
+local ROUND_TEX = "Interface\\AddOns\\GTMouse\\Ring.tga"
+local ROUND_SIZE = 24
+
+local function RoundedBox(frame, layer)
+    local c = CORNER
+    local k = CORNER / ROUND_SIZE
+    local box = { pieces = {} }
+
+    local function Piece(left, right, top, bottom)
+        local tex = frame:CreateTexture(nil, layer)
+        tex:SetTexture(ROUND_TEX)
+        tex:SetTexCoord(left, right, top, bottom)
+        table.insert(box.pieces, tex)
+        return tex
     end
-    Edge("TOPLEFT", "TOPRIGHT", true)
-    Edge("BOTTOMLEFT", "BOTTOMRIGHT", true)
-    Edge("TOPLEFT", "BOTTOMLEFT", false)
-    Edge("TOPRIGHT", "BOTTOMRIGHT", false)
-end
+    local TL, TR = Piece(0, k, 0, k), Piece(1 - k, 1, 0, k)
+    local BL, BR = Piece(0, k, 1 - k, 1), Piece(1 - k, 1, 1 - k, 1)
+    local TOP, BOT = Piece(k, 1 - k, 0, k), Piece(k, 1 - k, 1 - k, 1)
+    local LEFT, RIGHT = Piece(0, k, k, 1 - k), Piece(1 - k, 1, k, 1 - k)
+    local MID = Piece(k, 1 - k, k, 1 - k)
 
--- background opacity of the Yes button (0 = fully transparent, 1 = solid green). The label and hover highlight stay visible.
-local YES_BG_ALPHA = 0.35
+    function box:Layout(pad)
+        TL:ClearAllPoints(); TL:SetSize(c, c); TL:SetPoint("TOPLEFT", frame, "TOPLEFT", -pad, pad)
+        TR:ClearAllPoints(); TR:SetSize(c, c); TR:SetPoint("TOPRIGHT", frame, "TOPRIGHT", pad, pad)
+        BL:ClearAllPoints(); BL:SetSize(c, c); BL:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -pad, -pad)
+        BR:ClearAllPoints(); BR:SetSize(c, c); BR:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", pad, -pad)
+        TOP:ClearAllPoints(); TOP:SetHeight(c)
+        TOP:SetPoint("TOPLEFT", frame, "TOPLEFT", c - pad, pad)
+        TOP:SetPoint("TOPRIGHT", frame, "TOPRIGHT", pad - c, pad)
+        BOT:ClearAllPoints(); BOT:SetHeight(c)
+        BOT:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", c - pad, -pad)
+        BOT:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", pad - c, -pad)
+        LEFT:ClearAllPoints(); LEFT:SetWidth(c)
+        LEFT:SetPoint("TOPLEFT", frame, "TOPLEFT", -pad, pad - c)
+        LEFT:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -pad, c - pad)
+        RIGHT:ClearAllPoints(); RIGHT:SetWidth(c)
+        RIGHT:SetPoint("TOPRIGHT", frame, "TOPRIGHT", pad, pad - c)
+        RIGHT:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", pad, c - pad)
+        MID:ClearAllPoints()
+        MID:SetPoint("TOPLEFT", frame, "TOPLEFT", c - pad, pad - c)
+        MID:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", pad - c, c - pad)
+    end
 
-local function AnswerButton(parent, text, r, g, b, x, width, onClick)
-    local button = CreateFrame("Button", nil, parent)
-    button:SetSize(width, CONFIRM_BTN_H)
-    button:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -CONFIRM_BTN_Y)
-    local fill = button:CreateTexture(nil, "BACKGROUND")
-    fill:SetAllPoints()
-    fill:SetColorTexture(r, g, b, YES_BG_ALPHA)
-    local highlight = button:CreateTexture(nil, "HIGHLIGHT")
-    highlight:SetAllPoints()
-    highlight:SetColorTexture(1, 1, 1, 0.2)
-    button:SetHighlightTexture(highlight)
-    AddOutline(button, 1, GOLD_R, GOLD_G, GOLD_B, 1)
-    local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    label:SetPoint("CENTER")
-    label:SetText(text)
-    label:SetTextColor(1, 0.82, 0)
-    button:SetScript("OnClick", onClick)
-    return button
+    function box:Tint(r, g, b, a)
+        for _, tex in ipairs(box.pieces) do tex:SetVertexColor(r, g, b, a) end
+    end
+
+    box:Layout(0)
+    return box
 end
 
 local function BuildConfirm()
     confirmFrame = CreateFrame("Frame", "GTMouseConfirmFrame", UIParent)
     confirmFrame:SetFrameStrata("FULLSCREEN_DIALOG")
-    confirmFrame:SetSize(CONFIRM_W, CONFIRM_H)
     confirmFrame:SetMovable(true)
     confirmFrame:SetClampedToScreen(true)
     confirmFrame:EnableMouse(true)
+    confirmFrame:RegisterForDrag("LeftButton")
     confirmFrame:Hide()
-    local bg = confirmFrame:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.03, 0.035, 0.05, 0.94)
-    AddOutline(confirmFrame, 1, GOLD_R, GOLD_G, GOLD_B, 1)
 
-    -- top bar: the only part that drags the panel, so clicks on Y and N are never taken for a drag
-    local bar = CreateFrame("Frame", nil, confirmFrame)
-    bar:SetPoint("TOPLEFT")
-    bar:SetPoint("TOPRIGHT")
-    bar:SetHeight(CONFIRM_BAR)
-    bar:EnableMouse(true)
-    bar:RegisterForDrag("LeftButton")
-    local barTexture = bar:CreateTexture(nil, "ARTWORK")
-    barTexture:SetAllPoints()
-    barTexture:SetColorTexture(0.72, 0.58, 0.2, 0.8)
-    bar:SetScript("OnDragStart", function() confirmFrame:StartMoving() end)
-    bar:SetScript("OnDragStop", function()
+    -- the Yes button: its label sets the width
+    local button = CreateFrame("Button", nil, confirmFrame)
+    local label = button:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("CENTER")
+    label:SetText("Yes")
+    label:SetTextColor(1, 1, 1)
+    local buttonWidth = math.max(CONFIRM_BTN_MIN_W, label:GetStringWidth() + 14)
+    button:SetSize(buttonWidth, CONFIRM_BTN_H)
+    button:SetPoint("CENTER", confirmFrame, "CENTER")
+    confirmFrame:SetSize(buttonWidth + 2 * CONFIRM_PAD, CONFIRM_BTN_H + 2 * CONFIRM_PAD)
+
+    -- pulse 1 (gold): the halo sweeping outward, and the border around the button
+    local halo = RoundedBox(confirmFrame, "BACKGROUND")
+    local border = RoundedBox(confirmFrame, "BORDER")
+
+    -- moving: drag the button or its border; the position is saved as an offset from the centre of the screen
+    local moved = false
+    local function StartDrag()
+        moved = true
+        confirmFrame:StartMoving()
+    end
+    local function StopDrag()
         confirmFrame:StopMovingOrSizing()
-        -- store the centre as an offset from the screen centre, so the place survives reloads
         local cx, cy = confirmFrame:GetCenter()
         local ux, uy = UIParent:GetCenter()
         if cx and ux then
@@ -505,21 +528,35 @@ local function BuildConfirm()
             GTMouseDB.gtmoveConfirmY = math.floor(cy - uy + 0.5)
         end
         PlaceConfirm()
-    end)
-
-    AnswerButton(confirmFrame, "Yes", 0.2, 0.6, 0.3, (CONFIRM_W - CONFIRM_BTN_W) / 2, CONFIRM_BTN_W, function()
+    end
+    confirmFrame:SetScript("OnDragStart", StartDrag)
+    confirmFrame:SetScript("OnDragStop", StopDrag)
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", StartDrag)
+    button:SetScript("OnDragStop", StopDrag)
+    button:SetScript("OnMouseDown", function() moved = false end)
+    button:SetScript("OnClick", function()
+        if moved then moved = false; return end          -- the release at the end of a drag is not a click
         HideConfirm()
         if IsEnabled() and not ownLook then
             mountStarted = false
             SetMouseLooking(true)
         end
     end)
+
+    confirmFrame:SetScript("OnUpdate", function()
+        local now = GetTime()
+        local sweep = (now * 1.25) % 1                    -- halo travels outward, once every 0.8 s
+        halo:Layout(1 + 4 * sweep)
+        halo:Tint(GOLD_R, GOLD_G, GOLD_B, 0.85 * (1 - sweep))
+        local beat = 0.5 + 0.5 * math.sin(now * 3)        -- steady beat for the border
+        border:Tint(GOLD_R, GOLD_G, GOLD_B, 0.5 + 0.5 * beat)
+    end)
 end
 
 local function ShowConfirm()
     if not confirmFrame then BuildConfirm() end
     PlaceConfirm()
-    -- buttons already held when the panel opens (the second right-click) do not count as a new click
     watchLeft = IsMouseButtonDown("LeftButton") and true or false
     confirmFrame:Show()
     confirmWatch:Show()
@@ -697,7 +734,7 @@ local function GatherTimesHudActive()
     local gt = _G.GatherTimesAddon
     local hud = gt and gt.HUD
     if hud and hud.IsActive then
-        local ok, on = pcall(hud.IsActive)
+        local ok, on = pcall(hud.IsActive, hud)
         return ok and on == true
     end
     return false

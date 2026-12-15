@@ -83,37 +83,37 @@ HUD.LIMITS = {
 
 -- Per-profile settings
 HUD.DEFAULTS = {
-    size          = 800,
-    blipScale     = 1.3,           -- scale minimap blips while keeping the HUD map the same size
+    size          = 770,
+    blipScale     = 1.4,           -- scale minimap blips while keeping the HUD map the same size
     alpha         = 0,             -- 0 = fully transparent map, 1 = opaque (10% steps)
     zoom          = 0,
     rotate        = true,
     arrow         = true,          -- show the player arrow
     compact       = false,         -- compact map: 75% size, no rings, no compass letters, no heading readout
-    arrowScale    = 100,           -- player arrow size in %; 100 = the game's own arrow, anything else = the addon's arrow
+    arrowScale    = 90,            -- player arrow size in %; 100 = the game's own arrow, anything else = the addon's arrow
     dirs          = false,         -- N/E/S/W letters
     heading       = false,         -- heading readout (e.g. "NE 45")
-    priorityReadout = true,         -- nearest ready node, or nearest respawn timer
-    routeReadout  = true,          -- current step of a planned route
+    priorityReadout = false,        -- nearest ready node, or nearest respawn timer
+    routeReadout  = false,         -- current step of a planned route
     ring          = 179,           -- ring radius in px, 0 = off
     ring2         = 0,             -- optional second ring radius, 0 = off
     ringUnit      = "px",          -- "px": ring radius is in screen pixels, "yd": in yards (follows zoom and size)
-    ringYd        = 40,            -- ring radius in yards (ringUnit = "yd"), 0 = off
+    ringYd        = 0,             -- ring radius in yards (ringUnit = "yd"), 0 = off
     ring2Yd       = 0,             -- second ring in yards, 0 = off
     ringColor     = { 1, 1, 1, 0.6 },
     ringColor2    = { 1, 1, 1, 0.6 },   -- colour of the second ring
     ringCombatRed = true,              -- temporarily turn ring 1 red while in combat (on by default)
     ringThickness = 2,
-    ringSegments  = 64,
+    ringSegments  = 256,
     ringStyle     = "solid",       -- "solid" (line), "stripes" or "dots"
-    ringDensity   = 24,            -- stripes or dots around the ring (4-128)
+    ringDensity   = 128,           -- stripes or dots around the ring (4-128)
     tracking      = true,          -- show the HUD's own tracking button
     trackingSize  = 50,            -- tracking button size in px (was fixed at 31)
     idleX         = 0,             -- tracking button offset while the HUD is OFF (from the minimap's top-left)
     idleY         = 0,
-    trackIdle     = "auto",        -- tracking button while the HUD is OFF: "auto" | "own" | "stock"
-    trackingX     = 90,            -- tracking button offset from its default spot (right edge of the HUD)
-    trackingY     = 250,
+    trackIdle     = "stock",       -- tracking button while the HUD is OFF: "auto" | "own" | "stock"
+    trackingX     = 7,             -- tracking button offset from its default spot (right edge of the HUD)
+    trackingY     = 347,
     hideAddons    = true,          -- hide minimap addon skins / button frames (SexyMap, ElvUI, LibDBIcon ...)
     mountFade     = false,         -- hide the HUD while mounted
     autoGather    = false,         -- auto-enable while Find Herbs/Minerals/Treasure is active
@@ -121,23 +121,24 @@ HUD.DEFAULTS = {
     -- Eagle Eye map: while the hunter's Eagle Eye is on, the HUD stays on but the map is drawn centred, at its
     -- own size / mask / zoom, without the compass letters and readouts (the camera is away from the character).
     eagleMap      = true,          -- false = the old behaviour: the HUD is switched off during Eagle Eye
-    eagleSize     = 450,           -- map diameter in px
-    eagleAlpha    = 1,             -- map opacity (mask a00 ... a10), 1 = opaque
+    eagleSize     = 310,           -- map diameter in px
+    eagleAlpha    = 0,             -- map opacity (mask a00 ... a10), 1 = opaque
     eagleZoom     = 0,
-    eagleRotate   = false,         -- north-up: the camera is not looking where the character looks
+    eagleRotate   = true,          -- rotate with the camera direction
     eagleScale    = true,          -- distance scale: the edge of the map and a half-way ring, labelled in yards
     eagleArrow    = true,          -- keep your own arrow on the Eagle map: the map is centred on your body, the camera is away
     eagleNearest  = true,          -- readout of the nearest known node (name, ready / time left, yards) while it is up
+    nodeDots      = true,          -- pulse ready nodes on the map, in the game's default blip colour (HUDPins.lua)
     hideLabelsIdle = true,         -- hide the Gx labels and (G) timers on the normal minimap; they show while the HUD is on
-    eagleAutoZoom = false,         -- zoom the Eagle map in as far as it can go while the nearest READY node still fits (this view only; the zoom keys switch it off for the view)
+    eagleAutoZoom = true,          -- zoom the Eagle map in as far as it can go while the nearest READY node still fits (this view only; the zoom keys switch it off for the view)
     eagleReadyOnly = false,        -- the Eagle map shows the labels of READY nodes only (overrides eagleHideLabels): waiting timers stay hidden
     eagleHideLabels = true,        -- hide the Gx group labels and the (G) timers on the map while the Eagle map is up
-    hideLayer     = false,         -- hide the layer info (e.g. "Layer 1") while the HUD or the Eagle map is on (off by default)
+    hideLayer     = true,          -- hide the layer info (e.g. "Layer 1") while the HUD or the Eagle map is on
     eagleHover    = true,          -- the Eagle map takes the mouse (clicks pass through) so the game's herb / ore hover tooltips work
     eagleHoverKey = "auto",        -- Eagle map hover key, independent from the normal HUD's hudHoverKey
-    hudHoverKey   = "auto",        -- normal HUD hover key; an old saved "alt" means "auto"
+    hudHoverKey   = "ctrl",        -- normal HUD hover key; an old saved "alt" means "auto"
     hudHover      = true,          -- the HUD map shows node hover tooltips in auto mode (off: it ignores the mouse)
-    chaseReadout  = true,          -- in combat: the enemies targeting you, with their distance in yards (HUDChase.lua)
+    chaseReadout  = false,         -- in combat: the enemies targeting you, with their distance in yards (HUDChase.lua)
     chaseOffX     = 0,             -- that list sits just below the HUD map; these move it from there (px)
     chaseOffY     = 0,
 }

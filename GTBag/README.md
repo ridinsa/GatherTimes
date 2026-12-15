@@ -1,4 +1,4 @@
-# GTBag 0.26.5
+# GTBag 0.26.7
 
 An inventory browser for gatherers, with five window styles (Baganator-like by default). Open with `B` or `/gtbag`. When opened out of combat, GTBag hides the Blizzard bag windows; it defers hiding them during combat to avoid protected-frame errors. Blizzard's native windows handle item transfers.
 
@@ -15,6 +15,13 @@ An inventory browser for gatherers, with five window styles (Baganator-like by d
 - Physical sorting moves real items out of combat using GTBag's selected order and combines compatible partial stacks up to each item's stack limit (overflow stays in additional slots). Regular bags are sorted together; family-restricted bags stay separate and are sorted internally. Arrows and bullets are moved into matching equipped quivers or ammo pouches when space permits. Other sort choices include **Type**, **Quality** (highest first), **Expansion** (oldest first), **Item level** (equipped items, highest first), **Name**, **Value**, or **Category**. Quality then Category sorts highest quality first, then follows the category order. Display sorting is optional; turn on **Auto sort items** to sort displayed items, and turn it off to preserve source slot order. Poor-quality items sort last whenever sorting is enabled.
 - **Opt > Equipped bags row**: view your equipped bags (shows the free general-slot count).
 - Footer: money and free / total slots.
+
+## Unreleased
+
+- **Sort fills the reagent bag**: with **Route profession bags** on, physical sorting moves items the game flags as reagents out of the regular bags into the reagent bag (empty slot first, then partial stacks). Herb, mining, enchanting and other family bags are still filled first.
+- **Container icon bar**: a row of icons above the footer, one per bag or bank container (backpack, bags, reagent bag, keyring; bank tabs and bags). **Yellow** border = the container is shown; **grey**, faded icon = hidden. Click an icon to hide or show it (same setting as Opt > Containers); hover for its slot use. Turn it off with **Settings > Container icons at the bottom**.
+- **Keyring**: shown as its own **Keyring** group (only the keys you carry). It is not sorted, sold or transferred.
+- **Reagent bag detection** is more robust, and `/gtbag containers` lists the container ids your client reports. If a bag is still missing, run it with that bag equipped and send the lines.
 
 ## New in 0.26.3
 

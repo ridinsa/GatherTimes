@@ -25,7 +25,8 @@ local TABS = {
     { "map",      "Map",         "HUD map size, opacity, zoom, arrow, and key binding." },
     { "overlay",  "Rings",       "Configure ring size, units, colour, and style." },
     { "tracking", "Track",       "Set up the gathering tracking button and where it appears." },
-    { "options",  "Options",     "Change HUD behaviour, minimap addon visibility, and diagnostics." },
+    { "options",  "Options",     "Change HUD behaviour." },
+    { "advanced", "Advanced",    "Minimap addon skins and diagnostics." },
     { "perf",     "Performance", "Adjust HUD performance settings and graphics options." },
     { "eagle",    "Eagle",       "Configure the map shown during Eagle Eye and similar spells." },
     { "profiles", "Profile",     "Switch HUD profiles or reset the current profile." },
@@ -662,6 +663,9 @@ local function BuildOptions(f)
     OptKey("Hide Gx and (G) timers while the HUD is off", "hideLabelsIdle",
         "On: the Gx labels and (G) timers on the minimap are hidden while the HUD is off.")
 
+    OptKey("Pulse ready nodes on the map", "nodeDots",
+        "On: ready nodes get a donut pulse on the HUD in that item's selected colour. Nodes outside the ring pulse; inside it, only tracked node types pulse. Off: no dots.")
+
     OptKey("Hide layer info (e.g. Layer 1) while the HUD is on", "hideLayer",
         "On: the layer label (such as Layer 1) on the minimap is hidden while the HUD or the Eagle map is on, and comes back when they are off.")
 
@@ -689,6 +693,31 @@ local function BuildOptions(f)
     HoverKeyLabel()
     Tip(hoverKeyBtn, "Hover key", "Which key makes the HUD map take the mouse for tooltips. Click to cycle: auto, ctrl, shift, always.")
     y = y - ROW
+
+end
+
+-- Advanced tab: the minimap addon skins and the diagnostics (moved out of Options so that tab is not crowded)
+local function BuildAdvanced(f)
+    local ROW, HEAD, GAP = ROW_H, SECTION_H - 4, GAP_H
+    local y = 0
+
+    local function Section(text)
+        if y < 0 then y = y - GAP end
+        Heading(f, 0, y, text)
+        y = y - HEAD
+    end
+
+    local function OptKey(text, key, description)
+        local cb = KeyCheck(f, 0, y, text, key)
+        Tip(cb, text, description)
+        y = y - ROW
+    end
+
+    local function OptRoot(text, key, description)
+        local cb = RootCheck(f, 0, y, text, key)
+        Tip(cb, text, description)
+        y = y - ROW
+    end
 
     Section("Minimap addons")
     OptKey("Hide minimap addon skins / buttons", "hideAddons",
@@ -970,6 +999,7 @@ GT.panelBuilders.HUD = function(p, content)
     BuildOverlay(tabFrames.overlay)
     BuildTracking(tabFrames.tracking)
     BuildOptions(tabFrames.options)
+    BuildAdvanced(tabFrames.advanced)
     BuildPerf(tabFrames.perf)
     BuildEagle(tabFrames.eagle)
     BuildProfiles(tabFrames.profiles)

@@ -42,6 +42,7 @@ local function ApplyHudInner(light)
     HUD.Overlay.Update()
     HUD.UpdateVisibility()
     HUD.RefreshPins()
+    if HUD.RefreshPulseDebug then HUD.RefreshPulseDebug() end
 end
 
 local RestoreHud        -- defined just below
@@ -76,6 +77,7 @@ function RestoreHud()
     -- HUD off: show the HUD's own button or keep Blizzard's visible, depending on /gthud trackmode
     HUD.Tracking.Refresh()
     HUD.RefreshPins()
+    if HUD.RefreshPulseDebug then HUD.RefreshPulseDebug() end
 end
 
 local function Enforce()

@@ -233,10 +233,12 @@ end
 local HOVER_KEYS = { ctrl = "IsControlKeyDown", shift = "IsShiftKeyDown" }
 -- Auto is the default hover mode; ctrl / shift / always remain as /gthud hoverkey choices. "alt" is what older versions
 -- saved for auto, so it still means auto.
+local function EagleHoverActive()
+    return S.eagleMode or (HUD.LowSpec() and HUD.EagleEyeActive())
+end
 local function CurrentHoverKey(db)
-    local eagle = S.eagleMode or (HUD.LowSpec() and HUD.EagleEyeActive())
     local key
-    if eagle then key = db.eagleHoverKey or "auto"
+    if EagleHoverActive() then key = db.eagleHoverKey or "auto"
     else key = db.hudHoverKey or "auto" end
     if key == nil or key == "alt" then return "auto" end
     return key
@@ -413,7 +415,7 @@ end
 -- rests on the map without a blip tooltip it hands the mouse to the world for a moment, and stays there while a unit is
 -- under the cursor (mob / NPC / player tooltip), otherwise it swaps back to probing the blips.
 do
-    local DWELL, acc, since = 0.03, 0, 0   -- one poll: give map pins a chance to show, then hand off to world units
+    local DWELL, EAGLE_DWELL, acc, since = 0.03, 0.18, 0, 0 -- blips need more than one poll to produce tooltips
     local lastX, lastY = 0, 0
     local MOVE_PX = 3                     -- the cursor counts as moving after this many pixels
     local auto = CreateFrame("Frame")
@@ -463,11 +465,11 @@ do
             -- The map has the mouse (probing for blip tooltips). A blip tooltip, or the HUD's own unit tooltip, keeps it.
             -- A moving cursor keeps probing; once it rests with nothing under it, the world gets the mouse.
             -- Any tooltip that is showing keeps it, whoever owns it: the game's blip tooltips do not always use the Minimap
-            -- as owner, and the time the game needs to show one after the cursor lands on a blip is covered by DWELL.
+            -- as owner. Give the Eagle map's tracked blips longer than one poll to produce their tooltip.
             if mouseoverUnit then
                 flip = true
             elseif moved or (GameTooltip and GameTooltip:IsShown()) then since = 0
-            elseif since >= DWELL then flip = true end
+            elseif since >= (EagleHoverActive() and EAGLE_DWELL or DWELL) then flip = true end
         end
         if flip then
             since = 0

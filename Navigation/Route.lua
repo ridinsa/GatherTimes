@@ -20,6 +20,9 @@ local inventoryCosts = {}
 local function ClearInventoryCosts()
     for key in pairs(inventoryCosts) do inventoryCosts[key] = nil end
 end
+local function RouteSpotAllowed(sp, c)
+    return not c.routeConfirmedOnly or (sp and GT.SpawnConfidence(sp) == "confirmed")
+end
 local function NewCand(ref, kind, key, mapID, x, y, left, dist, cost)
     candN = candN + 1
     local pool = candPools[candFlip]
@@ -59,15 +62,18 @@ local function GroupCandidates(key, curMap, c, cands)
         local list, cap = GT.GroupEntries(key, group[1], scratchEntries)
         local ready, soonest
         for _, n in ipairs(list) do
-            if n._left and n._left <= 0 and not ready then ready = n end
-            if not soonest or n.time < soonest.time then soonest = n end
+            if RouteSpotAllowed(n.sid and GT.spawnBySid[n.sid], c) then
+                if n._left and n._left <= 0 and not ready then ready = n end
+                if not soonest or n.time < soonest.time then soonest = n end
+            end
         end
         local running = (not ready) and soonest ~= nil and #list >= cap
         local entry = running and soonest or ready
         if running then
             local cx, cy = GT.GroupCentroid(group)
             local d = GT.GetDistanceXY(entry.mapID, cx, cy)
-            if entry._left and d and d <= c.routeRange then
+            if RouteSpotAllowed(entry.sid and GT.spawnBySid[entry.sid], c)
+                and entry._left and d and d <= c.routeRange then
                 local travel = d / c.speed
                 local cost = travel + math.max(0, entry._left - travel) - GT.TransitionBonus(entry.sid)
                     + InventoryCost(key, c) + RunningPenalty(entry)
@@ -78,7 +84,7 @@ local function GroupCandidates(key, curMap, c, cands)
             local bestSp, bestD
             for _, sp in ipairs(group) do
                 local v = visitedSid[sp.sid]
-                if not (v and v > readyAt) then
+                if RouteSpotAllowed(sp, c) and not (v and v > readyAt) then
                     local d = GT.GetDistance(sp)
                     if d and d > 12 and (not bestD or d < bestD) then bestSp, bestD = sp, d end
                 end
@@ -119,7 +125,8 @@ function GT.ComputeNext()
             GroupCandidates(key, curMap, c, cands)
         elseif GT.IsEnabled(key) then
             for _, n in ipairs(GatherTimesDB[key]) do
-                if n._left and n._dist and n._dist <= c.routeRange
+                if RouteSpotAllowed(n.sid and GT.spawnBySid[n.sid], c)
+                    and n._left and n._dist and n._dist <= c.routeRange
                     and (not c.zoneOnly or n.mapID == curMap) then
                     local travel = n._dist / c.speed
                     local cost = travel + math.max(0, n._left - travel) - GT.TransitionBonus(n.sid)
@@ -130,7 +137,7 @@ function GT.ComputeNext()
             if c.includeUnchecked then
                 local tix = GT.BuildTimerIndex(key) or false         -- one index for all spots of this item
                 for _, sp in ipairs(GT.SpawnsOnMap(key, curMap)) do
-                    if not GT.HasActiveTimerAt(key, sp, tix) then
+                    if RouteSpotAllowed(sp, c) and not GT.HasActiveTimerAt(key, sp, tix) then
                         local d = GT.GetDistance(sp)
                         if d and d > 12 and d <= c.routeRange then
                             local cost = d / c.speed + UNCHECKED_PENALTY
@@ -287,7 +294,8 @@ do
                         local readyAt = n.time + nodes[key].timer
                         local visited = sid and visitedSid[sid]
                         local unvisited = not (visited and visited > readyAt)
-                        local include = unvisited and travel and travel <= c.routeRange
+                        local include = RouteSpotAllowed(sid and GT.spawnBySid[sid], c)
+                            and unvisited and travel and travel <= c.routeRange
                         if include then
                             if c.routeOnlyReady then
                                 include = left <= 0

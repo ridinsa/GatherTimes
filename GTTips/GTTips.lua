@@ -27,6 +27,12 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
         self:Hide()
         return
     end
+    local _, unit = GameTooltip:GetUnit()
+    if not unit or UnitGUID(unit) ~= shownGuid then
+        shownGuid, leftAt = nil, nil
+        self:Hide()
+        return
+    end
     -- the cursor is still on the unit: keep the tooltip
     if UnitGUID("mouseover") == shownGuid then
         leftAt = nil

@@ -42,6 +42,7 @@ do
         fr.num:Hide()
         if parent == Minimap then
             fr:EnableMouse(false)
+            if GT.HUD and GT.HUD.NodeDotCreate then GT.HUD.NodeDotCreate(fr) end
         else
             fr:EnableMouse(true)
             fr:SetHitRectInsets(-10, -10, -4, -24)
@@ -53,6 +54,12 @@ do
                 GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 local col = GT.Col(self.key)
                 GameTooltip:AddLine(GT.TR(def.label), col[1], col[2], col[3])
+                local confidence, visits = GT.SpawnConfidence(self.spot)
+                GameTooltip:AddLine(GT.TRF("Location confidence: %s (%d gathers)",
+                    GT.TR(confidence == "unverified" and "Unverified"
+                        or confidence == "learning" and "Learning"
+                        or confidence == "established" and "Established" or "Confirmed"),
+                    visits), 0.85, 0.85, 0.85)
                 if self.clusterCount and self.clusterCount > 1 then
                     GameTooltip:AddLine(GT.TRF("%d nearby spots", self.clusterCount), 0.85, 0.85, 0.85)
                 end
@@ -78,6 +85,7 @@ do
         p.miniOn, p.lbl, p.lblMini, p.dot = false, nil, nil, nil
         p.world.num:Hide()                           -- a reused pin must not start with the old label showing
         if p.mini then p.mini.num:Hide(); p.mini:Hide() end
+        if GT.HUD and GT.HUD.NodeDotSet then GT.HUD.NodeDotSet(p.mini, false) end
         p.world:Hide()
         spawnPins[sp] = nil
         pinPool[#pinPool + 1] = p
@@ -284,9 +292,11 @@ do
                     p.mini:Show()
                     p.mini:SetAlpha(MiniAlpha(true))         -- a spot with no timer running is ready
                     HBDPins:AddMinimapIconMap(SPAWN_REF, p.mini, sp.mapID, sp.x, sp.y, false, false)
+                    if GT.HUD and GT.HUD.NodeDotSet then GT.HUD.NodeDotSet(p.mini, true, sp, key) end
                 elseif p.mini then
                     HBDPins:RemoveMinimapIcon(SPAWN_REF, p.mini)
                     p.mini:Hide()
+                    if GT.HUD and GT.HUD.NodeDotSet then GT.HUD.NodeDotSet(p.mini, false) end
                 end
             end
             if p.mini then p.mini.spot, p.mini.key, p.mini.clusterCount = sp, key, clusterCount end

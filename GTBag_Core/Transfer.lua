@@ -16,7 +16,8 @@ local function Collect(list, tab, forMail)
     local out = {}
     local P = ns.panel
     for _, e in ipairs(list or {}) do
-        if e.info and e.live and e.bag ~= nil and e.slot ~= nil then
+        -- keys stay in the keyring: they cannot go to the bank, and mailing them is not wanted
+        if e.info and e.live and e.bag ~= nil and e.slot ~= nil and not (ns.IsKeyring and ns.IsKeyring(e.bag)) then
             local inInventory = ns.IsInventoryBag(e.bag)
             if (tab == "bags") == inInventory then
                 local info = ns.ItemInfo(e.bag, e.slot)       -- read again: the layout may be a moment old

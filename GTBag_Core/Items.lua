@@ -190,13 +190,35 @@ local function StaticEnter(self)
     GameTooltip:Show()
 end
 
+-- Some clients (WoW Forever) have no "ItemButtonTemplate".  Creating a frame from a missing template raises an error,
+-- which used to abort the whole drawing pass and leave the window empty (seen when the bags are opened in combat, the
+-- only time the plain display buttons are used while "actions" is on).  The button is then built by hand with the
+-- parts the SetItemButton* helpers and Style() look for: icon, Count and a highlight texture.
+local itemTemplateMissing = false
+local function CreateStaticFrame(i, parent)
+    if not itemTemplateMissing then
+        local ok, frame = pcall(CreateFrame, "Button", "GTBagStatic" .. i, parent, "ItemButtonTemplate")
+        if ok and frame then return frame end
+        itemTemplateMissing = true
+    end
+    local frame = CreateFrame("Button", "GTBagStatic" .. i, parent)
+    frame:SetSize(SIZE, SIZE)
+    frame.icon = frame:CreateTexture(nil, "ARTWORK")
+    frame.icon:SetAllPoints()
+    frame.Count = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+    frame.Count:SetPoint("BOTTOMRIGHT", -3, 2)
+    frame.Count:Hide()
+    frame:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    return frame
+end
+
 function ns.GetStatic(i, parent)
     local b = statics[i]
     if b then
         if b:GetParent() ~= parent then b:SetParent(parent) end
         return b
     end
-    b = CreateFrame("Button", "GTBagStatic" .. i, parent, "ItemButtonTemplate")
+    b = CreateStaticFrame(i, parent)
     b:SetSize(SIZE, SIZE)
     Style(b)
     b.gtStatic = true
@@ -218,7 +240,12 @@ function ns.GetLive(i, parent)
         if b:GetParent() ~= parent then b:SetParent(parent) end
         return b
     end
-    b = CreateFrame("ItemButton", "GTBagLive" .. i, parent, "ContainerFrameItemButtonTemplate")
+    local made
+    made, b = pcall(CreateFrame, "ItemButton", "GTBagLive" .. i, parent, "ContainerFrameItemButtonTemplate")
+    if not made or not b then          -- no such template on this client: live buttons stay off
+        ns.LiveActions = false
+        return nil
+    end
     if not b.SetBagID then
         ns.LiveActions = false
         return nil

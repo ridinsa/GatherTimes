@@ -45,6 +45,15 @@ function GT.FindSpawn(key, mapID, x, y)
     return best
 end
 
+function GT.SpawnConfidence(sp)
+    if type(sp) ~= "table" then return "unverified", 0 end
+    local visits = GT.IsFiniteNumber(sp.hits) and math.max(0, math.floor(sp.hits)) or 0
+    if sp.imported and not sp.lootTime then return "unverified", 0 end
+    if visits >= 6 then return "confirmed", visits end
+    if visits >= 3 then return "established", visits end
+    return "learning", visits
+end
+
 -- A loot spot snaps to an imported spot this close (map units, 0-1).  It was 0.05 (about 8 times the merge
 -- radius), which let neighbouring nodes collapse into one; 0.015 is roughly 15-20 yards in a normal zone.
 local SNAP_DIST = 0.015
@@ -114,6 +123,11 @@ function GT.MergeSpawn(key, mapID, x, y)
     local now = GetServerTime()
     if best then
         best.hits = (best.hits or 1) + 1
+        -- Each loot is an estimate of where the node is (the player's position, nudged by facing). Keep a running
+        -- average of them instead of the first one, so the spot moves onto the real node over time. This is the
+        -- point the donut and the pin are drawn at, so the donut settles in the middle of the node's blip.
+        best.x = GT.Round5(best.x + (x - best.x) / best.hits)
+        best.y = GT.Round5(best.y + (y - best.y) / best.hits)
         best.last = now
         return best
     end

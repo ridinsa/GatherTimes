@@ -37,7 +37,7 @@ local PERF_PAD = 12
 local IN_GAP = 5            -- space between the group name and its status inside a chip (was MID_GAP)
 local MAX_ITEMS = 60        -- chips considered (paged with the "<" ">" buttons when they do not fit on the bar)
 local PAGE_BTN_W = 16       -- the "<" / ">" page buttons next to "+N more"
-local BLINK_SECS = 15        -- a chip starts blinking when its timer is at or below this many seconds (cfg: miniBlinkSecs, 0 = off)
+local BLINK_SECS = 30        -- a chip starts blinking when its timer is at or below this many seconds (cfg: miniBlinkSecs, 0 = off)
 local FAST_SECS = 5          -- ... and blinks faster in the last few seconds
 local YELLOW_SECS = 60       -- urgency colours: the progress bar turns yellow at or below this many seconds ...
 local RED_SECS = 15          -- ... and red at or below this many (white above)
@@ -260,6 +260,13 @@ local function BgAlpha()
     return math.max(0, math.min(100, pct)) / 100
 end
 
+-- the Groups frame while it shows the XP summary (XP mode + "G"): its own, lower opacity (cfg miniXPFrameAlpha, percent)
+local function XPFrameAlpha()
+    local c = GT.cfg and GT.cfg()
+    local pct = c and tonumber(c.miniXPFrameAlpha) or 30
+    return math.max(0, math.min(100, pct)) / 100
+end
+
 local function PaintChipBackgrounds(f)
     local c = GT.colors and GT.colors.button or { 0.16, 0.16, 0.16, 1 }
     local a = BgAlpha()
@@ -291,7 +298,7 @@ local function PaintBarBackground(f)
     -- the groups frame (Groups frame mode) is a panel of its own: it follows the same opacity, and so do its buttons
     local gf = f.groupsFrame
     if gf then
-        local ga = BgAlpha()
+        local ga = f.gfSum and XPFrameAlpha() or BgAlpha()
         gf.gtSkinAlpha = ga / 0.95
         gf.gtBorderAlpha = math.min(1, ga)
         if GT.SkinFrame then GT.SkinFrame(gf, "bg") end
@@ -315,12 +322,79 @@ end
 
 function GT:ApplyBarBackground() PaintBarBackground(self.bar) end
 
+-- Fade used when switching between the main window and the bar.
+-- A frame is drawn at its base alpha (the bar's auto-fade, or the window's moving-fade) times f._trans, so the switch
+-- fade and those fades can run together without overwriting each other.
+local SWITCH_FADE = 0.5
+GT.SwitchFadeSecs = SWITCH_FADE          -- also used for the main window's fade-in (UI/MainFrame.lua)
+local fadeDriver = CreateFrame("Frame")
+local fades = {}                        -- { frame, from, to, dur, t, done }
+
+local function BaseAlpha(f) return f.curAlpha or f._alpha or 1 end
+
+local function CancelFade(f)
+    for i = #fades, 1, -1 do
+        if fades[i].frame == f then table.remove(fades, i) end
+    end
+    f._trans = nil
+    f:SetAlpha(BaseAlpha(f))
+end
+
+fadeDriver:SetScript("OnUpdate", function(_, elapsed)
+    for i = #fades, 1, -1 do
+        local j = fades[i]
+        local f = j.frame
+        j.t = j.t + elapsed
+        local p = math.min(1, j.t / j.dur)
+        f._trans = j.from + (j.to - j.from) * p
+        f:SetAlpha(BaseAlpha(f) * f._trans)
+        if p >= 1 then
+            table.remove(fades, i)
+            f._trans = nil
+            f:SetAlpha(BaseAlpha(f))
+            if j.done then j.done() end
+        end
+    end
+    if #fades == 0 then fadeDriver:Hide() end
+end)
+fadeDriver:Hide()
+
+local function FadeFrame(f, from, to, dur, done)
+    CancelFade(f)
+    f._trans = from
+    f:SetAlpha(BaseAlpha(f) * from)
+    fades[#fades + 1] = { frame = f, from = from, to = to, dur = dur, t = 0, done = done }
+    fadeDriver:Show()
+end
+
+-- Show or hide a frame with a fade.  Repeated calls are harmless: a frame already shown (or already fading out) is left
+-- alone, so the groups frame can call these on every refresh without restarting the fade.
+local function ShowWithFade(f)
+    if f:IsShown() and not f._closing then return end
+    local from = (f:IsShown() and f._trans) or 0       -- reverses from where a fade-out got to
+    f._closing = nil
+    FadeFrame(f, from, 1, SWITCH_FADE)
+    f:Show()
+end
+
+-- after (optional) runs once the frame is hidden, or at once if it was not shown
+local function HideWithFade(f, after)
+    if f._closing then return end                         -- already fading out: its own callback does the rest
+    if not f:IsShown() then if after then after() end return end
+    f._closing = true
+    FadeFrame(f, f._trans or 1, 0, SWITCH_FADE, function()
+        f._closing = nil
+        f:Hide()
+        if after then after() end
+    end)
+end
+
 -- target alpha of the whole bar for the auto-fade options (1 = fully visible)
 local function FadeTarget(f)
     local c = GT.cfg and GT.cfg()
     if not c or not (c.miniFadeCombat or c.miniFadeMouse) then return 1 end
     -- the mouse over the bar (or its open dropdown / bags strip) always shows it fully
-    if f:IsMouseOver() or f.bagsOpen or (f.groupsFrame and f.groupsFrame:IsShown() and f.groupsFrame:IsMouseOver()) or (f.dropdown and f.dropdown.list and f.dropdown.list:IsShown()) then return 1 end
+    if f:IsMouseOver() or f.bagsOpen or (f.groupsFrame and f.groupsFrame:IsShown() and f.groupsFrame:IsMouseOver()) or (f.dropdown and f.dropdown.list and f.dropdown.list:IsShown()) or (f.groupsFrame and f.groupsFrame.dropdown and f.groupsFrame.dropdown.list:IsShown()) then return 1 end
     local faded = false
     if c.miniFadeCombat and (InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player"))) then faded = true end
     if c.miniFadeMouse then faded = true end       -- (the mouse is not over it: checked above)
@@ -336,7 +410,7 @@ local function StepFade(f, elapsed)
     local step = (d > 0 and FADE_IN or FADE_OUT) * elapsed
     if math.abs(d) <= step then cur = target else cur = cur + (d > 0 and step or -step) end
     f.curAlpha = cur
-    f:SetAlpha(cur)
+    f:SetAlpha(cur * (f._trans or 1))
 end
 
 function GT:ApplyBarFade()
@@ -344,7 +418,7 @@ function GT:ApplyBarFade()
     if not f then return end
     local t = FadeTarget(f)
     f.curAlpha = t
-    f:SetAlpha(t)
+    f:SetAlpha(t * (f._trans or 1))
 end
 
 -- Right-click on the bar: bring the main window back (nothing else opens; the Minimize settings stay on the right-click of
@@ -694,8 +768,9 @@ local function HideGroupsFrame(f)
     if not f.groupsActive then return end              -- nothing shown: nothing to do (this runs every refresh)
     f.groupsActive = false
     f.gfN = nil                                        -- the frame is laid out again the next time it opens
-    if f.groupsFrame then f.groupsFrame:Hide() end
-    for _, pc in ipairs(f.popChips or {}) do pc.hovered = nil; pc:Hide() end
+    local chips = f.popChips or {}
+    local function hideChips() for _, pc in ipairs(chips) do pc.hovered = nil; pc:Hide() end end
+    if f.groupsFrame then HideWithFade(f.groupsFrame, hideChips) else hideChips() end
     f.groupsOpen = false
 end
 
@@ -708,20 +783,30 @@ local UpdateGroupsInfo
 -- header row, then the group chips (or one line of text: the XP line while XP mode is on / a note when there are no
 -- groups), then one footer row with the bag items and the gold.
 local HEAD_H = 26                        -- header row: item dropdown, XP button, title
-local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
+-- XP summary card metrics: minimum width, gap between the loot names and values, the history button's minimum width,
+-- vertical gap between the card's blocks (bar / text / loot table / button)
+local SUM = { minW = 230, lootGap = 16, histW = 132, gap = 8 }
+local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line, summary)
     local gf = f.groupsFrame
     if not gf then return end
     if not f.groupsOpen then
-        if gf:IsShown() then
-            gf:Hide()
-            for _, pc in ipairs(f.popChips) do pc.hovered = nil; pc.placed = nil; pc:Hide() end
+        if gf:IsShown() or gf._closing then
+            local chips = f.popChips
+            HideWithFade(gf, function()
+                for _, pc in ipairs(chips) do pc.hovered = nil; pc.placed = nil; pc:Hide() end
+            end)
         end
         f.gfN = nil
         return
     end
     local PADX, TOPH = 8, HEAD_H + 5     -- side padding; the chips start below the header band and its divider
-    local xpMode = line ~= nil            -- one line of text (the XP line, or the "nothing here" note) instead of the chips
+    local xpMode = line ~= nil            -- text (the XP summary, or the "nothing here" note) instead of the chips
+    local xpSummary = summary and xpMode
     local ui = GatherTimesDB and GatherTimesDB._ui
+    if xpSummary and GT.MiniXP.CompactText then
+        line = GT.MiniXP.CompactText()
+    end
+    summary = xpSummary and true or false   -- the XP summary frame: see-through, no bag / gold footer
     -- chips per line: what the "<" ">" buttons saved (3 to 10), else picked from the number of groups
     local setCols = ui and tonumber(ui.groupsCols)
     local cols = setCols and math.max(1, math.min(math.floor(setCols), math.max(n, 1))) or AutoCols(n)
@@ -733,19 +818,22 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
     -- size, anchors and chip places only change when the number of groups, the chip size or the saved place changes;
     -- everything else is refreshed every second below (texts and colours)
     local relayout = f.gfN ~= n or f.gfCellW ~= cellW or f.gfStatusW ~= statusW or f.gfPos ~= pos or f.gfCols ~= cols
-        or f.gfXp ~= xpMode or f.gfBtn ~= btnOn
+        or f.gfXp ~= xpMode or f.gfBtn ~= btnOn or f.gfSum ~= summary
     if relayout then
+        local modeChanged = f.gfSum ~= summary
+        f.gfSum = summary
         f.gfN, f.gfCellW, f.gfStatusW, f.gfPos, f.gfCols, f.gfXp, f.gfBtn = n, cellW, statusW, pos, cols, xpMode, btnOn
+        if modeChanged then PaintBarBackground(f) end        -- the XP summary frame is more see-through than the groups frame
         local rows = xpMode and 0 or math.ceil(n / cols)
-        gf.title:SetText(string.format("(%d)", n))
+        gf.title:SetText(summary and "" or string.format("(%d)", n))     -- (the XP button names the XP summary)
         -- the count sits right after the dropdown (after the XP button when it is shown)
         gf.title:ClearAllPoints()
         gf.title:SetPoint("LEFT", btnOn and gf.xpBtn or gf.dropdown, "RIGHT", 6, 0)
         local titleW = math.ceil(gf.title:GetStringWidth() or 60)
         -- dropdown, XP, (N), the < > pair, then room for the B and x on the right
-        gf.headW = PADX + DD_W + (btnOn and (4 + XP_BTN_W) or 0) + 6 + titleW + 6 + 34 + 12 + 43
+        gf.headW = PADX + DD_W + (btnOn and (4 + XP_BTN_W) or 0) + 6 + titleW + 6 + (summary and 0 or 34) + 12 + 43   -- (XP card: no "<" ">" pair)
         gf.gridW = xpMode and 0 or (PADX * 2 + cols * cellW + (cols - 1) * POP_GAP)   -- the frame is as wide as its content
-        gf.chipsH = xpMode and (TOPH + 16) or (TOPH + rows * (POP_H + POP_GAP) - POP_GAP)
+        gf.chipsH = xpMode and (TOPH + 16) or (TOPH + rows * (POP_H + POP_GAP) - POP_GAP)   -- (XP summary: the height follows the text below)
         gf.colsPrev:SetShown(not xpMode); gf.colsNext:SetShown(not xpMode)     -- no chips to arrange in XP / note mode
         gf.xpText:ClearAllPoints()
         gf.xpText:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -(TOPH + 1))
@@ -767,9 +855,83 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
     if xpMode then
         GT.SetTextIfChanged(gf.xpText, line)
         gf.xpText:Show()
-        gf.gridW = PADX * 2 + math.min(640, math.ceil(gf.xpText:GetStringWidth() or 100) + 2)
+        -- measure the text unwrapped: the width left from the last refresh would cap the result and wrap longer lines
+        gf.xpText:SetWidth(0)
+        local textW = math.min(640, math.ceil(gf.xpText:GetStringWidth() or 100) + 2)
+        gf.xpText:SetWidth(textW)
+        gf.gridW = PADX * 2 + textW
+        if summary then
+            local level, frac, rest
+            if GT.MiniXP.Progress then level, frac, rest = GT.MiniXP.Progress() end
+            -- the loot / gold table is always shown (not behind Details): names on the left, values on the right
+            local hasLoot = GT.LootTable ~= nil
+            local lootW = 0
+            if hasLoot then
+                local left, right = GT.LootTable(nil, true)
+                hasLoot = left ~= ""                 -- nothing looted or earned yet: no table at all
+                gf.lootL:SetText(left)
+                gf.lootR:SetText(right)
+                gf.lootL:SetWidth(0)                -- measure each column at its natural width (a width kept from the last
+                gf.lootR:SetWidth(0)                -- refresh would cap it), then fix it so no line is cut with "..."
+                local lw, rw = math.ceil(gf.lootL:GetStringWidth() or 0) + 2, math.ceil(gf.lootR:GetStringWidth() or 0) + 2
+                gf.lootL:SetWidth(lw)
+                gf.lootR:SetWidth(rw)
+                lootW = lw + SUM.lootGap + rw
+            end
+            -- the card is as wide as its widest row (text, loot table, the two buttons), never narrower than the header
+            local innerW = math.max(textW, lootW, SUM.histW, SUM.minW - PADX * 2)
+            gf.gridW = innerW + PADX * 2
+            innerW = math.max(gf.gridW, gf.headW or 0) - PADX * 2      -- every row spans the final width
+            local top = TOPH + 1
+            gf.barBg:ClearAllPoints()
+            gf.barBg:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -top)
+            gf.barBg:SetSize(innerW, 8)
+            gf.barBg:SetShown(level ~= nil)
+            gf.barFill:SetShown(level ~= nil and frac > 0)
+            gf.barRest:SetShown(level ~= nil and rest > 0)
+            if level then
+                gf.barFill:SetWidth(math.max(1, innerW * frac))
+                gf.barRest:SetWidth(math.max(1, innerW * rest))
+                gf.barRest:ClearAllPoints()
+                gf.barRest:SetPoint("TOPLEFT", gf.barBg, "TOPLEFT", innerW * frac, 0)
+                top = top + 12
+            end
+            -- every block is placed from the top-left / top-right corner of the card with a plain offset: the right
+            -- column of the loot table used to hang from a centre anchor and drifted away from the left one
+            gf.xpText:ClearAllPoints()
+            gf.xpText:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -top)
+            local textH = math.ceil(gf.xpText:GetStringHeight() or 12)
+            gf.xpText:SetHeight(textH)
+            local bottom = top + textH
+            if hasLoot then
+                local lootTop = bottom + SUM.gap
+                gf.lootL:ClearAllPoints()
+                gf.lootL:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -lootTop)
+                gf.lootR:ClearAllPoints()
+                gf.lootR:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -PADX, -lootTop)
+                local lootH = math.ceil(math.max(gf.lootL:GetStringHeight() or 0, gf.lootR:GetStringHeight() or 0, 12))
+                gf.lootL:SetHeight(lootH)           -- both columns the same height: their rows line up
+                gf.lootR:SetHeight(lootH)
+                bottom = lootTop + lootH
+            end
+            gf.lootL:SetShown(hasLoot)
+            gf.lootR:SetShown(hasLoot)
+            local btnTop = bottom + SUM.gap
+            gf.historyBtn:ClearAllPoints()
+            gf.historyBtn:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -btnTop)
+            gf.historyBtn:SetWidth(innerW)               -- the one button spans the card
+            gf.historyBtn:Show()
+            gf.chipsH = btnTop + BTN_W + 2
+        end
     else
         gf.xpText:Hide()
+    end
+    if not summary and gf.historyBtn then
+        for _, w in ipairs({ gf.historyBtn, gf.barBg, gf.barFill, gf.barRest, gf.lootL, gf.lootR }) do
+            w:Hide()
+        end
+        -- the card is not the active view (the minimized bar is): the history window beside it closes too
+        if GT.MiniXP and GT.MiniXP.CloseHistoryFrame then GT.MiniXP.CloseHistoryFrame() end
     end
     local statusX = cellW - TEXT_PAD - statusW
     local shown = xpMode and 0 or n
@@ -802,12 +964,22 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line)
     for i = shown + 1, #f.popChips do f.popChips[i].hovered = nil; f.popChips[i].placed = nil; f.popChips[i]:Hide() end
     -- the footer row (bag items left, session gold right) and the auto-fit size: as wide as the widest row
     local footH, needW = 0, 0
-    if UpdateGroupsInfo then footH, needW = UpdateGroupsInfo(f, gf, PADX) end
+    if summary then
+        -- XP summary: the gold is a line of it already, so no bag / gold footer
+        local info = gf.info
+        if info then
+            info.sep:Hide(); info.gold:Hide(); info.hit:Hide()
+            for _, it in ipairs(info.items) do it:Hide() end
+            gf.infoTop, gf.infoNeedW = nil, 0
+        end
+    elseif UpdateGroupsInfo then
+        footH, needW = UpdateGroupsInfo(f, gf, PADX)
+    end
     local W = math.max(gf.gridW or 0, gf.headW or 0, needW + PADX * 2)
     if gf.curW ~= W then gf.curW = W; gf:SetWidth(W) end
     local H = gf.chipsH + footH + PADX
     if gf.lastH ~= H then gf.lastH = H; gf:SetHeight(H) end
-    gf:Show()
+    ShowWithFade(gf)
     -- the goal progress strip (XP / gold / skill goals) runs along the bottom edge of the frame, as it did on the bar
     if GT.MiniXP and GT.MiniXP.UpdateGoalBar then pcall(GT.MiniXP.UpdateGoalBar, gf) end
 end
@@ -1147,10 +1319,10 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     if perf then perfText, perfAlarm = PerfText() end
     f.perfBlink = perfAlarm and true or false
     -- while a shown ping is red, the sound plays right away and then repeats after the delay set on the Pings tab
-    -- (default 10 s). The bar refreshes once a second, so a repeat can land up to 1 s later.
+    -- (default 30 s). The bar refreshes once a second, so a repeat can land up to 1 s later.
     if perfAlarm and GT.cfg and GT.cfg().miniPingSound == true then
         local now = GetTime()
-        local delay = GT.cfg().miniPingDelay or 10
+        local delay = GT.cfg().miniPingDelay or 30
         if now - (f.perfSoundAt or -100) >= delay then
             f.perfSoundAt = now
             GT.PlayPingSound(PingSoundPath())
@@ -1197,7 +1369,8 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
             -- Groups frame mode: the XP line is shown inside the frame
             f.groupsActive = true
             f.groupsOpen = true
-            UpdateGroupsFrame(f, n, 0, 0, false, GT.MiniXP.LineText())
+            local summary = GT.MiniXP.SummaryText and GT.MiniXP.SummaryText() or GT.MiniXP.LineText()
+            UpdateGroupsFrame(f, n, 0, 0, false, summary, true)
             HidePinnedBar(f)
             return
         end
@@ -1554,7 +1727,7 @@ function GT:CreateMiniBar()
     end, 12, DD_ROW_H, true, { bulk = function(checked, indices) GT:SetMainItemsChecked(indices, checked) end,
         text = function(index) GT:FocusMainItem(index) end })
     gf.dropdown:SetPoint("TOPLEFT", gf, "TOPLEFT", 6, -3)
-    gf.dropdown.list:SetFrameLevel(math.max(50, gf:GetFrameLevel() + 30))      -- above the chips and the footer
+    gf.dropdown:SetListLevel(math.max(50, gf:GetFrameLevel() + 30))      -- above the chips and the footer
     gf.dropdown:HookScript("OnClick", function() GT:RefreshMainDropdown(); GT:SyncBarDropdown() end)
     gf.xpBtn = self:CreateFlatButton(gf, "XP", XP_BTN_W, DD_H)
     gf.xpBtn:SetPoint("LEFT", gf.dropdown, "RIGHT", 4, 0)
@@ -1609,8 +1782,37 @@ function GT:CreateMiniBar()
     -- XP mode: the hero / pet XP line takes the place of the chips
     gf.xpText = GT.Font(gf, nil, "OVERLAY", "GameFontHighlightSmall")
     gf.xpText:SetJustifyH("LEFT")
-    gf.xpText:SetWordWrap(false)
+    gf.xpText:SetJustifyV("TOP")
+    gf.xpText:SetWordWrap(true)
     gf.xpText:Hide()
+    local function Strip(layer, r, g, b, a)
+        local t = gf:CreateTexture(nil, layer)
+        t:SetColorTexture(r, g, b, a)
+        t:Hide()
+        return t
+    end
+    gf.barBg = Strip("ARTWORK", 1, 1, 1, 0.15)
+    gf.barFill = Strip("OVERLAY", 0.58, 0, 0.55, 1)
+    gf.barFill:SetPoint("TOPLEFT", gf.barBg, "TOPLEFT", 0, 0)
+    gf.barFill:SetHeight(8)
+    gf.barRest = Strip("OVERLAY", 0, 0.39, 0.88, 0.6)
+    gf.barRest:SetHeight(8)
+    for _, key in ipairs({ "lootL", "lootR" }) do
+        gf[key] = GT.Font(gf, nil, "OVERLAY", "GameFontHighlightSmall")
+        gf[key]:SetJustifyH(key == "lootL" and "LEFT" or "RIGHT")
+        gf[key]:SetJustifyV("TOP")
+        gf[key]:Hide()
+    end
+    gf.historyBtn = self:CreateFlatButton(gf, "Session history", SUM.histW, BTN_W)
+    gf.historyBtn.label:SetText(GT.TR("Session history") .. " >")
+    gf.historyBtn:SetScript("OnClick", function()
+        if GT.MiniXP and GT.MiniXP.ToggleHistoryFrame then GT.MiniXP.ToggleHistoryFrame(gf) end   -- opens beside the card
+    end)
+    gf:HookScript("OnHide", function()                    -- the card itself went away: close the window beside it
+        if GT.MiniXP and GT.MiniXP.CloseHistoryFrame then GT.MiniXP.CloseHistoryFrame() end
+    end)
+    gf.historyBtn:SetFrameLevel(gf:GetFrameLevel() + 10)
+    gf.historyBtn:Hide()
     -- header band: a faint lighter strip with a divider under it, so the controls read as one title bar
     gf.headBg = gf:CreateTexture(nil, "ARTWORK")
     gf.headBg:SetTexture(FLAT)
@@ -1774,7 +1976,7 @@ function GT:CreateMiniBar()
     f:SetScript("OnHide", function()
         f.bagsOpen = false                              -- the strip closes with the bar
         f.groupsOpen = false                            -- and so does the groups frame
-        if f.groupsFrame then f.groupsFrame:Hide() end
+        if f.groupsFrame then CancelFade(f.groupsFrame); f.groupsFrame._closing = nil; f.groupsFrame:Hide() end
         if GT.BarDock then GT.BarDock.Sync() end
     end)
     f:Hide()
@@ -1795,7 +1997,7 @@ function GT:ShowBarAlways()
     if self._barDismissed then return end            -- closed with the red x: stays closed until the addon is opened again
     local ok, bar = pcall(self.CreateMiniBar, self)
     if not ok then GT.ReportError("mini bar", bar); return end
-    bar:Show()
+    ShowWithFade(bar)
 end
 
 -- the red "x" on the bar: hide the bar, leave the main window alone
@@ -1803,7 +2005,7 @@ function GT:CloseBar()
     local ui = GatherTimesDB and GatherTimesDB._ui
     self._barDismissed = true
     if ui then ui.minimized = false end
-    if self.bar then self.bar:Hide() end
+    if self.bar then HideWithFade(self.bar) end
     if self.Tip then self.Tip:Hide() end
 end
 
@@ -1814,26 +2016,35 @@ function GT:ApplyAlwaysBar()
         self:ShowBarAlways()
     else
         local ui = GatherTimesDB and GatherTimesDB._ui
-        if self.bar and not (ui and ui.minimized) then self.bar:Hide() end
+        if self.bar and not (ui and ui.minimized) then HideWithFade(self.bar) end
     end
 end
 
+-- Switching fades both ways: the window fades out as the bar fades in, and the bar fades out as the window
+-- fades in (the window's own OnShow fade-in runs as before).  "Always show" keeps the bar up, so it does not fade.
 function GT:SetMinimized(on)
     local ui = GatherTimesDB and GatherTimesDB._ui
     if not (ui and self.main) then return end
+    local main = self.main
     if on then
         self._barDismissed = nil            -- minimizing brings the bar back even after the red x
         local ok, bar = pcall(self.CreateMiniBar, self)
         if not ok then GT.ReportError("mini bar", bar); return end      -- main window stays as it is
         ui.minimized = true
-        self._minimizing = true            -- the main window's OnHide must not count this as "closed"
-        self.main:Hide()
-        self._minimizing = nil
-        bar:Show()
+        ShowWithFade(bar)
+        if main:IsShown() then
+            FadeFrame(main, 1, 0, SWITCH_FADE, function()
+                self._minimizing = true     -- the main window's OnHide must not count this as "closed"
+                main:Hide()
+                self._minimizing = nil
+            end)
+        end
     else
         ui.minimized = false
-        if self.bar and not self:AlwaysShowBar() then self.bar:Hide() end
-        self.main:Show()
+        local bar = self.bar
+        if bar and not self:AlwaysShowBar() then HideWithFade(bar) end
+        CancelFade(main)                    -- a fade-out still running must not fight the window's fade-in
+        main:Show()
     end
 end
 
@@ -1849,11 +2060,11 @@ function GT:SetBarPreview(on)
         if self.bar and self.bar:IsShown() then return end
         local ok, bar = pcall(self.CreateMiniBar, self)
         if not ok then GT.ReportError("mini bar", bar); return end
-        bar:Show()
+        ShowWithFade(bar)
         self.barPreviewing = true
     else
         self.barPreviewing = false
-        if self.bar and not self:AlwaysShowBar() and not (ui and ui.minimized) then self.bar:Hide() end
+        if self.bar and not self:AlwaysShowBar() and not (ui and ui.minimized) then HideWithFade(self.bar) end
     end
     if self.bar then self:UpdateMiniBar() end
 end

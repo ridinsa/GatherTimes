@@ -6,6 +6,8 @@ local ROW_H, WIDTH, HEIGHT = 20, 420, 380
 local win, box, scroll, child, empty
 local rows = {}
 local STALE_DAYS = 7   -- saved data older than this is greyed and its age shown in orange
+local SCAN_LIMIT = 60  -- most auction scan rows listed at once
+local QUESTION_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function Row(i)
     local r = rows[i]
@@ -17,6 +19,11 @@ local function Row(i)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     local hl = r:GetHighlightTexture()
     if hl then hl:SetAlpha(0.12) end
+    r.rule = r:CreateTexture(nil, "BORDER")
+    r.rule:SetColorTexture(0.35, 0.38, 0.43, 0.45)
+    r.rule:SetHeight(1)
+    r.rule:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 0)
+    r.rule:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(16, 16)
     r.icon:SetPoint("LEFT", 14, 0)
@@ -91,13 +98,54 @@ function ns.RefreshFind()
             r:Show()
         end
     end
+    -- auction scan prices from GatherTimes: the items of the last full scan, also the ones you do not have in your
+    -- bags. Shown only while something is typed in the search box.
+    local scanRows, scanTotal = {}, 0
+    local gt = _G.GatherTimesAddon
+    if text:match("%S") and gt and gt.ScanSearch then
+        local ok, list, count = pcall(gt.ScanSearch, text, SCAN_LIMIT)
+        if ok and type(list) == "table" then scanRows, scanTotal = list, tonumber(count) or #list end
+    end
+    if #scanRows > 0 then
+        n = n + 1
+        local h = Row(n)
+        h.key, h.tab, h.link, h.name = nil, nil, nil, nil
+        h.icon:Hide()
+        h.where:SetText("")
+        h.text:ClearAllPoints()
+        h.text:SetPoint("LEFT", 4, 0)
+        h.text:SetPoint("RIGHT", -4, 0)
+        h.text:SetText("|cffffd100Auction scan (GatherTimes), not in your bags|r")
+        h:Show()
+        for _, s in ipairs(scanRows) do
+            n = n + 1
+            local r = Row(n)
+            r.key, r.tab, r.name, r.link = nil, nil, nil, "item:" .. s.id
+            local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(s.id))
+                or (GetItemIcon and GetItemIcon(s.id))
+            r.icon:Show()
+            r.icon:SetTexture(icon or QUESTION_ICON)
+            r.icon:SetDesaturated(false)
+            r.text:ClearAllPoints()
+            r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+            r.text:SetPoint("RIGHT", r.where, "LEFT", -6, 0)
+            r.text:SetText(s.name .. "  " .. ns.Money(s.price))
+            local old = s.t and (time() - s.t) > STALE_DAYS * 86400
+            r.where:SetText("|cff" .. (old and "cc8844" or "888888") .. "scan " .. ns.Ago(s.t) .. "|r")
+            r:Show()
+        end
+    end
     for i = n + 1, #rows do rows[i]:Hide() end
     child:SetHeight(math.max(1, n * ROW_H))
     if text:match("%S") then
+        local matches = total + scanTotal
         if n == 0 then
             empty:SetText("Nothing found.")
         elseif capped then
             empty:SetText("Showing the first matches only; type more to narrow the search.")
+        elseif scanTotal > 0 then
+            empty:SetText(string.format("%d match%s (%d from the auction scan)", matches,
+                matches == 1 and "" or "es", scanTotal))
         else
             empty:SetText(string.format("%d match%s", total, total == 1 and "" or "es"))
         end

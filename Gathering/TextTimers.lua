@@ -38,6 +38,7 @@ local function GetMiniFrame()
     mf.label = GT.Font(mf, nil, "OVERLAY", "GameFontNormalSmall")
     mf.label:SetPoint("TOP", mf, "CENTER", 0, -8)
     mf:EnableMouse(false)
+    if GT.HUD and GT.HUD.NodeDotCreate then GT.HUD.NodeDotCreate(mf) end
     return mf
 end
 
@@ -90,6 +91,7 @@ function GT.RemoveTextTimer(node)
         if mf then HBDPins:RemoveMinimapIcon(addonName, mf) end
         if wf then HBDPins:RemoveWorldMapIcon(addonName, wf) end
     end
+    if mf and GT.HUD and GT.HUD.NodeDotSet then GT.HUD.NodeDotSet(mf, false) end
     if mf then mf:Hide(); mf.nodeKey = nil; miniPool[#miniPool + 1] = mf; node._miniFrame = nil end
     if wf then wf:Hide(); wf.nodeKey, wf.node = nil, nil; worldPool[#worldPool + 1] = wf; node._worldFrame = nil end
     node._txtMini, node._txtWorld = nil, nil

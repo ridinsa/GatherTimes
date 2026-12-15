@@ -3,9 +3,10 @@
 local ADDON, ns = ...
 
 local function Replacing() return ns.Opt("replace") end
-local lastBag = (ns.BAGS and ns.BAGS[#ns.BAGS]) or 4
-
-local function IsOurBag(id) return type(id) == "number" and id >= 0 and id <= lastBag end
+-- the keyring is last in ns.BAGS and has a negative id, so the highest real bag slot is looked up, not the last entry
+local function IsOurBag(id)
+    return type(id) == "number" and id >= 0 and id <= (ns.LastBagSlot and ns.LastBagSlot() or 4)
+end
 
 local function BlizzardBagFrames()
     local list = {}
@@ -183,6 +184,32 @@ SlashCmdList["GTBAG"] = function(msg)
     elseif cmd == "ilvl" then
         ns.SetOpt("ilvl", arg ~= "off"); ns.Relayout()
         Say("item level " .. (ns.Opt("ilvl") and "on" or "off"))
+    elseif cmd == "containers" then
+        -- debug: which container ids this game client has, and which of them GTBag lists.  Run it with the bags you
+        -- are missing (reagent bag, keyring) equipped and send the lines to the author.
+        local function Num(v) return v == nil and "nil" or tostring(v) end
+        Say("NUM_BAG_SLOTS " .. Num(NUM_BAG_SLOTS) .. ", NUM_TOTAL_EQUIPPED_BAG_SLOTS " .. Num(_G.NUM_TOTAL_EQUIPPED_BAG_SLOTS)
+            .. ", reagent id " .. Num(ns.REAGENT_BAG_ID) .. ", keyring id " .. Num(ns.KEYRING_ID))
+        local idx = Enum and Enum.BagIndex
+        if idx then
+            local names = {}
+            for name, id in pairs(idx) do names[#names + 1] = tostring(name) .. "=" .. tostring(id) end
+            table.sort(names)
+            Say("Enum.BagIndex: " .. table.concat(names, ", "))
+        else
+            Say("Enum.BagIndex: not available")
+        end
+        Say("GTBag bags: " .. table.concat(ns.BAGS, ", ") .. "   bank: " .. table.concat(ns.BANK_IDS, ", "))
+        for id = -4, 14 do
+            local n = ns.GetNumSlots and ns.GetNumSlots(id)
+            if type(n) == "number" and n > 0 then
+                local ok, free, family = pcall(ns.GetNumFree, id)
+                local inv = id > 0 and ns.ToInventoryID and ns.ToInventoryID(id)
+                local item = inv and GetInventoryItemLink and GetInventoryItemLink("player", inv)
+                Say(string.format("id %d: %d slots, family %s, inventory slot %s %s", id, n,
+                    ok and Num(family) or "?", Num(inv), item or ""))
+            end
+        end
     elseif cmd == "tiers" then
         -- debug: how the priority sort classifies each item in your bags (1 Hearthstone, 2 mount, 3 Chronoboon Displacer, 4 buff, 5 food, 6 potion, 7 gear, 8 other)
         for _, bag in ipairs(ns.BAGS) do

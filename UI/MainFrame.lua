@@ -262,7 +262,7 @@ end
 -- "Doomhowl-Hardcore": the realm you are on, plus the game mode when the client can tell (Classic Era hardcore).
 -- Same tag the timers carry (GT.RealmName, Core\Util.lua).
 function GT.GetServerLabel()
-    return GT.RealmName() or ""
+    return GT.ServerLabel()
 end
 
 function GT:CreateMainFrame()
@@ -482,13 +482,13 @@ function GT:CreateMainFrame()
             and type(speed) == "number" and speed > 0
         if faded and MouseOverWindow(frame) then faded = false end     -- hovering = fully visible
         local a = faded and (ui.moveAlpha or 0.35) or 1
-        if frame._alpha ~= a then frame._alpha = a; frame:SetAlpha(a) end
+        if frame._alpha ~= a then frame._alpha = a; frame:SetAlpha(a * (frame._trans or 1)) end
     end)
     -- shown again by anything (minimap button, /gt, the + on the bar): the window is back, so the bar goes
     f:SetScript("OnShow", function(frame)
         UpdateZone()
         -- short fade-in each time the window is opened; ends at the window's current alpha (moving-fade aware)
-        UIFrameFadeIn(frame, 0.2, 0, frame._alpha or 1)
+        UIFrameFadeIn(frame, GT.SwitchFadeSecs or 0.2, 0, frame._alpha or 1)
         if ui.minimized then
             ui.minimized = false
             if GT.bar and not GT:AlwaysShowBar() then GT.bar:Hide() end

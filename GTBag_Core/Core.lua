@@ -11,7 +11,7 @@ function ns.GetItemInfo(...)
     return fn(...)
 end
 
-ns.defaults = { view = "category", cols = 10, scale = 1, replace = true, ilvl = true, slotsRow = false, toolbar = false,
+ns.defaults = { view = "category", cols = 10, scale = 1, replace = true, ilvl = true, slotsRow = false, toolbar = false, bagBar = true,
                 replaceBank = true, replaceGuild = true, sort = "priority", ignoreEmpty = false,
                 boe = true, pawn = true, boeCorner = "TOPLEFT", ilvlCorner = "BOTTOMLEFT",
                 pawnCorner = "TOPRIGHT", badgePriority = "pawn,boe,ilvl", searchMode = "filter", warnFree = 5,
@@ -268,17 +268,56 @@ ns.GetNumSlots = (CONT and CONT.GetContainerNumSlots) or GetContainerNumSlots
 ns.GetNumFree = (CONT and CONT.GetContainerNumFreeSlots) or GetContainerNumFreeSlots
 ns.ToInventoryID = (CONT and CONT.ContainerIDToInventoryID) or ContainerIDToInventoryID
 
--- the bags: backpack, the 4 bag slots and (retail) the reagent bag
-ns.BAGS = {}
-for b = 0, (NUM_BAG_SLOTS or 4) do ns.BAGS[#ns.BAGS + 1] = b end
-local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
-if type(reagent) == "number" then
-    local duplicate = false
-    for _, bag in ipairs(ns.BAGS) do
-        if bag == reagent then duplicate = true; break end
-    end
-    if not duplicate then ns.BAGS[#ns.BAGS + 1] = reagent end
+-- The keyring is a container with a negative id: -2 on Classic clients, -1 in WoW Forever.  Only a negative id is
+-- accepted: retail's Enum.BagIndex.Keyring can be a positive number that is really a bank tab.  The id is never the
+-- same as the main bank's (-1 on Classic), so a client that calls -1 the bank has no keyring here.
+local function FindKeyringID()
+    local id = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
+    if type(id) ~= "number" then id = _G.KEYRING_CONTAINER end
+    if type(id) ~= "number" or id >= 0 then return nil end
+    local bank = Enum and Enum.BagIndex and Enum.BagIndex.Bank
+    if type(bank) ~= "number" then bank = _G.BANK_CONTAINER end
+    if id == bank then return nil end
+    return id
 end
+ns.KEYRING_ID = FindKeyringID()
+
+-- The id of the dedicated reagent bag slot: the game's enum when it has one, otherwise the slot after the normal bags
+-- when the client says it has more equipped bag slots than NUM_BAG_SLOTS (retail: 4 and 5).
+local function FindReagentBagID()
+    local id = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+    if type(id) == "number" and id > 0 then return id end
+    local normal, total = NUM_BAG_SLOTS or 4, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS
+    if type(total) == "number" and total > normal then return total end
+    return nil
+end
+ns.REAGENT_BAG_ID = FindReagentBagID()
+
+-- the containers GTBag lists as "bags": backpack, the bag slots, the reagent bag when there is one, and the keyring.
+-- The table is refilled in place (other files keep a reference to it); the keyring is always last.
+ns.BAGS = {}
+function ns.RebuildBagIDs()
+    local list, seen = ns.BAGS, {}
+    for i = #list, 1, -1 do list[i] = nil end
+    local function Add(id)
+        if type(id) == "number" and not seen[id] then seen[id] = true; list[#list + 1] = id end
+    end
+    for b = 0, (NUM_BAG_SLOTS or 4) do Add(b) end
+    Add(ns.REAGENT_BAG_ID)
+    Add(ns.KEYRING_ID)
+    return list
+end
+ns.RebuildBagIDs()
+
+-- the highest id of a real bag slot (the keyring has a negative id and is not one)
+function ns.LastBagSlot()
+    local last = 0
+    for _, id in ipairs(ns.BAGS) do
+        if id > last then last = id end
+    end
+    return last
+end
+function ns.IsKeyring(bag) return ns.KEYRING_ID ~= nil and bag == ns.KEYRING_ID end
 
 -- the bank.  Older clients: the main bank (-1) and the bank bags that follow the bag slots.  Retail's new bank: only
 -- the character bank tabs.  Which of these really exist is decided by their slot count when they are read.
@@ -303,8 +342,11 @@ do
     else
         ns.BANK_IDS[1] = (Enum and Enum.BagIndex and Enum.BagIndex.Bank) or BANK_CONTAINER or -1
         -- Classic bank bags start immediately after NUM_BAG_SLOTS.  ns.BAGS may also contain a separate
-        -- reagent bag, so using ns.BAGS[#ns.BAGS] would skip the first bank bag when both exist.
-        local first = (NUM_BAG_SLOTS or 4) + 1
+        -- reagent bag, so using ns.BAGS[#ns.BAGS] would skip the first bank bag when both exist.  A client with a
+        -- real reagent slot (NUM_TOTAL_EQUIPPED_BAG_SLOTS > NUM_BAG_SLOTS) numbers its bank bags after that slot.
+        local normal, total = NUM_BAG_SLOTS or 4, _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS
+        local first = ((type(total) == "number" and total > normal) and total or normal) + 1
+        if ns.KEYRING_ID and ns.BANK_IDS[1] == ns.KEYRING_ID then ns.BANK_IDS[1] = nil end
         for b = first, first + (NUM_BANKBAGSLOTS or 7) - 1 do ns.BANK_IDS[#ns.BANK_IDS + 1] = b end
         for _, id in ipairs(ns.BANK_IDS) do seen[id] = true end
     end
@@ -334,8 +376,8 @@ function ns.ContainerLabel(kind, id)
     if kind == "mail" then return "Mailbox" end
     if kind == "bags" then
         if id == 0 then return "Backpack" end
-        local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
-        if reagent and id == reagent then return "Reagent bag" end
+        if ns.IsKeyring(id) then return "Keyring" end
+        if ns.REAGENT_BAG_ID and id == ns.REAGENT_BAG_ID then return "Reagent bag" end
         for i, bag in ipairs(ns.BAGS) do
             if bag == id then
                 if i > 1 then return "Bag " .. (i - 1) end
@@ -436,7 +478,8 @@ function ns.ItemLevel(info)
 end
 
 function ns.IsQuiverBag(bag)
-    if bag == 0 or not (ns.ToInventoryID and GetInventoryItemID and instant) then return false end
+    -- the backpack and the keyring (negative id) are not equipped bags
+    if type(bag) ~= "number" or bag <= 0 or not (ns.ToInventoryID and GetInventoryItemID and instant) then return false end
     local inventoryID = ns.ToInventoryID(bag)
     local itemID = inventoryID and GetInventoryItemID("player", inventoryID)
     if not itemID then return false end
@@ -703,12 +746,15 @@ local function TooltipFlags(info)
     scanTip:ClearLines()
     local ok = pcall(scanTip.SetHyperlink, scanTip, "item:" .. id)
     local lines = ok and scanTip:NumLines() or 0
-    local mount, food = false, false
+    local mount, food, reagent = false, false, false
     for i = 2, lines do
         local fontString = _G["GTBagScanTooltipTextLeft" .. i]
         local text = fontString and fontString:GetText()
         if text then
             text = text:lower()
+            -- a line that is just "Crafting Reagent" / "Reagent" (colour codes removed): the reagent bag accepts it
+            local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", ""):gsub("%s+$", "")
+            if plain == "reagent" or plain == "crafting reagent" then reagent = true end
             if text:find("this mount", 1, true) or text:find("how to ride", 1, true) or text:find("rideable", 1, true) then
                 mount = true
             end
@@ -719,7 +765,7 @@ local function TooltipFlags(info)
         end
     end
     scanTip:Hide()
-    local flags = { mount = mount, food = food }
+    local flags = { mount = mount, food = food, reagent = reagent }
     if lines > 0 then
         if tipCacheSize >= TIP_CACHE_LIMIT then wipe(tipCache); tipCacheSize = 0 end
         tipCache[id] = flags
@@ -733,6 +779,31 @@ end
 local function IsMount(info)
     local f = TooltipFlags(info)
     return f and f.mount
+end
+
+-- Can this item go in the reagent bag?  The reagent bag takes items the game flags as reagents: the 17th value of
+-- GetItemInfo (isCraftingReagent) says so on clients that have it, and the item's tooltip is the fallback for clients
+-- that do not fill it in.  Answers are cached; an answer that depends on item data that is not loaded yet is not kept.
+local reagentCache, reagentCacheSize = {}, 0
+function ns.IsReagentItem(info)
+    local id = tonumber(info and info.id)
+    if not id then return false end
+    local cached = reagentCache[id]
+    if cached ~= nil then return cached end
+    local data = { ns.GetItemInfo(info.link or id) }
+    if data[1] == nil then return false end                    -- item data not loaded yet
+    local reagent, settled = data[17] == true, true
+    if not reagent then
+        local flags = TooltipFlags(info)
+        reagent = flags and flags.reagent == true or false
+        settled = tipCache[id] ~= nil                          -- an empty tooltip read is not a real "no"
+    end
+    if settled then
+        if reagentCacheSize >= ITEM_CACHE_LIMIT then wipe(reagentCache); reagentCacheSize = 0 end
+        reagentCache[id] = reagent
+        reagentCacheSize = reagentCacheSize + 1
+    end
+    return reagent
 end
 
 local potionWord
@@ -956,7 +1027,8 @@ function ns.GeneralSlots()
         if type(n) == "number" and n > 0 then
             local ok, f, bagType = pcall(ns.GetNumFree, bag)
             local family = bagType
-            if ok and (tonumber(family) or 0) == 0 then
+            -- the reagent bag only takes reagents, so (like a quiver) it is not room for loot
+            if ok and (tonumber(family) or 0) == 0 and bag ~= ns.REAGENT_BAG_ID then
                 total = total + n
                 if type(f) == "number" then free = free + f end
             end

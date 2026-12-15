@@ -272,8 +272,11 @@ local function Build()
             if on then ns.SetOpt("view", "bag") end        -- the merged group is part of the bag-slots view
             if ns.Relayout then ns.Relayout() end
         end,
-        "Bag-slots view shows the backpack and your bags as one group, \"All bags\", instead of one group per bag. Turning it on switches to the bag-slots view. Items are not moved. Quivers and ammo pouches stay separate.")
+        "Bag-slots view shows the backpack and your bags as one group, \"All bags\", instead of one group per bag. Turning it on switches to the bag-slots view. Items are not moved. Quivers, ammo pouches and the reagent bag stay separate.")
     OptCheck(col, "Ignore empty slots", "ignoreEmpty")
+    OptCheck(col, "Container icons at the bottom", "bagBar",
+        "A row of icons, one per bag or bank container, above the footer. Yellow = shown, grey = hidden; click one to hide or show it.",
+        function() if ns.Relayout then ns.Relayout() end end)
     OptCheck(col, "Route profession bags", "routeBags",
         "Sort + Merge moves herbs, ore, gems and other profession items into a matching herb, mining, gem, enchanting, engineering... bag when it has room. Arrows and bullets always go to quivers and ammo pouches.")
     OptCheck(col, "Sort skips hidden containers", "sortSkipHidden",

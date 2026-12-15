@@ -17,9 +17,9 @@ local function LogError(where, err)
     errLog[#errLog + 1] = date("%H:%M:%S") .. "  " .. where .. ":  " .. tostring(err):sub(1, 160)
     if #errLog > 20 then table.remove(errLog, 1) end
 end
-function GT.ReportError(where, err)
+function GT.ReportError(where, err, quiet)
     LogError(where, err)
-    GT.cprint(GT.TRF("ERROR in %s (details: Settings > Tools)", where))
+    if not quiet then GT.cprint(GT.TRF("ERROR in %s (details: Settings > Tools)", where)) end
 end
 
 do
@@ -36,6 +36,22 @@ end
 -- Hardcore and non-Hardcore characters.  Their timers must not mix: the stamp is part of the realm tag.
 GT.HC_SUFFIX = "-Hardcore"
 
+local function CurrentRealmName()
+    local realm = type(GetRealmName) == "function" and GetRealmName() or nil
+    if type(realm) ~= "string" or realm == "" then
+        realm = type(GetNormalizedRealmName) == "function" and GetNormalizedRealmName() or nil
+    end
+    if type(realm) ~= "string" or realm == "" then
+        local guid = type(UnitGUID) == "function" and UnitGUID("player")
+        if type(guid) == "string" and type(GetPlayerInfoByGUID) == "function" then
+            local ok, _, _, _, _, _, _, playerRealm = pcall(GetPlayerInfoByGUID, guid)
+            if ok then realm = playerRealm end
+        end
+    end
+    if type(realm) ~= "string" or realm == "" then return nil end
+    return realm
+end
+
 -- true only when the client says so explicitly (an API that is missing, or answers anything but true, is "no")
 function GT.IsHardcore()
     local ok, hc = pcall(function()
@@ -47,10 +63,14 @@ end
 -- The realm this character plays on, plus the Hardcore stamp ("Doomhowl-Hardcore").  Timers are tagged with
 -- it (see Config.lua) and the main window shows it.  nil while the client does not know the realm yet.
 function GT.RealmName()
-    local r = (GetRealmName and GetRealmName()) or (GetNormalizedRealmName and GetNormalizedRealmName())
-    if type(r) ~= "string" or r == "" then return nil end
+    local r = CurrentRealmName()
+    if not r then return nil end
     if GT.IsHardcore() then r = r .. GT.HC_SUFFIX end
     return r
+end
+
+function GT.ServerLabel()
+    return GT.RealmName() or (GT.flavor == "forever" and "WoW Forever" or "")
 end
 
 -- Migrate account-wide character keys that predate the Hardcore realm stamp.
@@ -58,8 +78,8 @@ end
 function GT.MigrateHardcoreCharacterKeys(db)
     if not GT.IsHardcore() then return 0 end
     local name = UnitName and UnitName("player")
-    local bare = GetRealmName and GetRealmName() or (GetNormalizedRealmName and GetNormalizedRealmName())
-    if type(name) ~= "string" or type(bare) ~= "string" or bare == "" then return 0 end
+    local bare = CurrentRealmName()
+    if type(name) ~= "string" or not bare then return 0 end
     local stamped = name .. "-" .. bare .. GT.HC_SUFFIX
     local legacy = name .. "-" .. bare
     local migrated = 0

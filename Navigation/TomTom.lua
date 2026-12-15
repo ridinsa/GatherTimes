@@ -77,9 +77,11 @@ do
             if GT.IsEnabled(key) then
                 for _, sp in ipairs(GT.SpawnsOnMap(key, curMap)) do
                     checked = checked + 1
-                    local d = GT.GetDistance(sp)
-                    if d and d <= GT.cfg().routeRange and (not bestD or d < bestD) then
-                        best, bestD, bestKey = sp, d, key
+                    if not GT.cfg().routeConfirmedOnly or GT.SpawnConfidence(sp) == "confirmed" then
+                        local d = GT.GetDistance(sp)
+                        if d and d <= GT.cfg().routeRange and (not bestD or d < bestD) then
+                            best, bestD, bestKey = sp, d, key
+                        end
                     end
                 end
             end
@@ -94,6 +96,9 @@ do
                 nearestWpKey = nearestWp and wpKeyNew or nil
                 GT.dprint("Auto-nearest: waypoint " .. (nearestWp and "created" or "FAILED"))
             end
+        elseif nearestWp then
+            Remove(nearestWp)
+            nearestWp, nearestWpKey = nil, nil
         end
         ScheduleNearest()
     end

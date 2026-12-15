@@ -19,6 +19,7 @@ do
     local radiusAcc = 0
     local headingText
     local priorityText
+    local priorityBacking, priorityAccent
     local lastFacing
     local lastHeading                    -- whole degree currently shown in headingText
     local elapsedSince = 0
@@ -60,6 +61,12 @@ do
         end
         headingText = GT.Font(frame, nil, "OVERLAY", "GameFontNormal")
         headingText:SetTextColor(1, 1, 1, 1)
+        priorityBacking = frame:CreateTexture(nil, "BACKGROUND")
+        priorityBacking:SetColorTexture(0.025, 0.035, 0.05, 0.82)
+        priorityBacking:Hide()
+        priorityAccent = frame:CreateTexture(nil, "BORDER")
+        priorityAccent:SetColorTexture(0.88, 0.68, 0.28, 0.95)
+        priorityAccent:Hide()
         priorityText = GT.Font(frame, nil, "OVERLAY", "GameFontNormal")
         priorityText:SetFont(GT.FontFile("Fonts\\FRIZQT__.TTF"), GT.FontSize(14), "OUTLINE")
         priorityText:SetWidth(760)
@@ -311,6 +318,18 @@ do
     -- Standing still next to a READY node therefore costs nothing; a countdown rebuilds once a second.
     local sig = { valid = false }
 
+    local function LayoutPriorityBacking()
+        local width = math.min(priorityText:GetWidth(), math.max(120, priorityText:GetStringWidth() + 28))
+        local height = math.max(28, priorityText:GetStringHeight() + 12)
+        priorityBacking:ClearAllPoints()
+        priorityBacking:SetPoint("CENTER", priorityText, "CENTER")
+        priorityBacking:SetSize(width, height)
+        priorityAccent:ClearAllPoints()
+        priorityAccent:SetPoint("TOPLEFT", priorityBacking, "TOPLEFT", 1, -1)
+        priorityAccent:SetPoint("BOTTOMLEFT", priorityBacking, "BOTTOMLEFT", 1, 1)
+        priorityAccent:SetWidth(2)
+    end
+
     local function UpdatePriorityText()
         local cfg = HUD.Cfg()
         local route = GT.UI and GT.UI.RouteOptimizer
@@ -358,9 +377,17 @@ do
             end
             text = text and (text .. "\n" .. line) or line
         end
-        if not text then priorityText:Hide(); return end
+        if not text then
+            priorityText:Hide()
+            priorityBacking:Hide()
+            priorityAccent:Hide()
+            return
+        end
         priorityText:SetText(text)
+        LayoutPriorityBacking()
         priorityText:Show()
+        priorityBacking:Show()
+        priorityAccent:Show()
     end
 
     -- Called from HUD.OnUpdate (GatherTimes' update loop) on every frame.
@@ -394,8 +421,10 @@ do
                 priorityElapsed = priorityElapsed % every
                 UpdatePriorityText()
             end
-        elseif priorityText:IsShown() then
+        else
             priorityText:Hide()
+            priorityBacking:Hide()
+            priorityAccent:Hide()
         end
         if needsTick then
             elapsedSince = elapsedSince + dt
@@ -461,6 +490,8 @@ do
             UpdatePriorityText()
         else
             priorityText:Hide()
+            priorityBacking:Hide()
+            priorityAccent:Hide()
         end
 
         -- Only tick when something actually rotates
@@ -480,6 +511,8 @@ do
         lastCombat = nil
         sig.valid = false
         if priorityText then priorityText:Hide() end
+        if priorityBacking then priorityBacking:Hide() end
+        if priorityAccent then priorityAccent:Hide() end
         if frame then frame:Hide() end
     end
 

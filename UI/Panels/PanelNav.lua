@@ -26,13 +26,15 @@ end
 -- nearest enabled spawn in range -> TomTom waypoint (without TomTom: only the route target, shown on the Timers panel)
 local function WaypointToNearest()
     local curMap = C_Map.GetBestMapForUnit("player")
+    local c = GT.cfg()
     local best, bestD, bestKey
     for _, key in ipairs(GT.order) do
         if GT.IsEnabled(key) then
             for _, sp in ipairs(GT.spawns[key]) do
-                if sp.mapID == curMap then
+                if sp.mapID == curMap
+                    and (not c.routeConfirmedOnly or GT.SpawnConfidence(sp) == "confirmed") then
                     local d = GT.GetDistance(sp)
-                    if d and d <= GT.cfg().routeRange and (not bestD or d < bestD) then
+                    if d and d <= c.routeRange and (not bestD or d < bestD) then
                         best, bestD, bestKey = sp, d, key
                     end
                 end
@@ -115,7 +117,13 @@ GT.panelBuilders.Nav = function(panel, content)
     Check(route, -4, "Only include ready nodes",
         function() return cfg().routeOnlyReady end, function(v) cfg().routeOnlyReady = v end,
         "Include only nodes that are ready now; turn this off to include nodes ready by arrival.")
-    Check(route, -26, "Draw route on map",
+    Check(route, -26, "Use confirmed locations only",
+        function() return cfg().routeConfirmedOnly end, function(v)
+            cfg().routeConfirmedOnly = v
+            if GT.InvalidateRoute then GT.InvalidateRoute("route-confidence") end
+        end,
+        "Route only to locations with at least six observed gathers. Imported, unvisited locations are unverified.")
+    Check(route, -48, "Draw route on map",
         function() return cfg().routeDrawMap end, function(v) cfg().routeDrawMap = v end,
         "Draw the planned route on the world map.")
     local routeItems = { GT.TR("All enabled resources") }
@@ -123,7 +131,7 @@ GT.panelBuilders.Nav = function(panel, content)
     local routeItem = GT:CreateDropdown(route, 288, 18, routeItems, function(index)
         cfg().routeItem = index == 1 and "all" or GT.order[index - 1]
     end, 8)
-    routeItem:SetPoint("TOPLEFT", 0, -48)
+    routeItem:SetPoint("TOPLEFT", 0, -70)
     AddTip(routeItem, "Route resources", "Choose one enabled resource type to route, or include all enabled resources.")
     local function RefreshRouteItem()
         local selected = 1
@@ -134,24 +142,24 @@ GT.panelBuilders.Nav = function(panel, content)
     end
     RefreshRouteItem()
     GT.uiRefresh[#GT.uiRefresh + 1] = RefreshRouteItem
-    Check(route, -72, "Prioritize low-inventory resources",
+    Check(route, -94, "Prioritize low-inventory resources",
         function() return cfg().routeLowStock end, function(v) cfg().routeLowStock = v end,
         "Favor resources you have less of in your bags when choosing route stops.")
-    Slider(route, -94, "Stock target: %s", 1, 200, 1, "routeStockTarget",
+    Slider(route, -116, "Stock target: %s", 1, 200, 1, "routeStockTarget",
         "The inventory amount used as the target when prioritizing low-stock resources.")
-    Slider(route, -128, "Max route nodes: %s", 10, 100, 5, "routeMaxNodes",
+    Slider(route, -150, "Max route nodes: %s", 10, 100, 5, "routeMaxNodes",
         "Limit how many candidate stops the route can include.")
-    Slider(route, -162, "Time window: %s sec", 60, 1800, 60, "routeTimeWindow",
+    Slider(route, -184, "Time window: %s sec", 60, 1800, 60, "routeTimeWindow",
         "When ready-only is off, include timers expected to become ready within this window.")
-    Button(route, "Build route", 92, 0, -196, function() GT.UI.RouteOptimizer:Plan() end,
+    Button(route, "Build route", 92, 0, -218, function() GT.UI.RouteOptimizer:Plan() end,
         "Calculate an optimized route from the current settings and active node data.")
-    Button(route, "Next step", 92, 96, -196, function() GT.UI.RouteOptimizer:Next() end,
+    Button(route, "Next step", 92, 96, -218, function() GT.UI.RouteOptimizer:Next() end,
         "Advance the active route to its next node.")
-    Button(route, "Clear route", 92, 192, -196, function() GT.UI.RouteOptimizer:Clear() end,
+    Button(route, "Clear route", 92, 192, -218, function() GT.UI.RouteOptimizer:Clear() end,
         "Stop following the route and remove its map line and waypoint.")
     local status = GT.Font(route, nil, "OVERLAY", "GameFontNormalSmall")
-    status:SetPoint("TOPLEFT", 2, -222)
-    Note(route, -248, "Pick one resource or all enabled. Builds a route through active timers. Auto-arrow needs TomTom.")
+    status:SetPoint("TOPLEFT", 2, -244)
+    Note(route, -270, "Pick one resource or all enabled. Builds a route through active timers. Auto-arrow needs TomTom.")
 
     --------------------------------------------------------------- Markers
     Check(markers, -4,  "Show spawn pins on map and minimap", function() return cfg().showSpawns end,

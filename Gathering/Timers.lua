@@ -257,6 +257,8 @@ local function ProcessNode(nodeKey, nodeDef, list, i, now, curMap, c)
             local a = hud.MiniLabelAlpha(left <= 0)
             if mf._a ~= a then mf:SetAlpha(a); mf._a = a end
         end
+        -- a timer that has run out is a ready node: its donut shows on the HUD (HUDPins.lua)
+        if mf and hud and hud.NodeDotSet then hud.NodeDotSet(mf, left <= 0, node, nodeKey) end
         if node._worldFrame and node._txtWorld ~= txt and WorldMapFrame and WorldMapFrame:IsShown() then
             node._worldFrame.label:SetText(txt); node._txtWorld = txt
         end

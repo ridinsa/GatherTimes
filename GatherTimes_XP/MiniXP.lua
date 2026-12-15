@@ -3,16 +3,15 @@
 -- XP mode on: the bar then shows the XP information in one line in place of the gathering timers.
 -- It shows hero and pet battles to level, XP/hr, time to level, battle timer, pet capped, gold/hr and the latest gain.
 -- Which items are on the bar line is chosen in Minimize settings > XP (cfg miniXPHero / miniXPRate / miniXPLevelIn /
--- miniXPRested / miniXPPet, all on by default, and miniXPGold, off by default).
--- Alerts (Minimize settings > XP): miniXPLevelAlert (on by default) when you level up, miniXPAlmost (off by default)
--- once per level when only miniXPAlmostN (default 5) battles are left.
+-- miniXPRested / miniXPGold are on by default; miniXPPet is off).
+-- Alerts (Minimize settings > XP): miniXPLevelAlert and miniXPAlmost are off by default; miniXPAlmostN defaults to 2.
 -- Goal (Minimize settings > XP boxes, or /gt xp goal 500 gold | level 40 | 500 gold, level 40 | off): per character a gold goal, a level goal,
 -- a skill goal (Mining / Herbalism) or any mix, plus optional hours to reach them (pace colours).  A thin strip along the bottom of the bar (UI\MiniBar.lua calls XP.UpdateGoalBar) and an item on the XP line
 -- show the progress; a message and sound fire once when it is reached.  The goal is saved.
 -- Session history: when an XP session ends (/gt xp reset, or the next login after more than RESUME_SECS) its date, main zone,
--- XP/hr and gold/hr are kept (last MAX_HISTORY per character) and listed in the XP button's tooltip with a "best session" line.
+-- XP/hr and gold/hr are kept (last MAX_HISTORY per character) and shown in the XP button's tooltip and history window.
 -- A /reload or quick relog continues the XP session, so a reload does not split it in two.
--- Idle time (standing still for more than 2 minutes) is left out of XP/hr, time to level and the goal pace: miniXPIdle (on by default).
+-- Idle time (standing still for more than 2 minutes) is left out of XP/hr, time to level and goal pace by default.
 -- Tracking runs all the time.  The numbers of the session in progress are saved only in that way (at logout).
 local GT = _G.GatherTimesAddon     -- load-on-demand part: it gets its own private table, so take the shared one
 local XP = {}
@@ -65,7 +64,16 @@ local function IsOwnKill(text)
     return false
 end
 
+-- at the level cap (60 in Classic Era / Hardcore) there is no next level: the client may still report an XP bar for it
+local function AtMaxLevel()
+    if IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel() then return true end
+    local level = UnitLevel and UnitLevel("player") or 0
+    local cap = (GetMaxPlayerLevel and GetMaxPlayerLevel()) or MAX_PLAYER_LEVEL
+    return type(cap) == "number" and cap > 0 and level >= cap
+end
+
 local function PlayerXP()
+    if AtMaxLevel() then return nil, nil end              -- so every "level in / battles / %" line treats it as unknown
     local cur, max = UnitXP("player"), UnitXPMax("player")
     if Secret(cur) or type(cur) ~= "number" then cur = nil end
     if Secret(max) or type(max) ~= "number" then max = nil end
@@ -226,13 +234,15 @@ end
 
 local function RollingRate()
     local now = GetTime()
+    local elapsed = now - math.max(st.sessionStart, logStart)
+    if elapsed < ROLL_SECS then return SessionRate() end
     local drop, n = 0, #gainLog
     while drop < n and gainLog[drop + 1][1] < now - ROLL_SECS do drop = drop + 1 end
     if drop > 0 then
         for i = 1, n - drop do gainLog[i] = gainLog[i + drop] end
         for i = n - drop + 1, n do gainLog[i] = nil end
     end
-    local span = math.min(ROLL_SECS, now - math.max(st.sessionStart, logStart))
+    local span = math.min(ROLL_SECS, elapsed)
     span = span - IdleWithin(span)
     if span < 30 or st.heroSession <= 0 then return nil end
     local sum = 0
@@ -259,11 +269,9 @@ local function IsPetCapped()
     return (petLevel and heroLevel and petLevel >= heroLevel) and true or false
 end
 
-local recent = {}                                           -- the last 5 gains, newest first (coloured text)
+local latestExp = nil                                        -- hero XP of the latest gain only (a number), shown as "Latest Exp Gained : xx"
 local function Note(text)
     st.last = text
-    table.insert(recent, 1, text)
-    if #recent > 5 then recent[#recent] = nil end
 end
 
 local function CheckPetCap()
@@ -886,6 +894,62 @@ end
 
 -- the goal for the tooltip of the gold text (UI\MiniBar.lua)
 function XP.GoalSummary() return GoalPart() end
+function XP.Kills() return st.kills end
+
+-- level, XP fraction and rested fraction for the card's bar; nil at max level or while unreadable
+function XP.AtMaxLevel() return AtMaxLevel() end
+
+function XP.Progress()
+    local cur, max = PlayerXP()
+    if not cur or not max or Secret(cur) or Secret(max) or max <= 0 then return nil end
+    local amt = Rested()
+    return UnitLevel("player"), cur / max, math.min(1 - cur / max, (tonumber(amt) or 0) / max)
+end
+
+function XP.CompactText()
+    -- the XP summary card: only lines that carry a value (no "--" / "?" placeholders), at most five of them
+    local L = {}
+    local level, frac = XP.Progress()
+    local rate = SessionRate()
+    local roll = rate and RollingRate()
+    local r = (roll and roll > 0) and roll or rate
+    local maxed = AtMaxLevel()
+    local _, pct = Rested()
+    if maxed then
+        -- level cap: no next level, no XP, no rested: the card is about gold
+        L[#L + 1] = GOLD .. string.format("%s %d", GT.TR("Max level"), UnitLevel("player") or 0) .. "|r"
+    elseif level then
+        local head = GOLD .. string.format("Level %d > %d   %d%%", level, level + 1, math.floor(frac * 100)) .. "|r"
+        if pct > 0 then head = head .. "   |cff00ffff" .. GT.TR("rested") .. " " .. pct .. "%|r" end   -- the bar shows it too
+        L[#L + 1] = head
+    elseif pct > 0 then
+        L[#L + 1] = "|cff00ffff" .. GT.TR("rested") .. " " .. pct .. "%|r"
+    end
+    -- XP per hour and gold per hour side by side: the two numbers that decide whether to keep farming
+    local g = GoldRateText()
+    if maxed then
+        L[#L + 1] = g and (GOLD .. g .. " g/hr|r") or (GREY .. "g/hr --|r")
+    else
+        local rateLine = (r and FormatNumber(r) or "--") .. " " .. GT.TR("XP/hr")
+        if g then rateLine = rateLine .. "  |  " .. g .. " g/hr" end
+        L[#L + 1] = rateLine
+    end
+    if level then
+        local cur, max = PlayerXP()
+        local bits = {}
+        if r and r > 0 then bits[#bits + 1] = GT.TR("level in") .. " " .. FormatDuration((max - cur) / (r / 3600)) end
+        local h = BattlesLeft(cur, max, st.heroBattles, st.heroBattleXP, st.heroCombatXP)
+        if h then bits[#bits + 1] = h .. " " .. GT.TR("battles") end
+        if #bits > 0 then L[#L + 1] = table.concat(bits, "  |  ") end
+    end
+    local tail = GT.TR("Session") .. " " .. FormatDuration(ActiveElapsed())
+    if st.kills > 0 then tail = tail .. "  |  " .. GT.TR("Mobs killed") .. " " .. st.kills end
+    L[#L + 1] = GREY .. tail .. "|r"
+    if not maxed and IsPetCapped() then L[#L + 1] = RED .. GT.TR("Pet capped") .. "|r" end   -- always true at the cap
+    local goal = GoalPart()
+    if goal then L[#L + 1] = goal end
+    return table.concat(L, "\n")
+end
 
 -- ---------------------------------------------------------------- the one-line text for the bar
 -- on the bar: hero battles to level | XP/hr | level in | rested | pet capped.  The rest is in XP.ShowTip.
@@ -938,6 +1002,375 @@ function XP.LineText()
 
     if #parts == 0 then parts[1] = GREY .. GT.TR("XP") .. "|r" end     -- every item turned off: keep the line from going empty
     return table.concat(parts, SEP)
+end
+
+-- Full XP details for the "G" frame, matching the XP button tooltip in multiline form.
+function XP.SummaryText()
+    local L = {}
+    local function add(text) L[#L + 1] = text end
+    local function gap()
+        if #L > 0 and L[#L] ~= "" then add("") end
+    end
+    local cur, max = PlayerXP()
+    local known = cur and max and not Secret(cur) and not Secret(max) and max > 0
+    local rate = SessionRate()
+    local roll = rate and RollingRate()
+
+    -- Session overview: put duration and gold rate before the detailed numbers.
+    add(GOLD .. string.format("%s: %s", GT.TR("Session"), FormatDuration(ActiveElapsed())) .. "|r")
+    if GT.SessionGoldText then
+        local g = GoldRateText()
+        add(GOLD .. string.format("%s: %s%s", GT.TR("Gold"), GT.SessionGoldText(true),
+            g and string.format(" (%s g/hr)", g) or "") .. "|r")
+    end
+
+    -- Session performance
+    gap()
+    add(string.format("%s XP: %s, %s XP: %s, %d %s", GT.TR("Hero"), FormatNumber(st.heroSession),
+        GT.TR("Pet"), FormatNumber(st.petSession), st.gains, GT.TR("gains")))
+    do
+        local avg = st.kills > 0 and st.heroSession > 0
+            and string.format(" (%s %s %s)", GT.TR("about"), FormatNumber(st.heroSession / st.kills), GT.TR("exp each")) or ""
+        add(string.format("%s: %d%s", GT.TR("Mobs killed"), st.kills, avg))
+    end
+    do
+        local c = GT.cfg and GT.cfg()
+        local idle = (GetTime() - st.sessionStart) - ActiveElapsed()
+        if (not c or c.miniXPIdle ~= false) and idle >= 60 then
+            add(string.format("%s: %s", GT.TR("Idle time not counted"), FormatDuration(idle)))
+        end
+    end
+    if latestExp then
+        add(GOLD .. "Latest Exp Gained : " .. FormatNumber(latestExp) .. "|r")
+    end
+
+    -- XP progress
+    gap()
+    local h = BattlesLeft(cur, max, st.heroBattles, st.heroBattleXP, st.heroCombatXP)
+    add(GOLD .. GT.TR("Hero") .. " " .. (h and (h .. " " .. GT.TR("battles")) or "?") .. "|r")
+
+    if rate then
+        local text = GOLD .. FormatNumber(roll or rate) .. " " .. GT.TR("XP/hr") .. "|r"
+        if roll and ActiveElapsed() > ROLL_SECS + 30 then
+            text = text .. GREY .. " (" .. GT.TR("avg") .. " " .. FormatNumber(rate) .. ")|r"
+        end
+        add(text)
+        local levelRate = (roll and roll > 0) and roll or rate
+        if known then
+            add("|cff00ffff" .. GT.TR("level in") .. " " .. FormatDuration((max - cur) / (levelRate / 3600)) .. "|r")
+        end
+    else
+        add(GREY .. GT.TR("XP/hr") .. " --|r")
+    end
+    if known then
+        add(string.format("%s: %s %s", GT.TR("To next level"), FormatNumber(max - cur), GT.TR("exp")))
+    end
+
+    local amt, pct = Rested()
+    if pct > 0 then
+        local avg = AvgPerBattle()
+        local text = string.format("%s: %s (%d%%)", GT.TR("Rested"), FormatNumber(amt), pct)
+        if avg then
+            text = text .. string.format(", %s %d %s", GT.TR("about"), math.max(1, math.floor(amt / avg)), GT.TR("battles left"))
+        end
+        add("|cff00ffff" .. text .. "|r")
+    else
+        add(GREY .. GT.TR("Rested: none") .. "|r")
+    end
+
+    -- Pet and battle status
+    if UnitExists("pet") or IsPetCapped() or st.combatStart or st.lastBattle then
+        gap()
+    end
+    if UnitExists("pet") then
+        local pc, pm = PetXP()
+        local p = BattlesLeft(pc, pm, st.petBattles, st.petBattleXP, st.petCombatXP)
+        add(string.format("%s: %s %s", GT.TR("Pet"), p and tostring(p) or "?", GT.TR("battles to level")))
+    end
+    if IsPetCapped() then add(RED .. GT.TR("Pet capped") .. "|r") end
+    if st.combatStart then
+        add(string.format("%s %s", GT.TR("In battle:"), FormatClock(GetTime() - st.combatStart)))
+    elseif st.lastBattle then
+        add(string.format("%s %s", GT.TR("Last battle:"), FormatClock(st.lastBattle)))
+    end
+
+    local goalText = GoalPart()
+    if goalText then gap(); add(goalText) end
+    return table.concat(L, "\n")
+end
+
+local historyFrame
+-- the history window: a compact card, 300 wide and at most 300 high (it is as tall as its content up to that, then scrolls).
+-- HW is the width of every text block inside; long captions wrap onto 2 or 3 lines instead of widening the window.
+local HW, HIST_MIN_H, HIST_MAX_H = 260, 130, 300
+local function BuildHistoryFrame()
+    local f = GT:CreateFlatFrame("GatherTimesXPHistory", UIParent, HW + 40, HIST_MAX_H)
+    f:SetPoint("CENTER")                  -- until it is placed beside the card (PlaceHistoryFrame)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)                   -- locked: not movable, it follows the card
+    f.header = GT:CreateHeader(f, "Session History", function() f:Hide() end)
+    local titleKey = "Session history"
+    local translated = GT.TR(titleKey)
+    f.header.title:SetText(translated == titleKey and "Session History" or translated)   -- English: capital H
+    f.header:EnableMouse(true)
+
+    f.scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+    f.scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -30)
+    f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -26, 10)
+    f.body = CreateFrame("Frame", nil, f.scroll)
+    f.body:SetSize(HW, 1)
+    f.scroll:SetScrollChild(f.body)
+
+    local function SectionTitle(text)
+        local title = GT.Font(f.body, nil, "OVERLAY", "GameFontNormalSmall")
+        title:SetWidth(HW)
+        title:SetJustifyH("LEFT")
+        title:SetTextColor(1, 0.82, 0)
+        title:SetText(text)
+        title.rule = f.body:CreateTexture(nil, "ARTWORK")        -- thin divider under the title
+        title.rule:SetTexture(FLAT)
+        title.rule:SetVertexColor(1, 1, 1, 0.14)
+        title.rule:SetHeight(1)
+        return title
+    end
+    local function ShowTitle(title, shown)
+        title:SetShown(shown)
+        title.rule:SetShown(shown)
+    end
+    f.xpText = GT.Font(f.body, nil, "OVERLAY", "GameFontHighlightSmall")
+    f.xpText:SetWidth(HW)
+    f.xpText:SetJustifyH("LEFT")
+    f.xpText:SetJustifyV("TOP")
+    f.xpText:SetSpacing(2)
+    f.xpText:SetWordWrap(true)
+
+    f.summaryTitle = SectionTitle(GT.TR("Session summary"))
+    f.summaryText = GT.Font(f.body, nil, "OVERLAY", "GameFontHighlightSmall")
+    f.summaryText:SetWidth(HW)
+    f.summaryText:SetJustifyH("LEFT")
+    f.summaryText:SetJustifyV("TOP")
+    f.summaryText:SetSpacing(2)
+    f.summaryText:SetWordWrap(true)
+
+    f.lootTitle = SectionTitle(GT.TR("Gold"))
+    f.lootLeft = GT.Font(f.body, nil, "OVERLAY", "GameFontHighlightSmall")
+    f.lootLeft:SetWidth(HW / 2)
+    f.lootLeft:SetJustifyH("LEFT")
+    f.lootLeft:SetJustifyV("TOP")
+    f.lootLeft:SetSpacing(2)
+    f.lootLeft:SetWordWrap(true)
+    f.lootRight = GT.Font(f.body, nil, "OVERLAY", "GameFontHighlightSmall")
+    f.lootRight:SetWidth(HW / 2)
+    f.lootRight:SetJustifyH("RIGHT")
+    f.lootRight:SetJustifyV("TOP")
+    f.lootRight:SetSpacing(2)
+    f.lootRight:SetWordWrap(true)
+
+    f.historyTitle = SectionTitle(GT.TR("Session history"))
+    f.emptyText = GT.Font(f.body, nil, "OVERLAY", "GameFontDisableSmall")
+    f.emptyText:SetWidth(HW)
+    f.emptyText:SetJustifyH("LEFT")
+    f.emptyText:SetText(GT.TR("No finished sessions yet."))
+    f.emptyText:Hide()
+
+    local function CreateHistoryRow()
+        local row = CreateFrame("Frame", nil, f.body)
+        row:SetSize(HW, 38)
+        row.bg = row:CreateTexture(nil, "BACKGROUND")
+        row.bg:SetTexture(FLAT)
+        row.bg:SetAllPoints()
+        row.title = GT.Font(row, nil, "OVERLAY", "GameFontNormalSmall")
+        row.title:SetPoint("TOPLEFT", row, "TOPLEFT", 8, -4)
+        row.title:SetWidth(HW - 16)
+        row.title:SetJustifyH("LEFT")
+        row.title:SetJustifyV("TOP")
+        row.title:SetWordWrap(true)
+        if row.title.SetMaxLines then row.title:SetMaxLines(2) end
+        row.detail = GT.Font(row, nil, "OVERLAY", "GameFontHighlightSmall")
+        row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
+        row.detail:SetWidth(HW - 16)
+        row.detail:SetJustifyH("LEFT")
+        row.detail:SetJustifyV("TOP")
+        row.detail:SetWordWrap(true)
+        if row.detail.SetMaxLines then row.detail:SetMaxLines(3) end
+        row:Hide()
+        return row
+    end
+    f.bestRow = CreateHistoryRow()
+    f.rows = {}
+    for i = 1, MAX_HISTORY do f.rows[i] = CreateHistoryRow() end
+
+    local function PlaceText(text, y)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -y)
+        local height = math.max(14, math.ceil(text:GetStringHeight() or 14))
+        text:SetHeight(height)
+        return y + height
+    end
+    local function PlaceTitle(title, y)
+        title:ClearAllPoints()
+        title:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -y)
+        title:SetHeight(14)
+        title.rule:ClearAllPoints()
+        title.rule:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -(y + 16))
+        title.rule:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", 0, -(y + 16))
+        title.rule:Show()
+        return y + 22
+    end
+    local function SetHistoryRow(row, entry, y, best)
+        local when = "--"
+        if Num(entry.t) > 0 then
+            local ok, text = pcall(date, "%d %b %Y", entry.t)
+            if ok and text then when = text end
+        end
+        local zone = type(entry.zone) == "string" and entry.zone ~= "" and entry.zone or "?"
+        local xpRate, goldRate = Rates(entry)
+        local kills = Num(entry.kills)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -y)
+        row:SetSize(HW, 38)
+        row.bg:SetVertexColor(best and 0.16 or 0.08, best and 0.29 or 0.08, best and 0.18 or 0.08, 0.75)
+        row.title:SetText((best and (GT.TR("Best session") .. " - ") or "")
+            .. when .. "  |  " .. zone)
+        row.title:SetTextColor(best and 0.4 or 0.9, best and 1 or 0.9, best and 0.4 or 0.9)
+        local titleHeight = math.max(14, math.ceil(row.title:GetStringHeight() or 14))
+        row.title:SetHeight(titleHeight)
+        row.detail:ClearAllPoints()
+        row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -2)
+        row.detail:SetText(string.format("%s %s  |  %s g/hr  |  %s  |  %d %s",
+            xpRate > 0 and FormatNumber(xpRate) or "--", GT.TR("XP/hr"),
+            goldRate > 0 and GoldText(goldRate) or "--", FormatDuration(Num(entry.dur)),
+            kills, GT.TR("kills")))
+        local detailHeight = math.max(14, math.ceil(row.detail:GetStringHeight() or 14))
+        row.detail:SetHeight(detailHeight)
+        row:SetHeight(titleHeight + detailHeight + 12)
+        row:Show()
+        return y + row:GetHeight() + 5
+    end
+
+    function f:Refresh(resetScroll)
+        local y = 4
+        f.xpText:SetText(XP.SummaryText())
+        y = PlaceText(f.xpText, y) + 12
+
+        local summary = GT.FormatStats and GT.FormatStats(nil, true) or ""
+        f.summaryText:SetText(summary)
+        ShowTitle(f.summaryTitle, summary ~= "")
+        f.summaryText:SetShown(summary ~= "")
+        if summary ~= "" then
+            y = PlaceTitle(f.summaryTitle, y)
+            y = PlaceText(f.summaryText, y) + 12
+        end
+
+        local lootLeft, lootRight
+        if GT.LootTable then lootLeft, lootRight = GT.LootTable(XP.Kills()) end
+        local hasLoot = type(lootLeft) == "string" and lootLeft ~= ""
+        ShowTitle(f.lootTitle, hasLoot)
+        f.lootLeft:SetShown(hasLoot)
+        f.lootRight:SetShown(hasLoot)
+        if hasLoot then
+            f.lootLeft:SetText(lootLeft)
+            f.lootRight:SetText(lootRight or "")
+            y = PlaceTitle(f.lootTitle, y)
+            f.lootLeft:ClearAllPoints()
+            f.lootLeft:SetPoint("TOPLEFT", f.body, "TOPLEFT", 0, -y)
+            f.lootRight:ClearAllPoints()
+            f.lootRight:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", 0, -y)
+            local lootHeight = math.max(14, math.ceil(f.lootLeft:GetStringHeight() or 14),
+                math.ceil(f.lootRight:GetStringHeight() or 14))
+            f.lootLeft:SetHeight(lootHeight)
+            f.lootRight:SetHeight(lootHeight)
+            y = y + lootHeight + 12
+        end
+
+        local history = History() or {}
+        local sorted = {}
+        for i = 1, #history do
+            local entry = history[i]
+            if type(entry) == "table" then sorted[#sorted + 1] = { entry = entry, order = i } end
+        end
+        table.sort(sorted, function(a, b)
+            local at, bt = Num(a.entry.t), Num(b.entry.t)
+            if at ~= bt then return at > bt end
+            return a.order < b.order
+        end)
+        local entries = {}
+        for i = 1, math.min(#sorted, MAX_HISTORY) do entries[i] = sorted[i].entry end
+
+        y = PlaceTitle(f.historyTitle, y)
+        f.emptyText:SetShown(#entries == 0)
+        if #entries == 0 then
+            y = PlaceText(f.emptyText, y)
+        else
+            local best = #entries > 1 and BestSession(entries)
+            if best then y = SetHistoryRow(f.bestRow, best, y, true) else f.bestRow:Hide() end
+            for i, row in ipairs(f.rows) do
+                local entry = entries[i]
+                if entry then
+                    y = SetHistoryRow(row, entry, y, false)
+                else
+                    row:Hide()
+                end
+            end
+        end
+        f.body:SetHeight(math.max(1, y + 4))
+        if resetScroll then
+            -- as tall as the content (header 30 + padding 10), within the limits; only when it opens, so a window the
+            -- person has moved does not jump about while its numbers refresh every second
+            f:SetHeight(math.max(HIST_MIN_H, math.min(HIST_MAX_H, y + 4 + 40)))
+            f.scroll:SetVerticalScroll(0)
+        end
+    end
+
+    local elapsed = 0
+    f:SetScript("OnUpdate", function(self, delta)
+        if not self:IsShown() then return end
+        elapsed = elapsed + delta
+        if elapsed < 1 then return end
+        elapsed = elapsed % 1
+        XP.PlaceHistoryFrame()               -- the card may have moved to the other half of the screen
+        self:Refresh(false)
+    end)
+    f:Hide()
+    tinsert(UISpecialFrames, "GatherTimesXPHistory")
+    return f
+end
+
+local historyAnchor
+-- the window sits right beside the card (on its right, or on its left when the card is on the right half of the screen)
+function XP.PlaceHistoryFrame()
+    local f, a = historyFrame, historyAnchor
+    if not f or not a or not a:IsShown() then return end
+    local x = a:GetCenter()
+    local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale()
+    f:ClearAllPoints()
+    if x and x * a:GetEffectiveScale() > screen / 2 then
+        f:SetPoint("TOPRIGHT", a, "TOPLEFT", -6, 0)
+    else
+        f:SetPoint("TOPLEFT", a, "TOPRIGHT", 6, 0)
+    end
+end
+
+function XP.OpenHistoryFrame(anchor)
+    if anchor then historyAnchor = anchor end
+    if not historyFrame then historyFrame = BuildHistoryFrame() end
+    XP.PlaceHistoryFrame()
+    historyFrame:Refresh(true)
+    historyFrame:Show()
+end
+
+-- the "Session history >" button: opens the window beside the card, and closes it again when it is already open
+function XP.ToggleHistoryFrame(anchor)
+    if historyFrame and historyFrame:IsShown() then
+        historyFrame:Hide()
+    else
+        XP.OpenHistoryFrame(anchor)
+    end
+end
+
+function XP.CloseHistoryFrame()
+    if historyFrame and historyFrame:IsShown() then historyFrame:Hide() end
 end
 
 -- the XP button's tooltip: everything that is not on the bar.  Refreshed while the mouse is on the button.
@@ -1016,9 +1449,8 @@ function XP.ShowTip(owner)
         if best then tip:AddLine(GT.TR("Best session") .. ": " .. HistoryLine(best), 0.4, 1, 0.4) end
     end
 
-    if #recent > 0 then
-        tip:AddLine(GT.TR("Latest gains"), 1, 0.82, 0)
-        for _, text in ipairs(recent) do tip:AddLine(text) end
+    if latestExp then
+        tip:AddLine("Latest Exp Gained : " .. FormatNumber(latestExp), 1, 0.82, 0)
     end
     tip:Show()
 end
@@ -1048,7 +1480,7 @@ local function CheckAlmost()
     if GT.AfterLoginOK and not GT.AfterLoginOK() then return end
     local cur, max = PlayerXP()
     local left = BattlesLeft(cur, max, st.heroBattles, st.heroBattleXP, st.heroCombatXP)
-    local limit = tonumber(c.miniXPAlmostN) or 5
+    local limit = tonumber(c.miniXPAlmostN) or 2
     if left and left <= limit then
         st.almostAlerted = true
         pcall(GT.ShowScreenAlert, GT.TRF("About %d battles to the next level", left), 0, 1, 1)
@@ -1071,6 +1503,7 @@ local function ProcessHeroXP()
         st.heroSession = st.heroSession + got
         LogGain(got)
         st.gains = st.gains + 1
+        latestExp = got
         Note(GOLD .. GT.TR("level up") .. " " .. level .. "|r")
         C_Timer.After(1, CheckPetCap)
     else
@@ -1079,6 +1512,7 @@ local function ProcessHeroXP()
         st.heroSession = st.heroSession + got
         LogGain(got)
         st.gains = st.gains + 1
+        latestExp = got
         Note(string.format("|cff00ffff+%d %s|r (%d%%)", got, GT.TR("exp"), math.floor(cur / max * 100 + 0.5)))
     end
     st.oldHero = cur
@@ -1218,7 +1652,7 @@ function XP.Reset()
     wipe(st.zoneTime)
     st.zone = nil
     ZoneTick()
-    for i = #recent, 1, -1 do recent[i] = nil end
+    latestExp = nil
     local cur, max = PlayerXP()
     st.oldHero = cur and max and cur or nil
     st.lastHeroMax = max or 0

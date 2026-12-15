@@ -15,6 +15,7 @@ Static inspection only; no in-game reproduction or profiling was performed for t
 - The GTTips README now matches the actual dependency, saved setting and `/gttips` command behavior.
 - The main TOC comment now includes all seven load-on-demand packages.
 - Duplicate obsolete-setting names were removed from `Core\Config.lua`.
+- The Notifier roster ticker now starts only while enabled, is cancelled when disabled, and rechecks the setting before delayed startup.
 
 ## Potential risks requiring investigation
 
@@ -25,7 +26,7 @@ Static inspection only; no in-game reproduction or profiling was performed for t
 | Medium | Needs interaction test | Secure hooks, name disguise and combat | Hook-based name/level/CVar changes, bar docking and HUD tracking may interact with Blizzard UI or other addons. Test combat transitions and restoration after disable/reload. |
 | Medium | Needs client test | Map pins/routes/coordinate accuracy | Map APIs, HBD and TomTom are optional/version-sensitive. Validate on current Era 1.15.9 zones, world map, minimap zoom and indoor transitions. |
 | Low | Needs asset reference audit | Individual OGG/TGA usage | No asset is identified as unused without tracing all dynamic paths and testing. Do not remove based on filename alone. |
-| Low | Needs focused tests | Optional module lifecycle | Test repeated enable/disable/reload and duplicate event/timer prevention, especially XP goals, Notifier ticker and Whisper Sound ownership. |
+| Low | Needs focused tests | Optional module lifecycle | Test repeated enable/disable/reload and duplicate event/timer prevention, especially XP goals and Whisper Sound ownership. The Notifier ticker lifecycle is covered by a regression test. |
 
 ## Performance and memory opportunities
 

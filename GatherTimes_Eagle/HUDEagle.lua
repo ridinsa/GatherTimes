@@ -38,6 +38,7 @@ local viewClass, viewIds                            -- viewClass: nil = not look
 local viewNames                                     -- localised names of VIEW_SPELLS (filled once the client knows them)
 local castUntil = 0                                 -- fallback: a cast of a view spell succeeded (see HUD.EagleCast)
 local lastT, lastR                                  -- EagleEyeActive is answered once per frame
+local curView                                       -- name of the remote view that is up (nil: none, or not known)
 
 local function SpellName(id)
     if C_Spell and C_Spell.GetSpellName then
@@ -93,7 +94,7 @@ local function ViewAura()
         if not ids then return false end
         for i = 1, #ids do
             local ok, d = pcall(get, ids[i])
-            if ok and d then return true end
+            if ok and d then curView = SpellName(ids[i]); return true end
         end
         return false
     end
@@ -101,17 +102,18 @@ local function ViewAura()
     for i = 1, 40 do
         local ok, d = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
         if not ok or not d then break end
-        if IsViewSpell(d.spellId, d.name) then return true end
+        if IsViewSpell(d.spellId, d.name) then curView = d.name; return true end
     end
     return false
 end
 
 -- Eagle Eye is a channelled spell on Classic Era, so it is looked for as a channel first and as a buff second.
 local function ViewActive(now)
+    curView = nil
     if not ViewClass() then return false end
     if UnitChannelInfo then
         local ok, cname, _, _, _, _, _, _, cid = pcall(UnitChannelInfo, "player")
-        if ok and cname and IsViewSpell(cid, cname) then return true end
+        if ok and cname and IsViewSpell(cid, cname) then curView = cname; return true end
     end
     if ViewAura() then return true end
     -- The cast is an independent fallback: channel/aura APIs may be unavailable or may lag an event.
@@ -225,6 +227,46 @@ local function AutoZoomTick(dt)
     end
 end
 
+---------------------------------------------------------------------------
+-- View badge: a small label at the top of the Eagle map that names the view ("Eagle Eye", "Far Sight", ...), so the
+-- map is never taken for the character's own view. It does not take the mouse, so hover tooltips are not affected.
+---------------------------------------------------------------------------
+
+local badge, badgeLabel
+local function EnsureBadge()
+    if badge or not Minimap or not CreateFrame then return badge end
+    local f = CreateFrame("Frame", "GatherTimesEagleBadge", Minimap)
+    f:EnableMouse(false)
+    f:SetPoint("TOP", Minimap, "TOP", 0, -8)
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(f)
+    bg:SetColorTexture(0, 0, 0, 0.65)
+    local text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    text:SetPoint("CENTER", f, "CENTER", 0, 0)
+    text:SetTextColor(1, 0.82, 0.2)
+    f.text = text
+    f:Hide()
+    badge = f
+    return f
+end
+
+-- shown while the Eagle map is up; the label follows the view that is up (or Preview / Remote view)
+function HUD.UpdateViewBadge()
+    if not (S.eagleMode and HUD.db) then
+        if badge then badge:Hide() end
+        return
+    end
+    local f = EnsureBadge()
+    if not f then return end
+    local label = curView or (S.eaglePreview and GT.TR("Preview")) or GT.TR("Remote view")
+    if label ~= badgeLabel then
+        badgeLabel = label
+        f.text:SetText(label)
+        f:SetSize(f.text:GetStringWidth() + 16, f.text:GetStringHeight() + 6)
+    end
+    f:Show()
+end
+
 function HUD.EagleCheck()
     local db = HUD.db
     if not db then return end
@@ -265,6 +307,7 @@ function HUD.EagleCheck()
             end
             HUD.UpdateEagleLabels()
         end
+        HUD.UpdateViewBadge()
         return
     end
     if S.eagleMode then                                  -- option switched off while the Eagle map was up
@@ -275,6 +318,7 @@ function HUD.EagleCheck()
         if S.active then HUD.Refresh(true) end
         HUD.UpdateEagleLabels()
     end
+    HUD.UpdateViewBadge()
     if eagle and S.active and not S.eagleSuspended then
         S.eagleSuspended, eagleWasAuto = true, S.autoEnabled
         S.eagleBusy = true

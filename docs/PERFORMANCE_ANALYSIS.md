@@ -13,7 +13,7 @@ This is a source-based performance analysis, not a benchmark. No CPU/memory prof
 | Unit tooltip timer | `GTTips` checks at 0.1s accumulated intervals only while a world unit tooltip is active. | Scoped loop; verify watcher always hides on tooltip hide/invalid unit. |
 | Name disguise | Event/secure-hook refreshes plus periodic safety refresh while enabled; no `OnUpdate` while disabled or standalone. | Keep event-first behavior; profile safety cadence and ensure it is not installed twice. |
 | Mini XP | Module owns 2s and 3s tickers in addition to XP events. | Confirm each ticker is canceled or no-op when feature is disabled; avoid needless updates while bar is hidden if behavior allows. |
-| Notifier roster | 60s roster ticker when supported, plus short-lived popup animation/timers. | Expected low frequency; verify it stops when notifier deactivates in target lifecycle. |
+| Notifier roster | 60s roster ticker only while enabled, plus short-lived popup animation/timers. | Ticker starts and stops with the setting; the regression suite covers disabled startup, stop, and restart. |
 | Share/GatherMate import | Coroutine stepped by frame update only while import running, then script removed. | Good bounded active-work pattern; test cancellation/error cleanup. |
 | HBD pins | Bundled library owns map/minimap events/update machinery. | External library responsibility; do not duplicate update loops in GatherTimes. |
 | Optional broker | 2s ticker only when broker display is loaded. | Low-frequency and conditional; verify no ticker if library/addon absent. |

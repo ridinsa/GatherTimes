@@ -37,7 +37,7 @@ Ngarobah minimap asli jadi peta gedé transparan nu nutupan layar, kalawan pilih
 - Profil: simpen sababaraha tampilan, pindah atawa hapus. Profil dipaké bareng ku sakabéh karakter; unggal karakter nyimpen pilihanana sorangan.
 - Reset profil mulangkeun setélan baku.]]
 
-T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.7" .. E .. [[
 
 Nu nyieun: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,9 +45,8 @@ Lisénsi: GNU GPL v3 atawa leuwih anyar (tingali file LICENSE dina folder addon)
 
 ]] .. H .. "Nu anyar" .. E .. [[
 
-- Anyar: GTFriendsHealthMonitor ayeuna kaasup dina GatherTimes.zip.
-- Parobahan: hover Eagle sacara standar maké Auto; pilihan label jeung konci hover disumputkeun.
-- Benerkeun: tanda unit jeung tooltip HUD ayeuna ngagunakeun gaya Blizzard.
+- HUD: denyut titik siap maké warna nu dipilih; skin minimap jeung diagnostik dipindah ka Advanced.
+- Lélang: panéangan cadangan WoW Forever per kaca; harga tetep disimpen per barang.
 
 ]] .. H .. "Library" .. E .. [[
 

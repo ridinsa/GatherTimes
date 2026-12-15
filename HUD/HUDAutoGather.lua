@@ -57,6 +57,44 @@ local function GatheringTrackingActive()
     return false
 end
 
+-- Which resource kinds the game is tracking right now: { herb = true, ore = true } (either, both or neither).
+-- The tracked kinds draw their yellow blips on the minimap, so the HUD uses this to pulse those nodes.
+local TRACK_SPELL = { herb = 2383, ore = 2580 }   -- Find Herbs, Find Minerals
+
+local function SpellName(id)
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+    if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(id) end
+end
+
+function HUD.TrackedKinds(out)
+    out = out or {}
+    for k in pairs(out) do out[k] = nil end
+    if GetNumTrackingTypes and GetTrackingInfo then
+        local n = GetNumTrackingTypes()
+        if type(n) == "number" and n > 0 then
+            for i = 1, n do
+                local name, _, isActive = GetTrackingInfo(i)
+                if isActive then
+                    for kind, id in pairs(TRACK_SPELL) do
+                        if name and name == SpellName(id) then out[kind] = true end
+                    end
+                end
+            end
+            return out
+        end
+    end
+    -- Classic Era: only the icon of the active tracking is known
+    local tex = _G.GetTrackingTexture and _G.GetTrackingTexture()
+    if tex then
+        for kind, id in pairs(TRACK_SPELL) do
+            local icon = SpellIcon(id)
+            if icon and (tostring(icon):lower() == tostring(tex):lower()
+                or (HUD.SameTexture and HUD.SameTexture(tex, icon))) then out[kind] = true end
+        end
+    end
+    return out
+end
+
 function HUD.CheckAutoGather()
     if not HUD.db then return end
     -- Resting areas cover capital cities, towns and inns. Keep the HUD off there,

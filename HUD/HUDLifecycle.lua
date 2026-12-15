@@ -38,6 +38,9 @@ function HUD.OnEvent(event, arg1, arg2, arg3)
 
     if event == "PLAYER_ENTERING_WORLD" then
         local isLogin, isReload = arg1, arg2
+        HUD.EagleCastEnd(nil, true)
+        HUD.EagleInvalidate()
+        HUD.EagleCheck()
         if isLogin or isReload then
             RegisterLDBIconCallback()
         end

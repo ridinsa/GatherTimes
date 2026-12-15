@@ -60,12 +60,17 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
     dd.countLabel:SetJustifyH("RIGHT")
 
     -- popup list
-    local list = self:CreateFlatFrame(nil, dd, w, 2 + ROW_H)
+    -- The list hangs on UIParent, not on the dropdown: the minimized bar is a toplevel frame, and WoW re-levels every
+    -- child of a toplevel frame when it is clicked, which dropped the open list under the click catcher (so a click
+    -- on an item closed the list).  It is anchored to the dropdown and takes over its scale instead.
+    local list = self:CreateFlatFrame(nil, UIParent, w, 2 + ROW_H)
     list:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, -1)
+    list:SetClampedToScreen(true)
     list:SetFrameStrata("TOOLTIP")
     list:SetFrameLevel(50)
     list:Hide()
     dd.list = list
+    dd.listBase = 50                  -- the list's own frame level (the Groups frame raises it above its chips)
 
     -- invisible full-screen catcher: click anywhere else to close the list
     local catcher = CreateFrame("Button", nil, UIParent)
@@ -75,10 +80,36 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
     catcher:RegisterForClicks("AnyUp")
     catcher:Hide()
     catcher:SetScript("OnClick", function() list:Hide() end)
+
+    -- Stacks everything of the list above the catcher with fixed levels.  The catcher is never Raise()d: that put it
+    -- above the rows (every dropdown has its own catcher, so the levels kept growing), and a click on an item's name
+    -- then closed the list instead of reaching the row.  A toplevel parent (the bar) re-levels its children when it is
+    -- clicked, so this runs on every show.  Levels: list = base, scroll = +1, rows / search / footer = +2, check box = +3.
+    local function restack()
+        local base = math.max(dd.listBase or 50, catcher:GetFrameLevel() + 1)
+        list:SetFrameLevel(base)
+        if dd.scroll then
+            dd.scroll:SetFrameLevel(base + 1)
+            for _, r in ipairs(dd.scroll.rows) do
+                r:SetFrameLevel(base + 2)
+                if r.box then r.box:SetFrameLevel(base + 3) end
+            end
+            if dd.scroll.bar then dd.scroll.bar:SetFrameLevel(base + 3) end
+        end
+        if dd.searchBox then dd.searchBox:SetFrameLevel(base + 2) end
+        if dd.footer then dd.footer:SetFrameLevel(base + 2) end
+    end
+    dd.Restack = restack
+
+    local function matchScale()
+        local ds, us = dd:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if ds and us and us > 0 then list:SetScale(ds / us) end
+    end
+    dd:HookScript("OnHide", function() list:Hide() end)      -- the bar / Groups frame went away: so does its list
     list:SetScript("OnShow", function()
+        matchScale()
         catcher:Show()
-        catcher:Raise()
-        list:Raise()
+        restack()
         dd.arrow:SetText("^")
     end)
     list:SetScript("OnHide", function()
@@ -141,6 +172,7 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
         row.count:SetPoint("RIGHT", -8, 0)
         row.count:SetWidth(34)
         row.count:SetJustifyH("RIGHT")
+        row:RegisterForClicks("LeftButtonUp")
         row:SetScript("OnEnter", function(rowFrame)
             hl:SetVertexColor(unpack(GT.colors.hover))
             hl:Show()
@@ -165,9 +197,12 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
         end)
         if dd.multiSelect then
             -- the check box is its own click target, a little larger than the square
+            -- (it stays inside its own row: on the short rows of the bar a taller box covered the rows next to it)
             local box = CreateFrame("Button", nil, row)
-            box:SetPoint("TOPLEFT", row.checkBorder, "TOPLEFT", -3, 3)
-            box:SetPoint("BOTTOMRIGHT", row.checkBorder, "BOTTOMRIGHT", 3, -3)
+            row.box = box
+            box:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+            box:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+            box:SetWidth(20)
             box:SetScript("OnClick", function()
                 local it = row.item
                 if it then pick(it) end
@@ -302,6 +337,7 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
     bulkButton("All", true, "LEFT")
     bulkButton("None", false, "RIGHT")
     footer:Hide()
+    dd.footer = footer
 
     local function searchOn()
         if opts.search ~= nil then return opts.search == true end
@@ -365,6 +401,12 @@ function GT:CreateDropdown(parent, w, h, items, onSelect, maxRows, rowH, multiSe
 
     function dd:Close()
         list:Hide()
+    end
+
+    -- the frame level the list sits at (default 50); the rows, search box and footer follow it
+    function dd:SetListLevel(level)
+        self.listBase = level
+        if list:IsShown() then restack() end
     end
 
     function dd:SetSelected(index)

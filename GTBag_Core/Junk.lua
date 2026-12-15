@@ -35,7 +35,7 @@ function ns.JunkList()
     if not (ns.GetNumSlots and ns.ItemInfo) then return list, total end
     local keep = Keep()
     for _, bag in ipairs(ns.BAGS) do
-        local n = ns.GetNumSlots(bag)
+        local n = not ns.IsKeyring(bag) and ns.GetNumSlots(bag)     -- keys are never sold as junk
         if type(n) == "number" then
             for slot = 1, n do
                 local info = ns.ItemInfo(bag, slot)

@@ -11,7 +11,7 @@
 local _, GT = ...
 GT.panelBuilders = GT.panelBuilders or {}
 
-local BLINK_DEFAULT = 15            -- same default as UI\MiniBar.lua
+local BLINK_DEFAULT = 30            -- same default as UI\MiniBar.lua
 
 -- Layout: every tab is one column, filled top to bottom by a cursor, so the spacing is always the same:
 --   a check box takes CHECK_STEP, a slider takes SLIDER_STEP, a group heading takes HEAD_GAP + HEAD_STEP.
@@ -354,7 +354,7 @@ GT.panelBuilders.Minimize = function(panel, content)
     -- the XP line options only matter while the XP button is on
     local XPButtonOn = function() return cfg().miniShowXP ~= false end
 
-    -- the button, and what the XP line on the bar shows (GatherTimes_XP\MiniXP.lua LineText; all on by default, except gold per hour)
+    -- the button, and what the XP line on the bar shows (GatherTimes_XP\MiniXP.lua LineText; on by default)
     Heading(xp, "XP line")
     Opt("Show XP button", "miniShowXP", true,
         "On: the XP button sits right after the dropdown on the minimized bar. Click it to show the hero and pet XP information in one line instead of the gathering timers. Off: the button is hidden and XP mode is off.",
@@ -374,6 +374,14 @@ GT.panelBuilders.Minimize = function(panel, content)
         "On: the XP line warns, and a chat message appears once, when your hunter pet has reached your level and gains no more XP.", nil, XPButtonOn)
     Opt("Show gold per hour", "miniXPGold", false,
         "On: the XP line shows the gold you loot per hour this session, with the same prices as the gold summary.", nil, XPButtonOn)
+    Slider(xp, "Summary frame opacity: %s", 0, 100, 5,
+        function() return cfg().miniXPFrameAlpha or 30 end,
+        function(v)
+            cfg().miniXPFrameAlpha = v
+            if GT.bar then GT:ApplyBarBackground() end
+        end,
+        function(v) return v .. "%" end,
+        "How solid the background of the XP summary frame is (XP button on, then the G button). Lower it to see the game through it. The text stays fully readable.")
     Opt("Ignore idle time", "miniXPIdle", true,
         "On: standing still for more than 2 minutes (no moving, fighting, casting, looting or XP) is left out of XP per hour, time to level and the goal pace. Off: the whole session time counts.")
 
@@ -383,7 +391,7 @@ GT.panelBuilders.Minimize = function(panel, content)
     Opt("Alert when close to level", "miniXPAlmost", false,
         "On: a message appears once per level when you are only a few battles away from the next level.")
     Slider(xp, "Alert at: %s", 1, 20, 1,
-        function() return cfg().miniXPAlmostN or 5 end,
+        function() return cfg().miniXPAlmostN or 2 end,
         function(v) cfg().miniXPAlmostN = v end,
         function(v) return GT.TRF("%d battles left", v) end,
         "How many battles from the next level the alert shows. Needs Alert when close to level.",
@@ -507,7 +515,7 @@ GT.panelBuilders.Minimize = function(panel, content)
             if not v then GT.StopPingSound() end
             Touch()                                   -- greys or enables the < > buttons and the sound name
         end,
-        "On: a sound plays once when your home or world ping turns red (500 ms or more). It waits 20 seconds before it can play again. Only the pings shown on the bar count.",
+        "On: a sound plays when a shown home or world ping turns red (500 ms or more), then repeats after the time set below.",
         function() return cfg().miniHomePing ~= false or cfg().miniWorldPing ~= false end)
     -- sound picker: < and > step through the sounds found in Media\ from GT.SoundList (built-in and added).
     -- Each click plays the sound it lands on. The name is shown below the buttons, in grey.
@@ -568,7 +576,7 @@ GT.panelBuilders.Minimize = function(panel, content)
     Depend({ prevBtn, nextBtn, nameLabel }, function() return cfg().miniPingSound == true end)
 
     Slider(pings, "Repeat every: %s", 1, 60, 1,
-        function() return cfg().miniPingDelay or 10 end,
+        function() return cfg().miniPingDelay or 30 end,
         function(v) cfg().miniPingDelay = v end,
         function(v) return GT.TRF("%d sec", v) end,
         "While a shown ping is red, the sound plays right away and then repeats after this many seconds. Needs Sound when ping is red.",

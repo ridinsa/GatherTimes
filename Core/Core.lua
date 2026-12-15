@@ -14,7 +14,7 @@ GT.buttons = { "Timers", "Nodes", "Nav", "Timing", "Settings" }
 GT.filterKinds   = { nil, "herb", "ore" }
 
 -- Window settings, saved in GatherTimesDB._ui
-GT.defaults = { point = "CENTER", x = 0, y = 0, selected = 1, mainItem = "all", scale = 1, barScale = 1, fadeMoving = false, moveAlpha = 0.35, keepVisible = false, skin = "default",
+GT.defaults = { point = "CENTER", x = 0, y = 0, selected = 1, mainItem = "all", scale = 1.1, barScale = 1.3, barTopOffset = 0, buffAlwaysSameLine = true, fadeMoving = false, moveAlpha = 0.35, keepVisible = true, skin = "default",
     minimized = false, barDock = true }
 
 function GT:GetFilterKind()

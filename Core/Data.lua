@@ -1,7 +1,7 @@
 -- Data.lua
 local _, GT = ...
 
-local READY_LINGER = 120
+local READY_LINGER = 60
 local MERGE_DIST = 0.006
 local MAX_SPAWNS = 3000
 local UNCHECKED_PENALTY = 20

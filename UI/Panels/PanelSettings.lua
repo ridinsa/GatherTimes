@@ -364,7 +364,11 @@ GT.panelBuilders.Settings = function(panel, content)
         function() return cfg().guildOnline == true end,
         function(v)
             cfg().guildOnline = v
-            if v then GT.LoadModule("notifier") end
+            if v then
+                if GT.LoadModule("notifier") and GT.StartGuildRosterTicker then GT.StartGuildRosterTicker() end
+            elseif GT.StopGuildRosterTicker then
+                GT.StopGuildRosterTicker()
+            end
             if UpdateSecsState then UpdateSecsState() end
         end,
         "On: a small pop-up on the right of the screen when a guild member or a friend comes online (gold, with a sound) or goes offline (red, with a sound). When available, it also shows their level, class, guild and location. It hides by itself after the time on the button next to it. Clicking that button shows a demo.", 122)
@@ -385,7 +389,7 @@ GT.panelBuilders.Settings = function(panel, content)
     VoiceLabel()
     local SECS_STEPS = { 3, 6, 10, 20 }
     local function SecsLabel()
-        secsBtn.label:SetText(GT.TRF("Show %d s", cfg().guildOnlineSecs or 6))
+        secsBtn.label:SetText(GT.TRF("Show %d s", cfg().guildOnlineSecs or 10))
     end
     secsBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     AddOptionTip(secsBtn, "Show time", "Left click: the next time. Right click: the previous time. Each click shows a demo.")
@@ -401,7 +405,7 @@ GT.panelBuilders.Settings = function(panel, content)
     UpdateSecsState()
     GT.uiRefresh[#GT.uiRefresh + 1] = UpdateSecsState
     secsBtn:SetScript("OnClick", function(_, button)
-        local cur = cfg().guildOnlineSecs or 6
+        local cur = cfg().guildOnlineSecs or 10
         local idx = 1
         for i, v in ipairs(SECS_STEPS) do
             if v == cur then idx = i end

@@ -1,6 +1,6 @@
 # File Inventory
 
-The installed addon suite contained 150 files before this documentation phase: 105 Lua, 8 TOC, 1 XML, 22 OGG, 11 TGA, 2 Markdown and 1 extensionless LICENSE. This task added the 14 requested Markdown documents below, so the tree now contains 164 files (105 Lua, 8 TOC, 1 XML, 22 OGG, 11 TGA, 16 Markdown and 1 extensionless LICENSE). Purposes are inferred from filenames, TOC order and source. No original source file was deleted or altered.
+The installed suite contains 219 files across 12 addon folders: 141 Lua, 12 TOC, 3 XML, 22 OGG, 16 TGA, 21 Markdown and 4 extensionless LICENSE files. Purposes are inferred from filenames, TOC order and source. No addon folder or asset was removed during this cleanup.
 
 ## Main addon source
 
@@ -43,6 +43,9 @@ No standalone font, model, or video assets were found in the addon tree; font ch
 | `GatherTimes_Eagle\GatherTimes_Eagle.toc`, `GatherTimes_Eagle\HUDEagle.lua` | TOC, Lua | Remote-view/Eagle map HUD feature. | TOC depends on GatherTimes; HUD and spell APIs. |
 | `GatherTimes_Share\GatherTimes_Share.toc`, `GatherTimes_Share\Share.lua` | TOC, Lua | Spot text export/import. | TOC depends on GatherTimes; core spawn data/UI. |
 | `GTTips\GTTips.toc`, `GTTips\GTTips.lua`, `GTTips\README.md` | TOC, Lua, Markdown | Unit tooltip delay implementation, TOC and user documentation. | TOC depends on GatherTimes; source and README use `GatherTimesAddon` and `_cfg.tipSecs`. |
+| `GTBag\GTBag.toc`, `GTBag\Loader.lua`, `GTBag_Core\GTBag_Core.toc`, `GTBag_Core\*.lua` | TOCs, Lua, XML | Standalone bag addon; a small always-loaded entry registers `/gtbag`, while the bag UI and functionality are in the dependent load-on-demand core. | GTBag_Core depends on GTBag; saved state is in `GTBagDB`. |
+| `GTFriendsHealthMonitor\GTFriendsHealthMonitor.toc`, `GTFriendsHealthMonitor.lua` | TOC, Lua | Friend health sharing, monitoring, alerts and map pins. | Depends on GatherTimes; account and per-character saved variables are declared in the TOC. |
+| `GTMouse\GTMouse.toc`, `GTMouse.lua`, `GTMouseOptions.lua`, `GTMouseSettings.lua` | TOC, Lua, XML | Mouse-look controls, key bindings, player arrow and GatherTimes/FarmHud integration. | Standalone; settings are saved per character. |
 
 ## Documentation produced for this analysis
 
@@ -67,6 +70,5 @@ No standalone font, model, or video assets were found in the addon tree; font ch
 
 - No source file is classified as unused solely from its filename. Locale coverage/helper files and bundled libraries are listed in the TOC or referenced by current code.
 - The sibling module TOCs are necessary for the current LoD architecture; under the requested target, they are candidates for retirement only after their Lua sources are integrated into the single main TOC and verified.
-- `GTTips\README.md` is stale relative to implementation. Correct it in a later approved documentation/source cleanup, not by changing behavior during this analysis phase.
 - `OBSOLETE_CFG` in `Core\Config.lua` contains repeated obsolete names. The repetition is harmless but redundant; do not alter source in this documentation-only phase.
 - Asset naming and possible unused individual sounds/masks require reference search and in-game visual/audio testing before removal. Nothing is marked safe to delete.

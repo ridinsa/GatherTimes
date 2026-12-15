@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.5" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.7" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,9 +285,8 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- New: GTFriendsHealthMonitor is included in GatherTimes.zip.
-- Change: Eagle hover defaults to Auto; its label and hover-key controls are hidden.
-- Fix: HUD hover markers, dropdown layering, privacy, and client compatibility.
+- HUD: item-colored pulses for ready nodes; minimap skins and diagnostics moved to Advanced.
+- Auction scans: WoW Forever browse fallback with paging; prices remain saved per item.
 
 ]] .. H .. "Libraries" .. E .. [[
 

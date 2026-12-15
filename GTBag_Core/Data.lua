@@ -1082,7 +1082,11 @@ function ns.Source()
         for _, id in ipairs(ids) do
             if src.live then
                 local n = ns.GetNumSlots(id)
-                if type(n) == "number" and n > 0 then
+                -- your own keyring is always listed (so it gets its icon in the bar), even when it holds no keys
+                -- and the game reports no slots for it
+                local keyring = not bank and ns.IsKeyring(id)
+                if keyring and type(n) ~= "number" then n = 0 end
+                if type(n) == "number" and (n > 0 or keyring) then
                     src.containers[#src.containers + 1] = { id = id, n = n, liveSlot = true,
                         isQuiverBag = not bank and ns.IsQuiverBag(id),
                         label = ns.ContainerLabel(v.tab, id),
@@ -1198,7 +1202,8 @@ function ns.FindAll(query)
         if not Wanted(info) then return end
         local count = tonumber(info.count) or 1
         total = total + 1
-        local k = loc .. ":" .. tostring(info.id)
+        local itemKey = type(info.link) == "string" and info.link ~= "" and info.link or ("id:" .. tostring(info.id))
+        local k = loc .. ":" .. itemKey
         local row = g.index[k]
         if row then row.count = row.count + count; return end
         if shown >= FIND_MAX_ROWS or #g.rows >= g.quota then trimmed = true; return end

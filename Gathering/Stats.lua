@@ -3,7 +3,7 @@ local _, GT = ...
 local nodes = GT.nodes
 local order = GT.order
 
-local stats = { start = GetTime(), counts = {}, other = {} }   -- other: itemID -> count of every non-gathering item looted
+local stats = { start = GetTime(), counts = {}, other = {}, cash = 0 }   -- other: itemID -> count of every non-gathering item looted
 local MAX_MAP_ID = 100000
 
 local yieldItems = {}
@@ -226,12 +226,13 @@ local OTHER_SHOWN = 10      -- other items listed (the most valuable); the rest 
 
 -- the session summary: used by the chat output, the Timers panel and the copy window.
 -- checkedOnly (the minimized bar's tooltip, when its option is off): list only the nodes ticked in the Nodes panel and
--- no "other items"; the Value line still counts everything that was looted.
-function GT.FormatStats(checkedOnly)
+-- no "other items"; the Value line still counts everything that was looted. totalsFirst puts value/rate before item details.
+function GT.FormatStats(checkedOnly, totalsFirst)
     local el = GetTime() - stats.start
     local hours = el / 3600
     local function perHour(n) return hours > 0.02 and (n / hours) or 0 end
     local lines = { GT.TRF("Session: %dh %02dm", math.floor(el / 3600), math.floor((el % 3600) / 60)) }
+    local itemLines, aggregateLines = {}, {}
     local total, value, unpriced = 0, 0, 0
     for _, key in ipairs(order) do
         local n = stats.counts[key]
@@ -247,7 +248,7 @@ function GT.FormatStats(checkedOnly)
             else
                 unpriced = unpriced + 1
             end
-            if listed then lines[#lines + 1] = line end
+            if listed then itemLines[#itemLines + 1] = line end
         end
     end
     local other = OtherLoot()
@@ -259,36 +260,48 @@ function GT.FormatStats(checkedOnly)
         end
         value = value + otherValue
         if not checkedOnly then
-            lines[#lines + 1] = GT.TRF("Other items: %d  (%d types)", otherCount, #other)
+            itemLines[#itemLines + 1] = GT.TRF("Other items: %d  (%d types)", otherCount, #other)
         end
         for i = 1, checkedOnly and 0 or math.min(OTHER_SHOWN, #other) do
             local it = other[i]
             local line = string.format("  %s: %d", it.name, it.n)
             if it.value then line = line .. "  " .. PlainMoney(it.value) end
-            lines[#lines + 1] = line
+            itemLines[#itemLines + 1] = line
         end
         if not checkedOnly and #other > OTHER_SHOWN then
-            lines[#lines + 1] = GT.TRF("  +%d more item types", #other - OTHER_SHOWN)
+            itemLines[#itemLines + 1] = GT.TRF("  +%d more item types", #other - OTHER_SHOWN)
         end
     end
-    if total > 0 or #other > 0 then
-        if total > 0 then
-            lines[#lines + 1] = GT.TRF("Total: %d  (%.0f/hr)", total, perHour(total))
+    local cash = stats.cash or 0
+    value = value + cash
+    if total > 0 or #other > 0 or cash > 0 then
+        local valueLine = GT.TRF("Value: %s  (%s/hr)", PlainMoney(value), PlainMoney(perHour(value)))
+        local totalLine = total > 0 and GT.TRF("Total: %d  (%.0f/hr)", total, perHour(total))
+        if totalsFirst then
+            aggregateLines[#aggregateLines + 1] = valueLine
+            if totalLine then aggregateLines[#aggregateLines + 1] = totalLine end
+        else
+            if totalLine then aggregateLines[#aggregateLines + 1] = totalLine end
+            aggregateLines[#aggregateLines + 1] = valueLine
         end
-        lines[#lines + 1] = GT.TRF("Value: %s  (%s/hr)", PlainMoney(value), PlainMoney(perHour(value)))
         local best, bestRate = GT.BestNodeByGold()
         if best then
-            lines[#lines + 1] = GT.TRF("Best node: %s  (%s/hr)", nodes[best].label, PlainMoney(bestRate))
+            aggregateLines[#aggregateLines + 1] = GT.TRF("Best node: %s  (%s/hr)", nodes[best].label, PlainMoney(bestRate))
         end
         if unpriced > 0 then
-            lines[#lines + 1] = GT.TRF("%d item type(s) without a price, not in Value", unpriced)
+            aggregateLines[#aggregateLines + 1] = GT.TRF("%d item type(s) without a price, not in Value", unpriced)
         end
         if checkedOnly then
-            lines[#lines + 1] = GT.TR("Checked items listed; Value counts all loot")
+            aggregateLines[#aggregateLines + 1] = GT.TR("Checked items listed; Value counts all loot")
         end
     else
-        lines[#lines + 1] = GT.TR("Nothing counted yet. Loot a herb or ore, then type /gt debug to see what the addon detects.")
+        -- the session summary just says so; the "/gt debug" hint stays in the Gathering stats window
+        itemLines[#itemLines + 1] = totalsFirst and GT.TR("Nothing counted yet.")
+            or GT.TR("Nothing counted yet. Loot a herb or ore, then type /gt debug to see what the addon detects.")
     end
+    local first, second = totalsFirst and aggregateLines or itemLines, totalsFirst and itemLines or aggregateLines
+    for _, line in ipairs(first) do lines[#lines + 1] = line end
+    for _, line in ipairs(second) do lines[#lines + 1] = line end
     if takenCount > 0 then lines[#lines + 1] = GT.TRF("Taken by someone else: %d", takenCount) end
     -- Herbalism / Mining: how many more nodes (and minutes) to the next skill point (Gathering\SkillEta.lua)
     if GT.SkillEtaLines then
@@ -322,7 +335,66 @@ local function SessionCopper()
         end
         goldCache.items, goldCache.copper, goldCache.t = items, value, now
     end
-    return goldCache.copper
+    return goldCache.copper + (stats.cash or 0)
+end
+
+-- looted coin (CHAT_MSG_MONEY: your own loot and your share in a group)
+local function Amount(msg, fmt)
+    if not fmt then return 0 end
+    local pat = fmt:gsub("%%d", "(%%d+)")
+    return tonumber((msg:gsub("[%.,](%d%d%d)", "%1")):match(pat)) or 0
+end
+function GT.AddLootMoney(msg)
+    if type(msg) ~= "string" then return end
+    local copper = Amount(msg, GOLD_AMOUNT) * 10000 + Amount(msg, SILVER_AMOUNT) * 100 + Amount(msg, COPPER_AMOUNT)
+    if copper <= 0 then return end
+    stats.cash = (stats.cash or 0) + copper
+    GT.SaveSession()
+end
+
+local QUALITY = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+local COLOR = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000" }
+
+-- two columns of the loot table: names (left) and counts / money (right), line for line
+-- compact = the XP card: no kills / gold-per-hour rows (the card's text has them), only the item qualities that were
+-- looted, and empty strings while nothing was looted or earned yet
+function GT.LootTable(kills, compact)
+    local count, value, items = {}, {}, 0
+    local itemCopper = 0
+    local function take(id, n)
+        if not n or n <= 0 then return end
+        items = items + n
+        local unit = UnitValue(id) or 0
+        itemCopper = itemCopper + unit * n
+        local q = GetItemInfo and select(3, GetItemInfo(id))
+        if q and QUALITY[q] then
+            count[q] = (count[q] or 0) + n
+            value[q] = (value[q] or 0) + unit * n
+        end
+    end
+    for _, key in ipairs(order) do take(nodes[key].id, stats.counts[key]) end
+    for id, n in pairs(stats.other) do take(id, n) end
+
+    local hidden = GT.PrivacyOn and GT.PrivacyOn()
+    local function money(c) return hidden and "*****" or PlainMoney(c) end
+    local L, R = {}, {}
+    local function row(l, r) L[#L + 1] = l; R[#R + 1] = r end
+    local cash = stats.cash or 0
+    local total = itemCopper + cash
+    local el = GetTime() - stats.start
+    if compact and items == 0 and cash == 0 then return "", "" end
+    if kills and not compact then row(GT.TR("Mobs killed") .. ":", tostring(kills)) end
+    row(GT.TR("Items looted") .. ":", tostring(items))
+    row(GT.TR("Gold cash") .. ":", money(cash))
+    row(GT.TR("Gold items") .. ":", money(itemCopper))
+    for q = 0, 5 do
+        if not compact or (count[q] or 0) > 0 then
+            row("|cff" .. COLOR[q] .. GT.TR(QUALITY[q]) .. "|r", string.format("(%d) %s", count[q] or 0, money(value[q] or 0)))
+        end
+    end
+    if not compact then row(GT.TR("Gold/hour") .. ":", el >= 60 and money(total / (el / 3600)) or "--") end
+    row(GT.TR("Gold total") .. ":", money(total))
+    return table.concat(L, "\n"), table.concat(R, "\n")
 end
 
 -- gold of this session in copper
@@ -371,7 +443,7 @@ function GT.SaveSession()
     for id, n in pairs(stats.other) do
         if n and n > 0 then other[id] = n end
     end
-    GatherTimesDB._session[key] = { counts = counts, other = other, elapsed = GetTime() - stats.start }
+    GatherTimesDB._session[key] = { counts = counts, other = other, cash = stats.cash, elapsed = GetTime() - stats.start }
 end
 
 -- called once at login (PLAYER_ENTERING_WORLD with the first login): resume the saved session, or start a new one
@@ -380,6 +452,7 @@ function GT.RestoreSession()
     restored = true
     wipe(stats.counts)
     wipe(stats.other)
+    stats.cash = 0
     stats.start = GetTime()
     if type(GatherTimesDB._session) ~= "table" then GatherTimesDB._session = {} end
     local key = SessionKey()
@@ -396,6 +469,7 @@ function GT.RestoreSession()
                 if type(id) == "number" and type(v) == "number" and v > 0 then stats.other[id] = CleanCount(v) end
             end
         end
+        stats.cash = math.max(0, tonumber(saved.cash) or 0)
         local elapsed = GT.IsFiniteNumber(saved.elapsed) and tonumber(saved.elapsed) or 0
         elapsed = math.max(0, math.min(365 * 86400, elapsed))
         stats.start = GetTime() - elapsed
@@ -409,6 +483,7 @@ function GT.ResetSessionStats()
     stats.start = GetTime()
     wipe(stats.counts)
     wipe(stats.other)
+    stats.cash = 0
     GT.SaveSession()
     if GT.ResetSkillEta then pcall(GT.ResetSkillEta) end
     takenCount = 0

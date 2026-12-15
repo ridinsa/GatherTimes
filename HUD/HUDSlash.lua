@@ -18,6 +18,7 @@ local function PrintHelp()
     Print("/gthud eagle [on | off] | preview | size <150-1400> | zoom <0-5> | alpha <0-1> | rotate | scale | arrow | nearest | hover | autozoom | labels   (map shown during Eagle Eye / Far Sight / Mind Vision)")
     Print("/gthud perf [full | balanced | lowest]   (performance level; /gthud lowspec = lowest)")
     Print("/gthud profilehud start | report | stop   (measure HUD update cost and Lua heap change)")
+    Print("/gthud pulsedebug   (toggle magenta pin-center crosshairs for alignment checks)")
     Print("/gthud profile [name | delete <name>]   /gthud status | info | frames | skins [hide N | show N | mark | diff] | debug | reset")
 end
 
@@ -519,6 +520,9 @@ function HUD.Slash(msg)
     elseif cmd == "debug" then
         HUD.root.debug = not HUD.root.debug
         Print("Debug messages " .. OnOff(HUD.root.debug))
+    elseif cmd == "pulsedebug" then
+        local enabled = HUD.SetPulseDebug(not HUD.PulseDebugEnabled())
+        Print("Pulse alignment crosshairs " .. OnOff(enabled))
     elseif cmd == "reset" then HUD.ResetProfile(); Print("Profile '" .. HUD.ProfileCurrent() .. "' reset to defaults.")
     else PrintHelp() end
 end

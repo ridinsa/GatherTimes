@@ -42,6 +42,7 @@ local function RegUnit(event, unit)
 end
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("CHAT_MSG_LOOT")
+f:RegisterEvent("CHAT_MSG_MONEY")
 f:RegisterEvent("UI_ERROR_MESSAGE")
 f:RegisterEvent("CHAT_MSG_SYSTEM")
 f:RegisterEvent("LOOT_OPENED")
@@ -204,6 +205,8 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
             pcall(GT.OnGuildOnlineMessage, msg)
         end
 
+    elseif event == "CHAT_MSG_MONEY" then
+        pcall(GT.AddLootMoney, msg)
     elseif event == "CHAT_MSG_LOOT" then
         if type(msg) ~= "string" then return end
         -- the 12th event argument is the GUID of the looter: that tells "my" loot from other players' loot

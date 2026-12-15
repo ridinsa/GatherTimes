@@ -6,7 +6,7 @@ local P = ns.panel
 function P.UpdateSlotRow()
     if not P.frame then return end
     for i, bag in ipairs(ns.BAGS) do
-        local b = P.slotButtons[i]
+        local b = bag >= 0 and P.slotButtons[i]      -- no button for the keyring
         if b then
             local tex
             if bag == 0 then tex = "Interface\\Buttons\\Button-Backpack-Up"
@@ -51,6 +51,7 @@ function P.BuildSlotRow()
     P.frame.slotRow = row
     local prev
     for i, bag in ipairs(ns.BAGS) do
+      if bag >= 0 then          -- the keyring (negative id) has no bag slot button
         local b = CreateFrame("Button", nil, row)
         b:SetSize(28, 28)
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", 0, 0) end
@@ -70,6 +71,7 @@ function P.BuildSlotRow()
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         P.slotButtons[i] = b
         prev = b
+      end
     end
     row:SetShown(false)
 end
@@ -388,3 +390,103 @@ end
 
 -- called when privacy mode is switched: the footer tag and the amounts follow at once
 function ns.RefreshPrivacyTag() if P.frame then P.UpdateFooter() end end
+
+-- ---------------------------------------------------------------------------------------------- container icon bar
+-- One small icon per container (backpack, bags, reagent bag, keyring; on the Bank tab the bank containers) in a row at
+-- the bottom of the window, just above the footer line.  A yellow border means the container is shown; a grey, faded
+-- icon means it is hidden.  A click hides or shows it: the same setting as Opt > Containers (P.SetContainerHidden).
+local BAR_BTN, BAR_GAP, BAR_PAD = 22, 3, 4
+local BAR_ON, BAR_OFF = { 1, 0.82, 0 }, { 0.33, 0.33, 0.33 }
+P.bagBarButtons = P.bagBarButtons or {}
+P.barH = 0
+
+local function BarTexture(tab, id, live)
+    if tab == "bags" then
+        if id == 0 then return "Interface\\Buttons\\Button-Backpack-Up" end
+        if ns.IsKeyring(id) then return "Interface\\Icons\\INV_Misc_Key_03" end
+    end
+    -- an equipped bag (or an equipped bank bag while the bank is open) shows its own icon
+    if live and id > 0 and ns.ToInventoryID and GetInventoryItemTexture and id ~= ns.REAGENT_BANK_ID then
+        local isTab = false
+        for _, t in ipairs(ns.BankTabIDs()) do if t == id then isTab = true; break end end
+        if not isTab then
+            local ok, inv = pcall(ns.ToInventoryID, id)
+            local tex = ok and inv and GetInventoryItemTexture("player", inv)
+            if tex then return tex end
+        end
+    end
+    return "Interface\\Icons\\INV_Misc_Bag_08"
+end
+
+local function BuildBarButton(i)
+    local b = CreateFrame("Button", nil, P.frame)
+    b:SetSize(BAR_BTN, BAR_BTN)
+    b:RegisterForClicks("LeftButtonUp")
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 2, -2); b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:SetScript("OnClick", function(self)
+        if not self.gtTab then return end
+        P.SetContainerHidden(self.gtTab, self.gtId, self.gtVisible)     -- shown now -> hide it, hidden now -> show it
+        if P.RefreshContainers then P.RefreshContainers() end            -- keeps the Containers window in step
+        P.Layout()
+    end)
+    b:SetScript("OnEnter", function(self)
+        if not self.gtTab then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        local inv = self.gtInv
+        if inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv) and GameTooltip.SetInventoryItem then
+            GameTooltip:SetInventoryItem("player", inv)
+            GameTooltip:AddLine(self.gtLabel or "", 0.7, 0.8, 1)
+        else
+            GameTooltip:SetText(self.gtLabel or "Container", 1, 1, 1)
+        end
+        local used = 0                       -- counted here, not on every redraw
+        if self.gtGet then for slot = 1, self.gtSlots or 0 do if self.gtGet(slot) then used = used + 1 end end end
+        GameTooltip:AddLine(string.format("%d / %d slots used", used, self.gtSlots or 0), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine(self.gtVisible and "Click to hide this container" or "Hidden - click to show it", 0.55, 0.55, 0.55)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    P.bagBarButtons[i] = b
+    return b
+end
+
+-- Places the bar for the containers of `src` inside a window `innerW` wide and returns its height (0 = no bar).
+function P.UpdateBagBar(src, innerW)
+    local tab = ns.view.tab
+    local list = (src and (tab == "bags" or tab == "bank") and not src.items and ns.Opt("bagBar")) and src.containers or nil
+    local buttons = P.bagBarButtons
+    if not list or #list == 0 then
+        for _, b in ipairs(buttons) do b:Hide(); b.gtTab = nil end
+        P.barH = 0
+        return 0
+    end
+    local perRow = math.max(1, math.floor((innerW + BAR_GAP) / (BAR_BTN + BAR_GAP)))
+    local rows = math.ceil(#list / perRow)
+    local base = P.FOOT_H - 4 + BAR_PAD            -- just above the footer line
+    for i, c in ipairs(list) do
+        local b = buttons[i] or BuildBarButton(i)
+        local visible = not P.IsContainerHidden(tab, c.id)
+        b.gtTab, b.gtId, b.gtVisible, b.gtLabel, b.gtSlots, b.gtGet = tab, c.id, visible, c.label, c.n, c.get
+        local ok, inv = false, nil
+        if src.live and c.id > 0 and ns.ToInventoryID then ok, inv = pcall(ns.ToInventoryID, c.id) end
+        b.gtInv = ok and inv or nil
+        b.icon:SetTexture(BarTexture(tab, c.id, src.live))
+        local col = visible and BAR_ON or BAR_OFF
+        b.edge:SetColorTexture(col[1], col[2], col[3], 1)
+        if b.icon.SetDesaturated then b.icon:SetDesaturated(not visible) end
+        if visible then b.icon:SetVertexColor(1, 1, 1, 1) else b.icon:SetVertexColor(0.5, 0.5, 0.5, 0.75) end
+        local r, col0 = math.floor((i - 1) / perRow), (i - 1) % perRow
+        b:ClearAllPoints()
+        b:SetPoint("BOTTOMLEFT", P.frame, "BOTTOMLEFT", P.PAD + col0 * (BAR_BTN + BAR_GAP),
+            base + (rows - 1 - r) * (BAR_BTN + BAR_GAP))
+        b:Show()
+    end
+    for i = #list + 1, #buttons do buttons[i]:Hide(); buttons[i].gtTab = nil end
+    P.barH = rows * (BAR_BTN + BAR_GAP) - BAR_GAP + 2 * BAR_PAD
+    return P.barH
+end

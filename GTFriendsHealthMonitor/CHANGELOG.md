@@ -1,9 +1,10 @@
 # GTFriendsHealthMonitor
 
+## 0.26.6 (2026-12-09)
+- Version aligned with GatherTimes; no code changes.
+
 ## 0.26.5 (2026-12-07)
-- Package: included in GatherTimes.zip; alert sounds use GatherTimes' shared Media folder.
-- Fix: remove the blocked combat-log event and use current friend-list data.
-- Safety: target, invite, and follow actions require user confirmation; automatic follow is removed.
+- Bundled with GatherTimes; fixed friend data and alert sounds. Risky actions now require confirmation; auto-follow removed.
 
 ## 0.26.4
-- New: other addons can open or close the main window (used by the GTH button in GatherTimes).
+- Added an API for other addons to toggle the monitor window.

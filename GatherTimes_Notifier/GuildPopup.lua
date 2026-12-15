@@ -61,12 +61,21 @@ local function FriendInfo(name) Lookup(name); return fInfo.found and fInfo or ni
 -- asks the server for the roster every minute, only while the option is on
 function GT.StartGuildRosterTicker()
     if GT.rosterTicker or not (C_GuildInfo and C_GuildInfo.GuildRoster and C_Timer and C_Timer.NewTicker) then return end
+    local cfg = GT.cfg and GT.cfg()
+    if not (cfg and cfg.guildOnline == true) then return end
     GT.rosterTicker = C_Timer.NewTicker(60, function()
         local cfg = GT.cfg and GT.cfg()
         if cfg and cfg.guildOnline == true and IsInGuild and IsInGuild() then
             pcall(C_GuildInfo.GuildRoster)
         end
     end)
+end
+
+function GT.StopGuildRosterTicker()
+    if GT.rosterTicker then
+        GT.rosterTicker:Cancel()
+        GT.rosterTicker = nil
+    end
 end
 
 -- slide: the pop-up comes in from the right edge and slides back out to it
@@ -177,15 +186,17 @@ local function LooksFemale(name)
     return false
 end
 
--- the voices in the order the Settings button goes through them: the default one first (a female voice if the computer
--- has one, else the first), then the others
+-- Zira is the default when available; otherwise use the first female voice, then the first available voice.
 local voiceOrder
 local function VoiceOrder()
     if voiceOrder then return voiceOrder end                -- the computer's voices do not change while playing
     local voices = GT.GuildVoices()
     local first
     for i, v in ipairs(voices) do
-        if LooksFemale(v.name) then first = i; break end
+        if v.name:lower():find("zira", 1, true) then first = i; break end
+    end
+    for i, v in ipairs(voices) do
+        if not first and LooksFemale(v.name) then first = i; break end
     end
     local out = {}
     if first then out[1] = voices[first] end
@@ -392,7 +403,7 @@ function GT.ShowGuildPopup(name, offline, role)
     p:Show()
     SlideTo(FAR_X, REST_X)
     local cfg = GT.cfg and GT.cfg()
-    local secs = (cfg and cfg.guildOnlineSecs) or 6
+    local secs = (cfg and cfg.guildOnlineSecs) or 10
     C_Timer.After(secs, function()
         if token == showToken then HideSlide() end
     end)

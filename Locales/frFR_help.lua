@@ -37,7 +37,7 @@ Transforme la vraie minicarte en une grande carte translucide sur votre écran, 
 - Profil : enregistrer plusieurs apparences, passer de l’une à l’autre ou les supprimer. Les profils sont partagés par tous les personnages ; chacun mémorise le sien.
 - Réinitialiser le profil restaure les valeurs par défaut.]]
 
-T.credits = H .. "GatherTimes 0.26.5" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.7" .. E .. [[
 
 Auteur : miRidinsa
 Site web : https://github.com/ridinsa/
@@ -45,9 +45,8 @@ Licence : GNU GPL v3 ou ultérieure (voir le fichier LICENSE dans le dossier de 
 
 ]] .. H .. "Nouveautés" .. E .. [[
 
-- Nouveau : GTFriendsHealthMonitor est désormais inclus dans GatherTimes.zip.
-- Modification : Eagle utilise Auto par défaut ; les options de libellés et de touche de survol sont masquées.
-- Correction : les repères et infobulles d’unités du HUD suivent le style Blizzard.
+- HUD : impulsions des points prêts dans la couleur choisie ; skins de minicarte et diagnostics déplacés dans Avancé.
+- Enchères : recherche paginée de secours pour WoW Forever ; prix conservés par objet.
 
 ]] .. H .. "Bibliothèques" .. E .. [[
 
