@@ -151,6 +151,22 @@ end
 local function Px(v) return GT.TRF("%d px", v) end
 local function PxOrOff(v) return v == 0 and GT.TR("off") or GT.TRF("%d px", v) end
 
+-- "770 px (45 yd)": the yards the HUD shows across at this size and the current zoom.  The map shows
+-- MapRadiusYards() from its centre to its edge (half of EffectiveSize), so the width in yards is scaled the same way.
+local function PxAndYards(v)
+    local base = GT.TRF("%d px", v)
+    local ok, yd = pcall(function()
+        if not (HUD.db and HUD.EffectiveSize and HUD.MapRadiusAt) then return nil end
+        -- the yard reach comes from the zoom table, not C_Minimap.GetViewRadius (that returned a much smaller number here)
+        local zoom = (Minimap and Minimap.GetZoom and Minimap:GetZoom()) or 0
+        local eff, radius = HUD.EffectiveSize(HUD.db), HUD.MapRadiusAt(zoom)
+        if not (eff and eff > 0 and radius and radius > 0) then return nil end
+        return 2 * radius * v / eff
+    end)
+    if ok and yd and yd > 0 then return base .. " (" .. GT.TRF("%d yd", math.floor(yd + 0.5)) .. ")" end
+    return base
+end
+
 -- ----------------------------------------------------------------------------------------------- ring colour
 local swatch, swatch2
 
@@ -409,8 +425,8 @@ local function BuildMap(f)
     PreviewLabel()
     y = y - SECTION_H
 
-    local size = KeySlider(f, 0, y, "HUD size: %s", "size", 150, HUD.MaxSize(), 10, Px)
-    Tip(size.slider, "HUD size", "How big the HUD map is, in pixels.")
+    local size = KeySlider(f, 0, y, "HUD size: %s", "size", 150, HUD.MaxSize(), 10, PxAndYards)
+    Tip(size.slider, "HUD size", "How big the HUD map is, in pixels, and the yards it shows across at the current zoom.")
     y = y - SLIDER_H
 
     local function BlipIndex(v)
@@ -663,8 +679,14 @@ local function BuildOptions(f)
     OptKey("Hide Gx and (G) timers while the HUD is off", "hideLabelsIdle",
         "On: the Gx labels and (G) timers on the minimap are hidden while the HUD is off.")
 
-    OptKey("Pulse ready nodes on the map", "nodeDots",
-        "On: ready nodes get a donut pulse on the HUD in that item's selected colour. Nodes outside the ring pulse; inside it, only tracked node types pulse. Off: no dots.")
+    Section("Ready-node markers")
+    OptKey("Show ready-node circles", "nodeDotShow",
+        "Show or hide all ready-node circles on the HUD map.")
+    OptKey("Pulse ready nodes", "nodeDots",
+        "On: ready nodes get a growing, fading ring in that item's colour. Off: keep a small static circle.")
+    OptKey("Show circles for all tracked items", "nodeDotsAll",
+        "On: show ready-node circles for every enabled herb and ore, even when the main window is filtered to selected items. Off: follow the current selection.")
+    Gate(function() return HUD.db.nodeDotShow end, { "nodeDots", "nodeDotsAll" })
 
     OptKey("Hide layer info (e.g. Layer 1) while the HUD is on", "hideLayer",
         "On: the layer label (such as Layer 1) on the minimap is hidden while the HUD or the Eagle map is on, and comes back when they are off.")

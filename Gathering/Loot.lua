@@ -88,7 +88,12 @@ local function AddNode(key, source, qty)
     if not pos then GT.dprint("no map position here"); return false end
     local px, py = pos:GetXY()
     if not px or not py then GT.dprint("map position is empty"); return false end
-    px, py = NodePosition(mapID, px, py)
+    local targetMap, targetX, targetY = GT.GetGatherTargetPosition()
+    if targetMap == mapID and targetX and targetY then
+        px, py = targetX, targetY
+    else
+        px, py = NodePosition(mapID, px, py)
+    end
     px, py = GT.Round5(px), GT.Round5(py)
     local list = GatherTimesDB[key]
     local snap = GT.FindNearestImported(key, mapID, px, py, SNAP_DIST)
@@ -172,6 +177,8 @@ local function AddNode(key, source, qty)
         for _, m in ipairs(grp) do visitedSid[m.sid] = nil end
         pcall(GT.NormalizeGroupTimers)
     end
+    if GT.LearnSoftSpawn then pcall(GT.LearnSoftSpawn, sp) end
+    if GT.HideSoftIndicator then GT.HideSoftIndicator() end   -- node looted: the centre indicator goes
     GT.dprint("timer added for " .. key .. " via " .. source .. " (spawn #" .. sp.sid .. ")")
     return true
 end

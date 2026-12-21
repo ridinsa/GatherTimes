@@ -209,5 +209,117 @@ test("all-character search keeps item variants with distinct links separate", fu
     ns.SanitizeDB, ns.Matches, ns.Name = oldSanitize, oldMatches, oldName
 end)
 
+test("loader restores Blizzard bags when GTBag_Core fails to load", function()
+    local names = {
+        "CreateFrame", "hooksecurefunc", "C_Timer", "C_AddOns", "IsAddOnLoaded", "LoadAddOn",
+        "GetAddOnEnableState", "InCombatLockdown", "CloseAllBags", "OpenAllBags", "ToggleAllBags",
+        "ToggleBackpack", "ToggleBag", "NUM_CONTAINER_FRAMES", "NUM_BAG_SLOTS", "Enum",
+        "ContainerFrame1", "ContainerFrameCombinedBags", "GTBagAPI", "GTBagKnownBagAddons",
+        "BINDING_HEADER_GTBAG", "BINDING_NAME_GTBAG_PRIVACY", "GTBagTogglePrivacy",
+        "SLASH_GTBAG1", "SlashCmdList", "print",
+    }
+    local old = {}
+    for _, name in ipairs(names) do
+        old[name] = { value = _G[name], exists = rawget(_G, name) ~= nil }
+    end
+    local ok, err = pcall(function()
+        local bag = { shown = false }
+        local loginFrame
+        function bag:IsShown() return self.shown end
+        function bag:Hide() self.shown = false end
+        function bag:Show() self.shown = true end
+        _G.ContainerFrame1 = bag
+        _G.ContainerFrameCombinedBags = nil
+        _G.NUM_CONTAINER_FRAMES, _G.NUM_BAG_SLOTS = 1, 4
+        _G.Enum = nil
+        _G.C_AddOns = nil
+        _G.IsAddOnLoaded = function() return false end
+        _G.LoadAddOn = function() return false, "MISSING" end
+        _G.GetAddOnEnableState = nil
+        _G.InCombatLockdown = function() return false end
+        _G.CloseAllBags = function() bag:Hide() end
+        _G.OpenAllBags = function() bag:Show() end
+        _G.ToggleBackpack, _G.ToggleBag = nil, nil
+        _G.ToggleAllBags = function() bag:Show() end
+        _G.hooksecurefunc = function(name, hook)
+            local original = _G[name]
+            _G[name] = function(...)
+                local results = { original(...) }
+                hook(...)
+                return unpack(results)
+            end
+        end
+        _G.CreateFrame = function()
+            loginFrame = {
+                RegisterEvent = function(self, event) self.event = event end,
+                UnregisterEvent = function() end,
+                UnregisterAllEvents = function() end,
+                SetScript = function(self, _, fn) self.handler = fn end,
+            }
+            return loginFrame
+        end
+        _G.C_Timer = { After = function(_, fn) fn() end }
+        _G.SlashCmdList = {}
+        _G.print = function() end
+
+        local chunk, loadErr = loadfile(root .. "GTBag\\Loader.lua")
+        assertTrue(chunk ~= nil, loadErr)
+        chunk()
+        assertTrue(loginFrame and loginFrame.handler, "loader should register its login event")
+        loginFrame.handler(loginFrame, "PLAYER_LOGIN")
+        _G.ToggleAllBags()
+        assertTrue(bag.shown, "failed core loading should leave Blizzard bags open")
+    end)
+    for _, name in ipairs(names) do
+        if old[name].exists then _G[name] = old[name].value else _G[name] = nil end
+    end
+    if not ok then error(err) end
+end)
+
+test("open-box settings recover safely from malformed saved data", function()
+    local oldFrame, oldTimer, oldSlash = CreateFrame, C_Timer, SlashCmdList
+    local oldDB, oldOpenBox, oldSlashKey = GTBagDB, GTBagOpenBox, SLASH_GTOPENBOX1
+    local ok, err = pcall(function()
+        CreateFrame = function()
+            return {
+                RegisterEvent = function() end,
+                SetScript = function() end,
+            }
+        end
+        C_Timer = { After = function() end }
+        SlashCmdList = {}
+        GTBagDB = {
+            openBox = {
+                enabled = "false",
+                notify = 0,
+                suggest = "bad",
+                stopInCombat = {},
+                maxPerMinute = math.huge,
+                patterns = { false, "  Lockbox  ", "", {} },
+                exclude = { 12, " Key " },
+                lockpickers = { ["Tester-Test Realm"] = "yes", [42] = true },
+            },
+        }
+        local chunk, loadErr = loadfile(root .. "GTBag\\OpenBox.lua")
+        assertTrue(chunk ~= nil, loadErr)
+        chunk("GTBag", {})
+        GTBagOpenBox.Get("enabled")
+        assertTrue(GTBagDB.openBox.enabled == false, "corrupt auto-open state should fail closed")
+        assertTrue(GTBagDB.openBox.notify and GTBagDB.openBox.suggest and GTBagDB.openBox.stopInCombat)
+        assertTrue(GTBagDB.openBox.maxPerMinute == 10, "non-finite rate should use the safe default")
+        assertTrue(#GTBagDB.openBox.patterns == 1 and GTBagDB.openBox.patterns[1] == "Lockbox")
+        assertTrue(#GTBagDB.openBox.exclude == 1 and GTBagDB.openBox.exclude[1] == "Key")
+        assertTrue(next(GTBagDB.openBox.lockpickers) == nil)
+
+        GTBagDB = "damaged"
+        assertTrue(GTBagOpenBox.Get("enabled") == true, "a damaged root database should recover to defaults")
+        GTBagDB.openBox.maxPerMinute = 100
+        assertTrue(GTBagOpenBox.Get("maxPerMinute") == 30, "the rate should respect the settings range")
+    end)
+    CreateFrame, C_Timer, SlashCmdList = oldFrame, oldTimer, oldSlash
+    GTBagDB, GTBagOpenBox, SLASH_GTOPENBOX1 = oldDB, oldOpenBox, oldSlashKey
+    assertTrue(ok, tostring(err))
+end)
+
 if failures > 0 then os.exit(1)
 else io.write("All GTBag tests passed\n") end

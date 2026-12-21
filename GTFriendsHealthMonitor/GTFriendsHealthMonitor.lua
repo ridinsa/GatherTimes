@@ -948,6 +948,7 @@ end
 local function removeWatch(w, silent, index, deferUpdate)
     if not silent then
         sendMessage(w.name, "U")
+        X.clearLastPosition(w.key)
         if w.auto then
             GTFriendsHealthMonitorCharDB.autoIgnore[w.key] = true           -- removed by hand: do not add it again
         end
@@ -1019,6 +1020,7 @@ local function stopAll()
     if #watchers > 0 then
         for i = #watchers, 1, -1 do
             sendMessage(watchers[i].name, "U")
+            X.clearLastPosition(watchers[i].key)
             removeWatch(watchers[i], true, i, true)
         end
         saveWatch()
@@ -2580,7 +2582,7 @@ X.buildHelp = function()
         "|cffffd1003. Other players|r  Type the name in the Players tab. Press Allow so they can see you, and Watch to see them. They must allow you too.",
         "|cffffd1004. Alerts|r  In the Alerts tab choose the low health alert, a sound, voice and screen alert. Press Test alert to hear it. More options are in the Advanced tab.",
         "|cffffd1005. Close the window|r  The X only hides it. Alerts keep working. Open it again with /gth.",
-        "|cffffd1006. Optional location|r  /gth sharepos on shares your map and coordinates with players you allow who are watching you. Turn it off with /gth sharepos off. Hover a friend's bar to see their shared position, or right click the bar and choose Show on map. Friends who share also appear as purple diamonds on the world map.",
+        "|cffffd1006. Optional location|r  /gth sharepos on shares your map and coordinates with players you allow who are watching you. Turn it off with /gth sharepos off. Hover a friend's bar to see their shared position, or right click the bar and choose Show on map. Online pins are purple; offline friends with a saved position appear dimmed at their last shared location.",
         "|cffffd1007. Loot messages|r  In Players, turn on Share my loot messages to send your item loot lines to players you allow who are watching you. It is off by default. Use /gth loot on/off; /gth loot test previews a simulated message.",
         "|cffffd1008. Bars|r  Click a bar to target the friend, shift click to whisper, right click for that friend's own alert level, sound or mute.",
         "|cffffd1009. Combat and Feign Death|r  A friend in combat shows crossed swords on the bar. This client shares combat state but cannot collect hostile NPC names because WoW blocks combat-log access from addons; names sent by compatible clients can still appear when you hover a bar. A hunter who feigns death never sets off the low health alert. In the Advanced tab you can still get an alarm when a friend feigns death at or below a chosen health (default 70%). Above it nothing happens. /gth feign on/off/20-100.",
@@ -3235,6 +3237,7 @@ end
 X.mapPins = {}                   -- canonical name -> pin frame
 X.mapPinPool = {}
 X.usedPins = {}                  -- reused by updateMapPins
+X.offlinePinWatchers = {}        -- reusable entries backed by saved opt-in positions
 
 -- a friend's shared position, only while it is fresh
 function X.freshPosition(w)
@@ -3242,6 +3245,47 @@ function X.freshPosition(w)
     if position and GetTime() - position.seen <= X.POSITION_STALE then
         return position
     end
+end
+
+X.saveLastPosition = function(w)
+    if w.sim then
+        return
+    end
+    local positions = GTFriendsHealthMonitorCharDB.lastPositions
+    if type(positions) ~= "table" then
+        positions = {}
+        GTFriendsHealthMonitorCharDB.lastPositions = positions
+    end
+    positions[w.key] = {
+        mapID = w.position.mapID,
+        x = w.position.x,
+        y = w.position.y,
+        savedAt = time(),
+    }
+end
+
+X.clearLastPosition = function(key)
+    local positions = GTFriendsHealthMonitorCharDB and GTFriendsHealthMonitorCharDB.lastPositions
+    if type(positions) == "table" then
+        positions[key] = nil
+    end
+    local offline = X.offlinePinWatchers[key]
+    if offline then
+        offline.position = nil
+    end
+end
+
+X.positionAgeText = function(position, offline)
+    local age = offline and (time() - position.savedAt) or (GetTime() - position.seen)
+    age = math.max(0, age)
+    if age < 60 then
+        return string.format("%.0f s ago", age)
+    elseif age < 3600 then
+        return string.format("%.0f min ago", age / 60)
+    elseif age < 86400 then
+        return string.format("%.1f h ago", age / 3600)
+    end
+    return string.format("%.1f d ago", age / 86400)
 end
 
 X.PIN_PULSE_SECONDS = 1.2         -- one pulse of a friend's map pin: it grows and fades, then starts again
@@ -3272,6 +3316,7 @@ function X.getMapPin(w)
     pin.pulse:SetColorTexture(0.75, 0.35, 1, 1)
     pin.pulseClock = 0
     pin:SetScript("OnUpdate", function(self, elapsed)      -- only runs while the pin is shown
+        if self.offline then return end
         local t = (self.pulseClock + elapsed) % X.PIN_PULSE_SECONDS
         self.pulseClock = t
         local f = t / X.PIN_PULSE_SECONDS
@@ -3292,15 +3337,20 @@ function X.getMapPin(w)
         elseif self.percent then
             GameTooltip:AddDoubleLine("Health", self.percent .. "%", 0.7, 0.7, 0.7, 1, 1, 1)
         end
+        if w and w.offline then
+            GameTooltip:AddDoubleLine("Status", "Offline", 0.7, 0.7, 0.7, 0.75, 0.75, 0.75)
+        end
         if w and w.zone and w.zone ~= "" then
             GameTooltip:AddDoubleLine("Zone", w.zone, 0.7, 0.7, 0.7, 1, 1, 1)
         end
-        if w then
+        if w and not w.offline then
             GameTooltip:AddDoubleLine("Combat", w.combat and "In combat" or "Out of combat", 0.7, 0.7, 0.7, 1, 1, 1)
-            if w.position then
-                GameTooltip:AddDoubleLine("Position", string.format("%.1f%%, %.1f%%", w.position.x * 100, w.position.y * 100), 0.7, 0.7, 0.7, 1, 1, 1)
-                GameTooltip:AddDoubleLine("Updated", string.format("%.0f s ago", GetTime() - w.position.seen), 0.7, 0.7, 0.7, 1, 1, 1)
-            end
+        end
+        if w and w.position then
+            GameTooltip:AddDoubleLine(w.offline and "Last known position" or "Position",
+                string.format("%.1f%%, %.1f%%", w.position.x * 100, w.position.y * 100), 0.7, 0.7, 0.7, 1, 1, 1)
+            GameTooltip:AddDoubleLine(w.offline and "Last shared" or "Updated",
+                X.positionAgeText(w.position, w.offline), 0.7, 0.7, 0.7, 1, 1, 1)
         end
         GameTooltip:Show()
     end)
@@ -3315,6 +3365,7 @@ function X.releaseMapPin(key)
         pin:Hide()
         pin:ClearAllPoints()
         pin.displayName, pin.percent = nil, nil
+        pin.watcher, pin.offline = nil, nil
         pin.px, pin.py, pin.pcanvas, pin.labelFor = nil, nil, nil, nil
         pin.label:SetText("")
         X.mapPins[key] = nil
@@ -3323,7 +3374,7 @@ function X.releaseMapPin(key)
     end
 end
 
--- draws every friend who shares a fresh position on the world map, when it shows that friend's map
+-- draws fresh shared positions and saved last-known positions for offline friends on the world map
 -- the frame that holds the map picture, and the map id it shows (new style map first, old style map as a fallback)
 function X.mapCanvas()
     local map = WorldMapFrame
@@ -3343,6 +3394,54 @@ function X.shownMapID()
     return type(id) == "number" and id or nil
 end
 
+X.placeMapPin = function(w, position, mapID, canvas, width, height, ratio, container, used)
+    if not (position and position.mapID == mapID and width and width > 0) then
+        return
+    end
+    local map = WorldMapFrame
+    local pin = X.getMapPin(w)
+    pin.watcher = w
+    pin.offline = w.offline == true
+    pin:SetAlpha(pin.offline and 0.65 or 1)
+    if pin.offline then
+        pin.icon:SetVertexColor(0.65, 0.65, 0.65)
+        pin.pulse:Hide()
+    else
+        pin.icon:SetVertexColor(1, 1, 1)
+        pin.pulse:Show()
+    end
+    local px, py = position.x * width * ratio, -position.y * height * ratio
+    if pin.px ~= px or pin.py ~= py or pin.pcanvas ~= canvas then
+        pin:ClearAllPoints()
+        pin:SetPoint("CENTER", canvas, "TOPLEFT", px, py)
+        pin.px, pin.py, pin.pcanvas = px, py, canvas
+    end
+    local displayName = X.displayName(w.name)
+    pin.displayName = displayName
+    pin.percent = (w.max and w.max > 0 and w.cur) and math.floor((w.cur / w.max) * 100 + 0.5) or nil
+    if pin.labelFor ~= displayName then
+        pin.labelFor = displayName
+        pin.label:SetText(displayName:gsub("%-.*$", ""))
+    end
+    -- zoomed in and panned away: a pin outside the visible part of the picture is not drawn
+    local outside = false
+    local cx, cy = pin:GetCenter()
+    if cx and container and container ~= map and container.GetRect then
+        local l, b, cw, ch = container:GetRect()
+        if l then
+            local pe, ce = pin:GetEffectiveScale(), container:GetEffectiveScale()
+            local px, py = cx * pe, cy * pe
+            outside = px < l * ce or px > (l + cw) * ce or py < b * ce or py > (b + ch) * ce
+        end
+    end
+    if outside then
+        pin:Hide()
+    else
+        pin:Show()
+        used[w.key] = true
+    end
+end
+
 function X.updateMapPins()
     local map = WorldMapFrame
     local canvas = X.mapCanvas()
@@ -3357,40 +3456,21 @@ function X.updateMapPins()
         local ratio = (canvas:GetEffectiveScale() or 1) / (map:GetEffectiveScale() or 1)
         local container = canvas:GetParent()
         for _, w in ipairs(watchers) do
-            local position = X.freshPosition(w)
-            if position and position.mapID == mapID and width and width > 0 then
-                local pin = X.getMapPin(w)
-                pin.watcher = w                                     -- the hover list reads the live data
-                local px, py = position.x * width * ratio, -position.y * height * ratio
-                if pin.px ~= px or pin.py ~= py or pin.pcanvas ~= canvas then       -- move it only when it really moved
-                    pin:ClearAllPoints()
-                    pin:SetPoint("CENTER", canvas, "TOPLEFT", px, py)
-                    pin.px, pin.py, pin.pcanvas = px, py, canvas
+            X.placeMapPin(w, X.freshPosition(w), mapID, canvas, width, height, ratio, container, used)
+        end
+        local savedPositions = GTFriendsHealthMonitorCharDB.lastPositions or {}
+        for _, friend in ipairs(friendData().list) do
+            local active = byKey[friend.key]
+            local saved = savedPositions[friend.key]
+            if not friend.online and saved
+                and not (active and active.state ~= "offline" and X.freshPosition(active)) then
+                local offline = X.offlinePinWatchers[friend.key]
+                if not offline then
+                    offline = { key = friend.key }
+                    X.offlinePinWatchers[friend.key] = offline
                 end
-                local displayName = X.displayName(w.name)
-                pin.displayName = displayName
-                pin.percent = (w.max and w.max > 0 and w.cur) and math.floor((w.cur / w.max) * 100 + 0.5) or nil
-                if pin.labelFor ~= displayName then
-                    pin.labelFor = displayName
-                    pin.label:SetText(displayName:gsub("%-.*$", ""))
-                end
-                -- zoomed in and panned away: a pin outside the visible part of the picture is not drawn
-                local outside = false
-                local cx, cy = pin:GetCenter()
-                if cx and container and container ~= map and container.GetRect then
-                    local l, b, cw, ch = container:GetRect()
-                    if l then
-                        local pe, ce = pin:GetEffectiveScale(), container:GetEffectiveScale()
-                        local px, py = cx * pe, cy * pe
-                        outside = px < l * ce or px > (l + cw) * ce or py < b * ce or py > (b + ch) * ce
-                    end
-                end
-                if outside then
-                    pin:Hide()
-                else
-                    pin:Show()
-                    used[w.key] = true
-                end
+                offline.name, offline.offline, offline.position = friend.name, true, saved
+                X.placeMapPin(offline, saved, mapID, canvas, width, height, ratio, container, used)
             end
         end
     end
@@ -3468,8 +3548,12 @@ end
 -- open the world map on the friend's map (right click menu: "Show on map")
 function X.showOnMap(w)
     local position = X.freshPosition(w)
+    if not position and w.state == "offline" then
+        local saved = GTFriendsHealthMonitorCharDB.lastPositions
+        position = saved and saved[w.key]
+    end
     if not position then
-        printMessage(X.displayName(w.name) .. " is not sharing a map position. They must turn on /gth sharepos, allow you and be online.")
+        printMessage(X.displayName(w.name) .. " has no saved map position. They must turn on /gth sharepos while you are watching.")
         return
     end
     if not WorldMapFrame then
@@ -3929,7 +4013,7 @@ handleCommand = function(command, argument)
             return
         end
         printMessage("Friends on the world map are " .. (GTFriendsHealthMonitorCharDB.mapPins ~= false and "ON" or "off")
-            .. ". Only friends who share their position are shown.")
+            .. ". Offline pins show only a friend's last position shared while you were watching.")
     elseif command == "repeat" then
         handleRepeat(argument)
     elseif command == "test" then
@@ -4388,13 +4472,14 @@ local function handleAddonMessage(sender, message)
             end
         end
     elseif message == "L:0" then
+        X.clearLastPosition(senderKey)
         local w = byKey[senderKey]
         if w then
             w.legacy = false
             w.position = nil
             X.refreshTipFor(w)
-            X.updateMapPins()
         end
+        X.updateMapPins()
     elseif message:sub(1, 2) == "E:" then
         local w = byKey[senderKey]
         if not w then
@@ -4425,6 +4510,7 @@ local function handleAddonMessage(sender, message)
             local mapID, x, y = tonumber(mapText), tonumber(xText), tonumber(yText)
             if mapID and mapID > 0 and mapID <= 100000 and x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 then
                 w.position = { mapID = math.floor(mapID), x = x, y = y, seen = now }
+                X.saveLastPosition(w)
                 X.refreshTipFor(w)
                 X.updateMapPins()
             end
@@ -4459,6 +4545,7 @@ local function handleAddonMessage(sender, message)
     else
         local w = byKey[senderKey]
         if message == "R" then
+            X.clearLastPosition(senderKey)
             if w or friendState[senderKey] then
                 revoked[senderKey] = true
                 if friendState[senderKey] then
@@ -4469,6 +4556,7 @@ local function handleAddonMessage(sender, message)
                     removeWatch(w, true)
                 end
             end
+            X.updateMapPins()
             return
         end
         if not w then
@@ -4801,6 +4889,23 @@ frame:SetScript("OnEvent", function(_, event, ...)
         local db = GTFriendsHealthMonitorCharDB
         local function finite(value)
             return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+        end
+        if type(db.lastPositions) ~= "table" then
+            db.lastPositions = {}
+        else
+            for key, position in pairs(db.lastPositions) do
+                local mapID = type(position) == "table" and position.mapID
+                local x = type(position) == "table" and position.x
+                local y = type(position) == "table" and position.y
+                local savedAt = type(position) == "table" and position.savedAt
+                if type(key) ~= "string" or key == "" or type(position) ~= "table"
+                    or not finite(mapID) or mapID < 1 or mapID > 100000 or mapID ~= math.floor(mapID)
+                    or not finite(x) or x < 0 or x > 1
+                    or not finite(y) or y < 0 or y > 1
+                    or not finite(savedAt) or savedAt <= 0 then
+                    db.lastPositions[key] = nil
+                end
+            end
         end
         for _, d in ipairs({                                       -- key, default, min, max, step
             { "alert", DEFAULT_ALERT, 0, 100, 1 },                   -- low health alert (percent)

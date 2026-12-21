@@ -74,32 +74,34 @@ end
 ---------------------------------------------------------------------------
 -- A node is ready when it has no timer running (a spawn spot) or its timer has run out. Each ready node gets a
 -- donut on the minimap: a ring that grows out from the node and fades, tinted with the node's picked colour.
--- The donut shows while the HUD is on and the "Pulse ready nodes" option is on. Inside ring 1 it shows only when
--- the game is tracking the node's kind, so the tracked yellow blips pulse and the rest stay still.
+-- Ready-node markers stay visible throughout the HUD, including inside ring 1. With pulses off, they keep a static ring.
 --
 -- Cost: one texture per ready-able node, no allocation while it runs, and no work at all when no node is ready
 -- (the driver stops). Rules are re-checked every RECHECK seconds, the donuts are redrawn DRAW_RATE times a second,
 -- and a texture is only shown, hidden or recoloured when its state changes.
 local DONUT_TEXTURE = "Interface\\AddOns\\GatherTimes\\Media\\donut.tga"
-local DONUT_MIN = 10         -- diameter in px when the donut starts, around the node
-local DONUT_MAX = 24         -- diameter when it fades out
+local DONUT_MIN = 8          -- diameter in px when the donut starts, around the node
+local DONUT_MAX = 16         -- diameter when it fades out
 local DONUT_ALPHA = 0.9      -- brightest point
+local STATIC_DOT_SIZE = 8
+local STATIC_DOT_ALPHA = 0.9
 local PULSE_PERIOD = 1.6     -- seconds for one full donut
 local DRAW_RATE = 20         -- donut redraws per second
-local RECHECK = 0.3          -- seconds between rule checks (ring distance, tracking, colour)
+local RECHECK = 0.3          -- seconds between rule checks (HUD visibility and colour)
 local PHASE_STEP = 0.618034  -- golden-ratio step: each new node starts at a different point of the cycle
 
 local dotOwners = {}        -- [frame] = rec { node, key, kind, phase, show, vis, r, g, b }
 local ownerCount = 0
 local driverOn = false
 local wantedNow = false     -- HUD on and option on, as of the last check
+local activeNow = false
+local markersNow = false
+local allItemsNow = false
 local pulseDebug = false
 local pulseClock = 0
 local drawAcc = 0
 local recheckIn = 0
 local phaseCount = 0
-local trackedNow = {}       -- reused every check
-
 local driver = CreateFrame("Frame")
 
 -- HBD positions the pin frame at the map coordinate; overlays must use this same center, not
@@ -175,10 +177,21 @@ function HUD.RefreshPulseDebug()
     UpdateDebugMarkers()
 end
 
--- True while donuts should be drawn: HUD on and the option on
+-- True while ready-node circles should be shown: HUD on and their visibility option on
+function HUD.NodeDotsVisible()
+    local db = HUD.db
+    return (db and db.nodeDotShow ~= false and HUD.IsActive()) and true or false
+end
+
+function HUD.NodeDotsShowAll()
+    local db = HUD.db
+    return (db and db.nodeDotShow ~= false and db.nodeDotsAll) and true or false
+end
+
+-- True while donuts should animate: HUD on and the pulse option on
 function HUD.NodeDotsWanted()
     local db = HUD.db
-    return (db and db.nodeDots and HUD.IsActive()) and true or false
+    return (db and db.nodeDots and HUD.NodeDotsVisible()) and true or false
 end
 
 -- Radius of ring 1 in yards, or nil when the ring is off. Pixel rings are converted with the map's current
@@ -194,15 +207,6 @@ function HUD.RingRadiusYards()
     local half = HUD.EffectiveSize(db) / 2
     if not half or half <= 0 then return nil end
     return px / half * HUD.MapRadiusYards()
-end
-
--- Should this node's donut show? Outside ring 1 always. Inside the ring only when the game is tracking its kind
--- (tracked herbs / ore are the ones with yellow blips there). Unknown distance or no ring: shown.
-local function ShouldShow(rec, ringYd, tracked)
-    if not ringYd or not rec.node then return true end
-    local d = GT.GetDistance(rec.node)
-    if not d or d > ringYd then return true end
-    return tracked[rec.kind] == true
 end
 
 -- Tints the donut with the node's colour (picked for that item in the settings). Sets it only when it changes.
@@ -224,19 +228,47 @@ local function Hide(frame, rec)
     end
 end
 
+local function ShowStatic(frame, rec)
+    if not rec.static then
+        frame.ring:SetSize(STATIC_DOT_SIZE, STATIC_DOT_SIZE)
+        frame.ring:SetAlpha(STATIC_DOT_ALPHA)
+        rec.static = true
+    end
+    if not rec.vis then
+        frame.ring:Show()
+        rec.vis = true
+    end
+end
+
 -- Rule check: HUD on/off, ring distance, tracking, and colour. Runs every RECHECK seconds.
 local function Recheck()
+    activeNow = HUD.IsActive()
+    markersNow = HUD.NodeDotsVisible()
+    local showAll = HUD.NodeDotsShowAll()
+    allItemsNow = showAll
     wantedNow = HUD.NodeDotsWanted()
-    if not wantedNow then
+    if not activeNow or not markersNow then
         for frame, rec in pairs(dotOwners) do Hide(frame, rec) end
         return
     end
-    local ringYd = HUD.RingRadiusYards()
-    local tracked = HUD.TrackedKinds(trackedNow)
     for frame, rec in pairs(dotOwners) do
-        rec.show = ShouldShow(rec, ringYd, tracked)
+        if rec.key then
+            if showAll then
+                rec.show = not GT.IsEnabled or GT.IsEnabled(rec.key)
+            else
+                rec.show = not GT.IsShown or GT.IsShown(rec.key)
+            end
+        else
+            rec.show = true
+        end
         ApplyColour(frame, rec)     -- picks in the settings show up within RECHECK seconds
-        if not rec.show then Hide(frame, rec) end
+        if not rec.show then
+            Hide(frame, rec)
+        elseif not wantedNow then
+            ShowStatic(frame, rec)
+        else
+            rec.static = false
+        end
     end
 end
 
@@ -248,6 +280,7 @@ local function Draw()
             local p = (clock + rec.phase) % 1         -- 0 = just started, 1 = end of the cycle
             local size = DONUT_MIN + (DONUT_MAX - DONUT_MIN) * p
             local ring = frame.ring
+            rec.static = false
             ring:SetSize(size, size)
             ring:SetAlpha(DONUT_ALPHA * (1 - p))
             if not rec.vis then
@@ -259,7 +292,9 @@ local function Draw()
 end
 
 local function Driver(_, elapsed)
-    if HUD.NodeDotsWanted() ~= wantedNow then Recheck() end   -- HUD or option switched: react at once
+    if HUD.NodeDotsWanted() ~= wantedNow or HUD.NodeDotsVisible() ~= markersNow
+        or HUD.NodeDotsShowAll() ~= allItemsNow
+        or HUD.IsActive() ~= activeNow then Recheck() end
     recheckIn = recheckIn - elapsed
     if recheckIn <= 0 then
         recheckIn = RECHECK
@@ -285,6 +320,9 @@ local function StopDriver()
     if not driverOn then return end
     driverOn = false
     wantedNow = false
+    activeNow = false
+    markersNow = false
+    allItemsNow = false
     driver:SetScript("OnUpdate", nil)
 end
 
@@ -301,9 +339,8 @@ function HUD.NodeDotSet(frame, on, node, key)
             dotOwners[frame] = rec
             ownerCount = ownerCount + 1
         end
-        rec.node, rec.key = node, key
-        rec.kind = key and GT.nodes[key] and GT.nodes[key].kind
-        rec.show = ShouldShow(rec, HUD.RingRadiusYards(), HUD.TrackedKinds(trackedNow))
+        rec.key = key
+        rec.show = true
         ApplyColour(frame, rec)
         UpdateDebugMarker(frame)
         StartDriver()

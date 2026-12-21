@@ -61,6 +61,7 @@ Reg("ZONE_CHANGED")
 Reg("ZONE_CHANGED_INDOORS")
 Reg("ZONE_CHANGED_NEW_AREA")
 Reg("PLAYER_TARGET_CHANGED")
+Reg("PLAYER_SOFT_INTERACT_CHANGED")
 Reg("PLAYER_FOCUS_CHANGED")
 Reg("GROUP_ROSTER_UPDATE")
 Reg("NAME_PLATE_UNIT_ADDED")
@@ -169,6 +170,10 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
 
     if event == "PLAYER_ENTERING_WORLD" then
         HUDEvent(event, msg, msg2)                -- msg = isInitialLogin, msg2 = isReloadingUi
+        Guard("soft-target direction", function()
+            if GT.RestoreSoftTargetArc then GT.RestoreSoftTargetArc() end  -- undo a leftover change from a crash
+            return GT.ApplySoftTargetArc()
+        end)
         pcall(GT.WarnMissingLibs)                 -- once per session: HereBeDragons missing -> distances / pins are off
         if GT.Gfx then pcall(GT.Gfx.Reapply) end  -- saved graphics / screen effect / weather / camera zoom choices
         local rok, changed = pcall(GT.RecheckRealm)   -- the Hardcore flag may only be known now, see Config.lua
@@ -219,6 +224,9 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
         -- (unit, target, castGUID, spellID): the spell id is the 2nd of the remaining arguments
         pcall(GT.NoteGatherCast, (select(2, ...)))
 
+    elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+        Guard("soft-interact notification", GT.NoteSoftInteractChanged)
+
     elseif event == "LOOT_CLOSED" then
         pcall(GT.NoteLootClosed)
 
@@ -260,6 +268,7 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
 
     elseif event == "PLAYER_LOGOUT" then
         HUDEvent(event)
+        Guard("soft-target direction restore", GT.RestoreSoftTargetArc)
         if GT.ResetLootContext then pcall(GT.ResetLootContext) end
         if GT.SaveSession then pcall(GT.SaveSession) end
         for _, key in ipairs(order) do

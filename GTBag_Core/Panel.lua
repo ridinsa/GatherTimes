@@ -71,7 +71,6 @@ local function Build()
         ns.HideAllButtons()
         wipe(P.shown)
         if P.menu then P.menu:Hide() end
-        if P.HideContainers then P.HideContainers() end
         P.dragSource = nil
         if P.dragGhost then P.dragGhost:SetScript("OnUpdate", nil); P.dragGhost:Hide() end
         ns.view.char, ns.view.tab = nil, "bags"          -- the next B shows your own bags again
@@ -234,16 +233,9 @@ local function Build()
 
     -- One menu for everything that used to sit in the Del / Slots / Badges button row
     local function OptMenu()
-        local tab = ns.view.tab
         local E = {}
         local col = 1                       -- left column: Show; right column: Badges + Window
         local function Add(e) e.col = col; E[#E + 1] = e end
-
-        if tab == "bags" or tab == "bank" then
-            local shown, total = P.ContainerCounts(tab)
-            Add({ text = string.format("Containers (%d/%d shown)...", shown, total), enabled = total > 0,
-                func = function() P.ShowContainers() end })
-        end
 
         Add({ text = "Tab row", checked = ns.Opt("toolbar"),
             func = function() ns.SetOpt("toolbar", not ns.Opt("toolbar")); P.Layout() end })
@@ -267,7 +259,7 @@ local function Build()
     end)
     P.frame.sortIconBtn = sortIconBtn
 
-    -- Opt (gear icon): left click opens the menu (bags, containers, badge toggles, window); right click opens the settings window
+    -- Opt (gear icon): left click opens the menu (bags, badge toggles, window); right click opens the settings window
     local toolbarBtn = P.IconButton(P.frame, "Interface\\Icons\\Trade_Engineering", { 0.08, 0.92, 0.08, 0.92 })
     toolbarBtn:SetPoint("RIGHT", close, "LEFT", -6, 0)               -- first row, right side: pin  eye  gear  X
     toolbarBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -282,14 +274,71 @@ local function Build()
     toolbarBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText("Options")
-        GameTooltip:AddLine("Equipped bags, containers, badge toggles, tab row", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Equipped bags, badge toggles, tab row", 0.8, 0.8, 0.8)
         GameTooltip:AddLine("Right-click: settings", 0.7, 0.7, 0.7)
         GameTooltip:AddLine("Ctrl + mouse wheel over the window: width", 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
     toolbarBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
     P.frame.toolbarBtn = toolbarBtn
-    hideBtn:ClearAllPoints(); hideBtn:SetPoint("RIGHT", toolbarBtn, "LEFT", -6, 0)
+
+    -- Boxes: shortcut to auto-open boxes.  Click turns it on or off (the Boxes tab setting); right-click opens the
+    -- Boxes tab.  Lit while it is on.  Left of the gear, next to the Containers button.
+    local boxBtn = P.IconButton(P.frame, "Interface\\Icons\\INV_Box_01", { 0.08, 0.92, 0.08, 0.92 })
+    boxBtn:SetPoint("RIGHT", toolbarBtn, "LEFT", -6, 0)
+    boxBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    boxBtn:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then                 -- right click: open the Boxes tab; again: close the settings
+            local settings = _G.GTBagSettingsFrame
+            if settings and settings:IsShown() then settings:Hide()
+            elseif ns.ShowSettings then ns.ShowSettings("boxes") end
+            return
+        end
+        if GTBagOpenBox then GTBagOpenBox.Set("enabled", not GTBagOpenBox.Get("enabled")) end
+        P.UpdateBoxButton()
+    end)
+    boxBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Open boxes")
+        local on = GTBagOpenBox and GTBagOpenBox.Get("enabled")
+        GameTooltip:AddLine(on and "On: clams and lockboxes in your bags are opened." or "Off: boxes are not opened.", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Click: turn on or off", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Right-click: open or close Boxes settings", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    boxBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    P.boxBtn = boxBtn
+
+    -- Containers: its own header button, left of the Boxes button (not in the Opt menu).  A click shows or hides the row of
+    -- container icons above the items, one per bag / bank container.  It is the same setting as
+    -- Settings > "Container icons above the items", so the two always agree.
+    local containerBtn = P.IconButton(P.frame, "Interface\\Buttons\\Button-Backpack-Up", { 0.07, 0.93, 0.07, 0.93 })
+    containerBtn:SetPoint("RIGHT", boxBtn, "LEFT", -6, 0)
+    containerBtn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    containerBtn:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then                    -- right click: show every container of this tab again
+            local tab = ns.view.tab
+            if tab == "bags" or tab == "bank" then P.ShowAllContainers(tab); P.Layout() end
+            return
+        end
+        ns.SetOpt("bagBar", not ns.Opt("bagBar"))
+        if ns.Relayout then ns.Relayout() else P.Layout() end
+    end)
+    containerBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText("Containers")
+        local shown, total = P.ContainerCounts(ns.view.tab)
+        if total > 0 then
+            GameTooltip:AddLine(string.format("%d of %d shown", shown, total), 0.8, 0.8, 0.8)
+        end
+        GameTooltip:AddLine(ns.Opt("bagBar") and "Shown above the items. Click to hide the row."
+            or "Click to show every bag above the items.", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Right-click: show every hidden container", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+    end)
+    containerBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    P.containerBtn = containerBtn
+    hideBtn:ClearAllPoints(); hideBtn:SetPoint("RIGHT", containerBtn, "LEFT", -6, 0)
 
     P.search = CreateFrame("EditBox", nil, P.frame, "InputBoxTemplate")
     P.search:SetHeight(20)
@@ -399,6 +448,11 @@ local function Build()
     P.frame.freeBar.fill:SetPoint("TOPLEFT")
     P.frame.freeBar.fill:SetPoint("BOTTOMLEFT")
     P.frame.freeBar.fill:SetWidth(1)
+    P.frame.freeHit = CreateFrame("Frame", nil, P.frame)      -- hover the free-slot text: room on other characters
+    P.frame.freeHit:SetAllPoints(P.frame.free)
+    P.frame.freeHit:EnableMouse(true)
+    P.frame.freeHit:SetScript("OnEnter", function(self) P.ShowRoomTooltip(self) end)
+    P.frame.freeHit:SetScript("OnLeave", function() if ns.HideSmallTip then ns.HideSmallTip() end end)
     P.frame.ammo = P.frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     P.frame.ammo:SetPoint("BOTTOM", P.frame, "BOTTOM", 0, 8)    -- total arrows / bullets of hidden ammo bags
     P.frame.footerRule = P.frame:CreateTexture(nil, "ARTWORK")

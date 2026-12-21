@@ -193,7 +193,18 @@ GT.panelBuilders.Nav = function(panel, content)
             pcall(GT.SyncSpawnPins)
         end,
         "Show each item's icon in its map pin label.")
-    Button(markers, "Refresh pins", 120, 0, -162, function()
+    Check(markers, -158, "Show soft-target alerts",
+        function() return cfg().softTargetNotice end,
+        function(v)
+            cfg().softTargetNotice = v
+            if GT.RefreshSoftTargetNotice then GT.RefreshSoftTargetNotice() end
+        end,
+        "Show an on-screen item notification when a herb or ore becomes the soft-interact target.")
+    Check(markers, -180, "Pulse soft-target alerts",
+        function() return cfg().softTargetPulse ~= false end,
+        function(v) cfg().softTargetPulse = v end,
+        "Animate the soft-target alert's border and halo. Turn this off for a steady outline.")
+    Button(markers, "Refresh pins", 120, 0, -206, function()
         pcall(GT.SyncSpawnPins)
         GT.cprint(GT.TR("Map / minimap pins refreshed."))
     end, "Redraw the GatherTimes spawn pins on the map and minimap.")
@@ -201,11 +212,18 @@ GT.panelBuilders.Nav = function(panel, content)
     local offsetSlider = GT:CreateSlider(markers, 288, "Node offset while gathering: %s", 0, 8, 1,
         function() return cfg().nodeOffsetYd end, function(v) cfg().nodeOffsetYd = v end,
         function(v) return v == 0 and GT.TR("off") or GT.TRF("%d yd", v) end)
-    offsetSlider:SetPoint("TOPLEFT", 0, -190)
+    offsetSlider:SetPoint("TOPLEFT", 0, -234)
     GT.uiRefresh[#GT.uiRefresh + 1] = function() offsetSlider:Refresh() end
     AddTip(offsetSlider.slider, "Node offset while gathering",
         "Adjust the recorded node position by this distance while gathering. Zero disables the offset.")
-    Note(markers, -234, "Pins mark remembered spots. The G number matches the Timers list.")
+    Note(markers, -278, "Pins mark remembered spots. The G number matches the Timers list.")
+    Check(markers, -302, "Move soft-target indicator",
+        function() return GT.IsSoftIndicatorUnlocked and GT.IsSoftIndicatorUnlocked() end,
+        function(v) if GT.SetSoftIndicatorUnlocked then GT.SetSoftIndicatorUnlocked(v) end end,
+        "Unlock the centre-screen soft-target notice to drag it and resize it with the mouse wheel. Lock it again when placed.")
+    Button(markers, "Reset position", 120, 0, -326, function()
+        if GT.ResetSoftIndicatorPosition then GT.ResetSoftIndicatorPosition() end
+    end, "Put the soft-target notice back in the centre of the screen at normal size.")
 
     ----------------------------------------------------------------- Arrow
     Check(arrow, -4,  "Use TomTom integration", function() return cfg().tomtom end,

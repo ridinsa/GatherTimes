@@ -52,6 +52,9 @@ SlashCmdList["GATHERTIMES"] = function(msg)
     elseif arg == "gfx" then
         -- /gt gfx : list the graphics settings the quality slider uses and their values (Core\\Graphics.lua)
         if GT.Gfx then GT.Gfx.Report() end
+    elseif arg == "softmove" then
+        -- /gt softmove : unlock the soft-target centre indicator to drag it and resize it with the mouse wheel
+        if GT.ToggleSoftIndicatorUnlocked then GT.ToggleSoftIndicatorUnlocked() end
     elseif arg == "debug" then
         GT.debugLoot = not GT.debugLoot
         GT.cprint(GT.TR(GT.debugLoot and "Loot debug ON" or "Loot debug OFF"))

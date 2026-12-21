@@ -83,6 +83,9 @@ local function InitCfg()
     if type(c.learn) ~= "table" then c.learn = {} end
     if type(c.learnZone) ~= "table" then c.learnZone = {} end       -- learnZone[key][mapID] = { samples }
     if c.learnMode ~= "zone" then c.learnMode = "item" end          -- "item" (default) | "zone"
+    if c.softTargetArcOriginal ~= "0" and c.softTargetArcOriginal ~= "1" and c.softTargetArcOriginal ~= "2" then
+        c.softTargetArcOriginal = nil
+    end
     if c.autoLearn == nil then c.autoLearn = false end
     if c.detectEmpty == nil then c.detectEmpty = true end
     local legacyItemTags = c.itemTags ~= false
@@ -100,6 +103,8 @@ local function InitCfg()
     if not GT.IsValidLang(c.lang) then c.lang = "enUS" end        -- interface language (Locales\)
     c.chimeRange = tonumber(c.chimeRange) or 35
     if c.msgDetect == nil then c.msgDetect = true end
+    if c.softTargetNotice == nil then c.softTargetNotice = true end
+    if type(c.softTargetPulse) ~= "boolean" then c.softTargetPulse = true end
     if c.leaveAlert == nil then c.leaveAlert = true end
     c.leaveEarly = GT.Clamp(c.leaveEarly, 0, 300, 10)      -- seconds
     if c.menuMap == nil then c.menuMap = true end

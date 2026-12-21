@@ -174,12 +174,33 @@ function P.UpdateChrome()
         P.frame.gtViewingOther = not mine
         ns.UI.ApplyFrameTheme(P.frame)
     end
-    if P.RefreshContainers then P.RefreshContainers() end    -- the containers popup follows the tab and character
 end
 
 -- ---------------------------------------------------------------------------------------------- footer
 -- tooltip on the money: the value of every item in the window (every tab and character), split by category.
 -- Price per item = ns.UnitValue: the GatherTimes auction scan when it is installed and higher than the vendor price.
+-- the Boxes shortcut looks on while auto-open is on (dimmed when off)
+function P.UpdateBoxButton()
+    local b = P.boxBtn
+    if not (b and b.icon) then return end
+    local on = GTBagOpenBox and GTBagOpenBox.Get("enabled") and true or false
+    b.icon:SetDesaturated(not on)
+    b.icon:SetVertexColor(1, 1, 1, on and 1 or 0.5)
+end
+
+-- hover the free-slot text: every other character that has free general bag slots (from saved data)
+function P.ShowRoomTooltip(anchor)
+    local list = ns.BagRoom()
+    local lines = {}
+    for i, e in ipairs(list) do
+        if i > 8 then break end
+        lines[#lines + 1] = { string.format("%s: %d of %d free (%s)", ns.CharLabel(e.key), e.free, e.total, ns.Ago(e.t)),
+            0.85, 0.85, 0.85 }
+    end
+    if #lines == 0 then lines[1] = { "No other character has free bag slots saved.", 0.6, 0.6, 0.6 } end
+    ns.ShowSmallTip(anchor, "Room on other characters", lines)
+end
+
 function P.ShowValueTooltip(anchor)
     local src = ns.Source()
     local totals, order, grand, stacks = {}, {}, 0, 0
@@ -300,18 +321,22 @@ function P.UpdateFooter()
         -- low ammo: also shown (in red) when the bag is not hidden, using what you carry in total
         local limit = ns.Opt("warnAmmo") or 0
         local total = (src.self and ns.AmmoCounts) and ns.AmmoCounts() or nil
+        -- one entry: the icon, then the count in a soft gold (red when low), so it reads as a stat, not as text
+        local function Entry(icon, n, low)
+            local col = low and "|cffff5a5a" or "|cffffe08a"
+            return "|TInterface\\Icons\\" .. icon .. ":16:16:0:-2|t " .. col .. n .. "|r"
+        end
         local function Part(icon, shownN, totalN)
             local n = hiddenAmmo and shownN or totalN
             if not n then return "" end
             local low = limit > 0 and totalN and totalN > 0 and totalN <= limit
             if not (hiddenAmmo and shownN > 0) and not low then return "" end
-            local col = low and "|cffff4040" or "|cffffffff"
-            return "|TInterface\\Icons\\" .. icon .. ":14:14|t " .. col .. n .. "|r"
+            return Entry(icon, n, low)
         end
         local a = Part("INV_Ammo_Arrow_02", arrows, total and total.arrows)
         local b = Part("INV_Ammo_Bullet_01", bullets, total and total.bullets)
-        if hiddenAmmo and a == "" and b == "" then a = "|TInterface\\Icons\\INV_Ammo_Arrow_02:14:14|t 0" end
-        ammoText = a .. ((a ~= "" and b ~= "") and "   " or "") .. b
+        if hiddenAmmo and a == "" and b == "" then a = Entry("INV_Ammo_Arrow_02", 0, false) end
+        ammoText = a .. ((a ~= "" and b ~= "") and "      " or "") .. b
     end
     P.frame.ammo:SetText(ammoText)
 end
@@ -392,9 +417,9 @@ end
 function ns.RefreshPrivacyTag() if P.frame then P.UpdateFooter() end end
 
 -- ---------------------------------------------------------------------------------------------- container icon bar
--- One small icon per container (backpack, bags, reagent bag, keyring; on the Bank tab the bank containers) in a row at
--- the bottom of the window, just above the footer line.  A yellow border means the container is shown; a grey, faded
--- icon means it is hidden.  A click hides or shows it: the same setting as Opt > Containers (P.SetContainerHidden).
+-- One small icon per container (backpack, bags, reagent bag, keyring; on the Bank tab the bank containers) in a row
+-- just above the items, under the tab row.  A yellow border means the container is shown; a grey, faded
+-- icon means it is hidden.  A click hides or shows it: the same setting as P.SetContainerHidden.
 local BAR_BTN, BAR_GAP, BAR_PAD = 22, 3, 4
 local BAR_ON, BAR_OFF = { 1, 0.82, 0 }, { 0.33, 0.33, 0.33 }
 P.bagBarButtons = P.bagBarButtons or {}
@@ -418,6 +443,19 @@ local function BarTexture(tab, id, live)
     return "Interface\\Icons\\INV_Misc_Bag_08"
 end
 
+-- Hovering a container icon highlights every slot of that container.  P.hoverBag is the container id under the
+-- mouse; each shown item button of that container gets the standard highlight (LockHighlight).  A redraw calls
+-- P.ApplyBagHover again, so the highlight follows the new buttons.
+P.hoverBag = nil
+function P.ApplyBagHover()
+    for _, e in ipairs(P.shown or {}) do
+        local b = e.button
+        if b then
+            if P.hoverBag ~= nil and e.bag == P.hoverBag then b:LockHighlight() else b:UnlockHighlight() end
+        end
+    end
+end
+
 local function BuildBarButton(i)
     local b = CreateFrame("Button", nil, P.frame)
     b:SetSize(BAR_BTN, BAR_BTN)
@@ -431,7 +469,6 @@ local function BuildBarButton(i)
     b:SetScript("OnClick", function(self)
         if not self.gtTab then return end
         P.SetContainerHidden(self.gtTab, self.gtId, self.gtVisible)     -- shown now -> hide it, hidden now -> show it
-        if P.RefreshContainers then P.RefreshContainers() end            -- keeps the Containers window in step
         P.Layout()
     end)
     b:SetScript("OnEnter", function(self)
@@ -450,24 +487,34 @@ local function BuildBarButton(i)
         GameTooltip:AddLine(self.gtVisible and "Click to hide this container" or "Hidden - click to show it", 0.55, 0.55, 0.55)
         GameTooltip:Show()
     end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+        P.hoverBag = nil
+        P.ApplyBagHover()
+    end)
+    b:HookScript("OnEnter", function(self)
+        if not self.gtTab then return end
+        P.hoverBag = self.gtId
+        P.ApplyBagHover()
+    end)
     P.bagBarButtons[i] = b
     return b
 end
 
--- Places the bar for the containers of `src` inside a window `innerW` wide and returns its height (0 = no bar).
-function P.UpdateBagBar(src, innerW)
+-- Places the bar for the containers of `src` inside a window `innerW` wide, starting at height `topY` below the top
+-- edge, and returns its height (0 = no bar).  The items are drawn below it.
+function P.UpdateBagBar(src, innerW, topY)
     local tab = ns.view.tab
     local list = (src and (tab == "bags" or tab == "bank") and not src.items and ns.Opt("bagBar")) and src.containers or nil
     local buttons = P.bagBarButtons
     if not list or #list == 0 then
         for _, b in ipairs(buttons) do b:Hide(); b.gtTab = nil end
+        P.hoverBag = nil            -- the bar is gone (another tab, or turned off): nothing stays highlighted
         P.barH = 0
         return 0
     end
     local perRow = math.max(1, math.floor((innerW + BAR_GAP) / (BAR_BTN + BAR_GAP)))
     local rows = math.ceil(#list / perRow)
-    local base = P.FOOT_H - 4 + BAR_PAD            -- just above the footer line
     for i, c in ipairs(list) do
         local b = buttons[i] or BuildBarButton(i)
         local visible = not P.IsContainerHidden(tab, c.id)
@@ -482,8 +529,8 @@ function P.UpdateBagBar(src, innerW)
         if visible then b.icon:SetVertexColor(1, 1, 1, 1) else b.icon:SetVertexColor(0.5, 0.5, 0.5, 0.75) end
         local r, col0 = math.floor((i - 1) / perRow), (i - 1) % perRow
         b:ClearAllPoints()
-        b:SetPoint("BOTTOMLEFT", P.frame, "BOTTOMLEFT", P.PAD + col0 * (BAR_BTN + BAR_GAP),
-            base + (rows - 1 - r) * (BAR_BTN + BAR_GAP))
+        b:SetPoint("TOPLEFT", P.frame, "TOPLEFT", P.PAD + col0 * (BAR_BTN + BAR_GAP),
+            -(topY + BAR_PAD + r * (BAR_BTN + BAR_GAP)))
         b:Show()
     end
     for i = #list + 1, #buttons do buttons[i]:Hide(); buttons[i].gtTab = nil end

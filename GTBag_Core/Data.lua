@@ -200,6 +200,59 @@ end
 
 function ns.Rec(key) return DB().chars[key or ns.ViewKey()] end
 
+-- ---------------------------------------------------------------------------------------------- room on alts
+-- Free general bag slots of every OTHER character, read from the saved snapshots, so no login is needed.  A bag counts
+-- as room for loot when it is a plain bag: not a quiver or ammo pouch, not the reagent bag, not the keyring and not a
+-- profession bag.  A snapshot from before the family was recorded counts its bags as general.
+local function IsGeneralSnapshotBag(bag, c)
+    if type(c) ~= "table" or type(bag) ~= "number" then return false end
+    if ns.IsKeyring(bag) or bag == ns.REAGENT_BAG_ID or c.isQuiverBag then return false end
+    return (tonumber(c.family) or 0) == 0
+end
+
+-- { key, free, total, t } for each other character with free general slots, most free first
+function ns.BagRoom()
+    local me, out = ns.MyKey(), {}
+    for key, rec in pairs(DB().chars) do
+        if key ~= me and type(rec) == "table" and type(rec.bags) == "table" then
+            local free, total = 0, 0
+            for bag, c in pairs(rec.bags) do
+                if IsGeneralSnapshotBag(bag, c) and type(c.n) == "number" then
+                    total = total + c.n
+                    for slot = 1, c.n do
+                        if c[slot] == nil then free = free + 1 end
+                    end
+                end
+            end
+            if total > 0 and free > 0 then out[#out + 1] = { key = key, free = free, total = total, t = rec.bagsT } end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.free ~= b.free then return a.free > b.free end
+        return a.key < b.key
+    end)
+    return out
+end
+
+-- chat text naming up to two other characters with room, or "" when none has room
+function ns.RoomHint()
+    local list = ns.BagRoom()
+    if #list == 0 then return "" end
+    local parts = {}
+    for i = 1, math.min(2, #list) do
+        parts[#parts + 1] = string.format("%s (%d free)", ns.CharLabel(list[i].key), list[i].free)
+    end
+    return " Room on other characters: " .. table.concat(parts, ", ") .. "."
+end
+
+-- a character name for display: the nickname if there is one, scrambled in privacy mode
+function ns.CharLabel(key)
+    local nick = ns.GetNick(key)
+    local name = nick or tostring(key):match("^(.-)%-") or tostring(key)
+    if ns.Privacy() then return ns.Scramble(name) end
+    return name
+end
+
 -- optional nickname shown in the character selector; empty by default.  It lives beside the saved snapshots and is
 -- display-only: it never touches bags, bank, mail or guild bank, so dataVersion (tooltip counts) is left alone.
 local NICK_MAX = 24
@@ -314,7 +367,11 @@ local function ReadContainers(ids, inventoryBags, old)
             if type(c) ~= "table" then c = {}; out[bag] = c end
             local oldN = type(c.n) == "number" and c.n or 0
             c.n = n
-            if inventoryBags then c.isQuiverBag = ns.IsQuiverBag(bag) end
+            if inventoryBags then
+                c.isQuiverBag = ns.IsQuiverBag(bag)
+                local okF, _, family = pcall(ns.GetNumFree, bag)     -- 0 = general bag; profession, quiver... bags differ
+                c.family = okF and tonumber(family) or nil
+            end
             for slot = 1, n do
                 local info = ns.ItemInfo(bag, slot, scanInfo)
                 if info then c[slot] = PackInto(c[slot], info) else c[slot] = nil end

@@ -64,6 +64,40 @@ local function Check(col, label, get, set, tip)
     col.y = col.y - ROW
 end
 
+-- text: get() -> string, set(string).  The text is saved when Enter is pressed or the box loses focus; Escape undoes it.
+local function TextField(col, label, get, set, tip)
+    local text = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    text:SetPoint("TOPLEFT", host, "TOPLEFT", col.x, col.y)
+    text:SetWidth(COLW)
+    text:SetJustifyH("LEFT")
+    text:SetText(label)
+    col.y = col.y - 18
+    local box = CreateFrame("EditBox", nil, host, "InputBoxTemplate")
+    box:SetSize(COLW - 8, 20)
+    box:SetPoint("TOPLEFT", host, "TOPLEFT", col.x + 4, col.y)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(400)
+    box:SetScript("OnEnterPressed", function(self) set(self:GetText() or ""); Changed(); self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self) self:SetText(get() or ""); self:ClearFocus() end)
+    box:SetScript("OnEditFocusLost", function(self) set(self:GetText() or ""); Changed() end)
+    Tip(box, label, tip)
+    controls[#controls + 1] = { Refresh = function()
+        if not box:HasFocus() then box:SetText(get() or "") end
+    end }
+    col.y = col.y - ROW - 6
+end
+
+-- a line of text that is re-read from get() each time the window is shown or a control changes
+local function InfoLine(col, get)
+    local t = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    t:SetPoint("TOPLEFT", host, "TOPLEFT", col.x, col.y)
+    t:SetWidth(COLW)
+    t:SetJustifyH("LEFT")
+    t:SetWordWrap(true)
+    controls[#controls + 1] = { Refresh = function() t:SetText(get() or "") end }
+    col.y = col.y - 34
+end
+
 -- number: get() -> number, set(number); lo / hi / step; fmt(value) -> text
 local function Stepper(col, label, get, set, lo, hi, step, fmt, tip)
     local text = host:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -215,8 +249,26 @@ local function BuildTabBar()
     end
 end
 
+-- The window is locked in place: it cannot be dragged, and it sits just left of the bag window with the tops lined
+-- up (as in the design).  It follows the bag window when that moves.  Without a shown bag window it is centred.
+local function AnchorBeside()
+    if not win then return end
+    win:ClearAllPoints()
+    local bag = ns.panel and ns.panel.frame
+    if bag and bag:IsShown() then
+        win:SetPoint("TOPRIGHT", bag, "TOPLEFT", -8, 0)
+    else
+        win:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+end
+
 local function Build()
     win = UI.Window("GTBagSettingsFrame", WIN_W, 300, "GTBag settings")
+    win:SetMovable(false)
+    win:RegisterForDrag()                           -- no drag registered: the window cannot be moved
+    win:SetScript("OnDragStart", nil)
+    win:SetScript("OnDragStop", nil)
+    AnchorBeside()
 
     -- ------------------------------------------------------------------------------------ Look: how the window looks
     local col = Page("look", "Look")
@@ -274,13 +326,13 @@ local function Build()
         end,
         "Bag-slots view shows the backpack and your bags as one group, \"All bags\", instead of one group per bag. Turning it on switches to the bag-slots view. Items are not moved. Quivers, ammo pouches and the reagent bag stay separate.")
     OptCheck(col, "Ignore empty slots", "ignoreEmpty")
-    OptCheck(col, "Container icons at the bottom", "bagBar",
-        "A row of icons, one per bag or bank container, above the footer. Yellow = shown, grey = hidden; click one to hide or show it.",
+    OptCheck(col, "Container icons above the items", "bagBar",
+        "A row of icons, one per bag or bank container, above the items. Yellow = shown, grey = hidden; click one to hide or show it.",
         function() if ns.Relayout then ns.Relayout() end end)
     OptCheck(col, "Route profession bags", "routeBags",
         "Sort + Merge moves herbs, ore, gems and other profession items into a matching herb, mining, gem, enchanting, engineering... bag when it has room. Arrows and bullets always go to quivers and ammo pouches.")
     OptCheck(col, "Sort skips hidden containers", "sortSkipHidden",
-        "Sorting leaves bags and bank containers you hid under Opt > Containers alone: nothing is moved into or out of them.")
+        "Sorting leaves bags and bank containers you hid with the Containers icons alone: nothing is moved into or out of them.")
     OptCheck(col, "Glow on new items", "newGlow",
         "Items that arrived in your bags this session glow green until you hover them. Items picked up before you first opened the window this session are not marked.",
         function() if ns.RefreshNewMarks then ns.RefreshNewMarks() end; if ns.Relayout then ns.Relayout() end end)
@@ -316,6 +368,32 @@ local function Build()
         "Warn about saved mail that expires in fewer days than this.")
     OptCheck(col, "Skip cash-on-delivery mail", "mailSkipCOD",
         "COD mail is not counted as at risk, because you may not want to pay for it.")
+
+    -- ------------------------------------------------------------------------------------ Boxes: clams, lockboxes, chests
+    col = Page("boxes", "Boxes")
+    local Boxes = GTBagOpenBox
+    Check(col, "Open boxes automatically", function() return Boxes.Get("enabled") end,
+        function(v) Boxes.Set("enabled", v) end,
+        "Opens clams, lockboxes and other unlocked boxes that sit in your bags, one at a time, out of combat. Locked boxes are skipped. Works even when the GTBag window is closed.")
+    Check(col, "Chat notices", function() return Boxes.Get("notify") end,
+        function(v) Boxes.Set("notify", v) end,
+        "A chat line when a box is opened, and once when a locked box is found.")
+    Check(col, "Suggest possible boxes", function() return Boxes.Get("suggest") end,
+        function(v) Boxes.Set("suggest", v) end,
+        "Names an item in chat when its game data looks like a box. Never opens it: add it yourself with /gtopen add.")
+    Check(col, "Stop opening boxes in combat", function() return Boxes.Get("stopInCombat") end,
+        function(v) Boxes.Set("stopInCombat", v) end,
+        "When combat starts, boxes that are queued are not opened until it ends. Off: boxes may be opened during combat.")
+    Stepper(col, "Boxes a minute", function() return Boxes.Get("maxPerMinute") end,
+        function(v) Boxes.Set("maxPerMinute", v) end, 1, 30, 1, nil,
+        "Limit on how many boxes are opened in any one minute.")
+    TextField(col, "Open items whose name contains (comma separated):", Boxes.PatternsText, Boxes.SetPatternsText,
+        "Matching is by item name and not case sensitive. Add the name of a box GTBag does not know yet.")
+    TextField(col, "Never open items whose name contains:", Boxes.ExcludeText, Boxes.SetExcludeText,
+        "Keys and picks are not boxes, so they are excluded by default.")
+    Action(col, "Restore the default lists", function() Boxes.ResetLists(); Changed() end)
+    col.y = col.y - 6
+    InfoLine(col, Boxes.SessionText)
 
     -- ------------------------------------------------------------------------------------ Tools: privacy, junk, windows
     col = Page("tools", "Tools")
@@ -354,12 +432,16 @@ function ns.ShowSettings(tab)
     if not win then
         if tab then activeTab = tab end
         Build()                                   -- a new window is already shown; Build refreshes its controls
-    elseif tab then
+        return
+    end
+    if tab then
         SelectTab(tab)
+        AnchorBeside()
         win:Show()
     elseif win:IsShown() then
         win:Hide()
     else
+        AnchorBeside()
         win:Show()
     end
 end

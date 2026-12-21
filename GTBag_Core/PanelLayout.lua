@@ -60,9 +60,12 @@ P.Layout = function()
     local railW = style == "sidebar" and (P.RAIL_W + P.RAIL_GAP) or 0
     local innerW = gridW + railW
     local W = innerW + 2 * P.PAD
+    -- the container icon row sits right under the tab row; the items start below it
+    local barH = P.UpdateBagBar(src, innerW, top)
+    local gridTop = top + barH
     if not geoLocked then
         P.content:ClearAllPoints()
-        P.content:SetPoint("TOPLEFT", P.frame, "TOPLEFT", P.PAD + railW, -top)
+        P.content:SetPoint("TOPLEFT", P.frame, "TOPLEFT", P.PAD + railW, -gridTop)
     end
 
     -- every slot (or mail item) of the source
@@ -221,7 +224,10 @@ P.Layout = function()
             local used = 0
             for _, e in ipairs(list) do if e.info then used = used + 1 end end
             local text = label
-            if src.kind ~= "mail" and src.kind ~= "guild" then
+            local isAmmoBag = list[1] and list[1].isQuiverBag
+            if isAmmoBag then
+                text = "|cffb7c0cc" .. label .. "|r"                  -- ammo / arrow bag: no slot count after the name
+            elseif src.kind ~= "mail" and src.kind ~= "guild" then
                 text = string.format("|cffb7c0cc%s|r |cff8b95a3%d / %d|r", label, used, #list)
             else
                 text = "|cffb7c0cc" .. label .. "|r"
@@ -349,17 +355,17 @@ P.Layout = function()
     local y = plan.height
     if y == 0 and view ~= "bag" then y = STEP end
     if not geoLocked then
-        if style == "sidebar" then P.UpdateRail(railItems, railSelected, top) else P.HideRail() end
+        if style == "sidebar" then P.UpdateRail(railItems, railSelected, gridTop) else P.HideRail() end
     end
     local railH = (style == "sidebar" and railItems) and (#railItems * P.RAIL_ROW) or 0
 
     -- the empty-source message
     P.frame.notice:ClearAllPoints()
-    P.frame.notice:SetPoint("TOP", P.frame, "TOP", railW / 2, -(top + 10))
+    P.frame.notice:SetPoint("TOP", P.frame, "TOP", railW / 2, -(gridTop + 10))
     P.frame.notice:SetWidth(innerW - railW)
     local notice = src.notice
     if not notice and #P.shown == 0 and hiddenContainerCount > 0 and hiddenContainerCount == #src.containers then
-        notice = "All containers are hidden.\nUse Opt > Containers > Show all."
+        notice = "All containers are hidden.\nRight-click the Containers button in the header to show them."
     end
     if not notice and #P.shown == 0 and P.query ~= "" and ns.Opt("searchMode") == "filter" then
         notice = "No matching items."
@@ -374,16 +380,22 @@ P.Layout = function()
         noticeH = math.ceil(P.frame.notice:GetStringHeight() or 0) + 24
     end
 
-    local barH = P.UpdateBagBar(src, innerW)        -- container icons above the footer; the window grows to hold them
+    P.UpdateBoxButton()
+    if P.containerBtn and P.containerBtn.icon then  -- the Containers button looks on while its bottom row is shown
+        local on = ns.Opt("bagBar") and true or false
+        P.containerBtn.icon:SetDesaturated(not on)
+        P.containerBtn.icon:SetVertexColor(1, 1, 1, on and 1 or 0.5)
+    end
     if not geoLocked then
         P.content:SetSize(gridW, math.max(y, 1))
         -- The header stays where it is when the window changes size (Inv / Bank / Mail / Guild): the window is anchored
         -- by its top-left corner.  The first time, the new size is applied first so the window keeps the spot it had.
-        local newH = top + math.max(y, railH, noticeH, 1) + P.FOOT_H + barH
+        local newH = gridTop + math.max(y, railH, noticeH, 1) + P.FOOT_H
         if not P.frame.gtTopLeftPinned then P.frame:SetSize(W, newH) end
         P.PinTopLeft()
         P.frame:SetSize(W, newH)
     end
+    P.ApplyBagHover()                 -- slots of the container under the mouse stay highlighted after a redraw
     P.UpdateContent(true)             -- the entries above were read a moment ago: no second read of every live slot
     P.UpdateFooter()
     P.layoutNote = "drawn"

@@ -55,15 +55,23 @@ AddBooleanOption("gtmoveDoubleRightConfirm", "Ask Yes before double right-click 
     "Off: a double right-click starts mouse-look straight away.")
 AddBooleanOption("gtmoveMount", "Turn on when mounted",
     "Turn mouse-look on when you mount and off when you dismount. It is never turned on by login or reload.")
+AddBooleanOption("gtmoveAutoPauseUI", "Pause mouse-look while windows are open",
+    "Pause GTMouse mouse-look when common game panels open, and resume it after they close if GTMouse started it.")
 AddNumberOption("gtmoveNoteTop", "Notice position from top", 40, 400, 10,
     "Vertical position of mouse-look notices, in pixels.")
 AddNumberOption("gtmoveNoteSecs", "Notice duration", 1, 10, 1,
     "How long mouse-look notices remain visible, in seconds.")
-AddBooleanOption("gtmoveFarmArrow", "Red player arrow on HUD",
-    "While mouse-look is on and a HUD (FarmHud or the GatherTimes HUD) is showing, draw the player arrow in bright red.")
+AddBooleanOption("gtmoveFarmArrow", "Player arrow on HUD",
+    "While mouse-look is on and a HUD (FarmHud or the GatherTimes HUD) is showing, draw the player arrow.")
+AddBooleanOption("gtmoveArrowHideStationary", "Fade arrow while stationary",
+    "When enabled, fade the player arrow after standing still for the configured delay. It reappears when you move.")
 AddBooleanOption("gtmoveCharMarker", "Character marker without a HUD",
     "While mouse-look is on and no HUD (FarmHud or the GatherTimes HUD) is showing, an animated ring marks the centre of the screen, where your character is.")
 AddNumberOption("gtmoveArrowSize", "Player arrow size", 16, 128, 4,
-    "Size of the red player arrow on the HUD, in pixels.")
+    "Size of the player arrow on the HUD, in pixels.")
+AddNumberOption("gtmoveArrowOpacity", "Player arrow opacity", 10, 100, 5,
+    "Opacity of the player arrow on the HUD.")
+AddNumberOption("gtmoveArrowStationaryDelay", "Stationary fade delay", 0, 10, 0.5,
+    "Seconds to wait before fading the player arrow while stationary.")
 
 Settings.RegisterAddOnCategory(category)

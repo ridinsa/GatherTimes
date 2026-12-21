@@ -1493,8 +1493,9 @@ function ns.Sample()
                     local lim2 = ns.Opt("warnFree")
                     if t2 > 0 and lim2 > 0 and f2 <= lim2 then
                         warned = true
-                        if f2 == 0 then print("|cffffd100GTBag|r: your bags are full.")
-                        else print(string.format("|cffffd100GTBag|r: only %d free bag slot%s left.", f2, f2 == 1 and "" or "s")) end
+                        local hint = ns.RoomHint and ns.RoomHint() or ""
+                        if f2 == 0 then print("|cffffd100GTBag|r: your bags are full." .. hint)
+                        else print(string.format("|cffffd100GTBag|r: only %d free bag slot%s left.", f2, f2 == 1 and "" or "s") .. hint) end
                     end
                 end)
             end

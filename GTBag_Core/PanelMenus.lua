@@ -104,12 +104,7 @@ P.BADGE_PRIORITIES = {
     { "ilvl,pawn,boe", "iLvl > Pawn > BoE" }, { "ilvl,boe,pawn", "iLvl > BoE > Pawn" },
 }
 
--- ---------------------------------------------------------------------------------------------- containers popup
--- One "Containers (3/5 shown)..." entry in the Opt menu opens this small window instead of one menu row per bag.
--- It stays open while you tick bags on and off, and follows the tab (Inv / Bank) and the character being viewed.
-local cwin
-local CONT_ROW, CONT_W = 20, 230
-
+-- ---------------------------------------------------------------------------------------------- container counts
 -- how many of the Inv / Bank containers are shown, and how many there are
 function P.ContainerCounts(tab)
     local shown, total = 0, 0
@@ -120,89 +115,6 @@ function P.ContainerCounts(tab)
     end
     return shown, total
 end
-
-local function ContainerRow(i)
-    local row = cwin.rows[i]
-    if row then return row end
-    row = CreateFrame("Button", nil, cwin)
-    row:SetSize(CONT_W - 2 * ns.UI.PAD, CONT_ROW - 2)
-    local box = row:CreateTexture(nil, "BORDER")
-    box:SetSize(14, 14)
-    box:SetPoint("LEFT", 0, 0)
-    box:SetColorTexture(0.34, 0.31, 0.24, 1)
-    local inner = row:CreateTexture(nil, "ARTWORK")
-    inner:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -1)
-    inner:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -1, 1)
-    inner:SetColorTexture(0.06, 0.07, 0.09, 1)
-    row.tick = row:CreateTexture(nil, "OVERLAY")
-    row.tick:SetPoint("TOPLEFT", box, "TOPLEFT", 3, -3)
-    row.tick:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -3, 3)
-    row.tick:SetColorTexture(1, 0.82, 0, 1)
-    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.text:SetPoint("LEFT", box, "RIGHT", 6, 0)
-    row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    row.text:SetJustifyH("LEFT")
-    row.text:SetWordWrap(false)
-    row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-    local hl = row:GetHighlightTexture()
-    if hl then hl:SetAlpha(0.08) end
-    row:SetScript("OnClick", function(self)
-        if not self.gtTab then return end
-        P.SetContainerHidden(self.gtTab, self.gtId, self.gtVisible)   -- visible now -> hide it, hidden now -> show it
-        P.RefreshContainers()
-        P.Layout()
-    end)
-    cwin.rows[i] = row
-    return row
-end
-
-function P.RefreshContainers()
-    if not (cwin and cwin:IsShown()) then return end
-    local tab = ns.view.tab
-    if tab ~= "bags" and tab ~= "bank" then cwin:Hide(); return end
-    local list = ns.Source().containers or {}
-    local PAD = ns.UI.PAD
-    local y = -42
-    for i, c in ipairs(list) do
-        local row = ContainerRow(i)
-        local visible = not P.IsContainerHidden(tab, c.id)
-        row.gtTab, row.gtId, row.gtVisible = tab, c.id, visible
-        row.text:SetText(c.label)
-        row.tick:SetShown(visible)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", cwin, "TOPLEFT", PAD, y)
-        row:Show()
-        y = y - CONT_ROW
-    end
-    for i = #list + 1, #cwin.rows do cwin.rows[i]:Hide(); cwin.rows[i].gtTab = nil end
-    local shown, total = P.ContainerCounts(tab)
-    cwin.count:SetText(string.format("%d of %d shown", shown, total))
-    cwin.showAll:ClearAllPoints()
-    cwin.showAll:SetPoint("TOPLEFT", cwin, "TOPLEFT", PAD, y - 6)
-    cwin.showAll:SetEnabled(shown < total)
-    cwin:SetHeight(-y + 6 + 20 + PAD)
-end
-
-function P.ShowContainers()
-    if not cwin then
-        cwin = ns.UI.Window("GTBagContainersFrame", CONT_W, 120, "Containers")
-        cwin.rows = {}
-        cwin.count = ns.UI.Label(cwin, "")
-        cwin.count:SetPoint("TOPRIGHT", cwin, "TOPRIGHT", -(ns.UI.PAD + 26), -14)
-        cwin.showAll = ns.UI.Button(cwin, "Show all", CONT_W - 2 * ns.UI.PAD, 20)
-        cwin.showAll:SetScript("OnClick", function()
-            P.ShowAllContainers(ns.view.tab)
-            P.RefreshContainers()
-            P.Layout()
-        end)
-        cwin:SetScript("OnShow", function() P.RefreshContainers() end)
-        cwin:Show()           -- a new window is already shown; OnShow was not hooked yet when it appeared
-        P.RefreshContainers()
-        return
-    end
-    if cwin:IsShown() then cwin:Hide() else cwin:Show() end
-end
-function P.HideContainers() if cwin then cwin:Hide() end end
 
 -- ---------------------------------------------------------------------------------------------- small menu
 -- entries: { text, checked, func, col }.  col = 2 puts an entry in a second column (entries keep their order inside

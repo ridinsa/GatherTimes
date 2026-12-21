@@ -246,9 +246,9 @@ end
 local STYLE = { text = TextStyle, banner = BannerStyle, toast = ToastStyle, flash = FlashStyle }
 local styleError
 
-function GT.ShowScreenAlert(text, r, g, b, icon, sub)
+function GT.ShowScreenAlert(text, r, g, b, icon, sub, style)
     local c = GT.cfg()
-    local ok, err = pcall(STYLE[c.alertStyle] or TextStyle, text, r, g, b, icon, sub, c.alertTime or 4)
+    local ok, err = pcall(STYLE[style or c.alertStyle] or TextStyle, text, r, g, b, icon, sub, c.alertTime or 4)
     if not ok then
         pcall(TextStyle, text, r, g, b, icon, sub, c.alertTime or 4)        -- never lose the alert itself
         if not styleError then

@@ -113,9 +113,27 @@ local function HasOtherBagAddon()
     return false
 end
 
-local queued = false
+local queued, restoringBags = false, false
+local function RestoreBlizzardBags()
+    if InCombatLockdown and InCombatLockdown() then
+        local waiter = CreateFrame("Frame")
+        waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        waiter:SetScript("OnEvent", function(self)
+            self:UnregisterAllEvents()
+            RestoreBlizzardBags()
+        end)
+        return
+    end
+    restoringBags = true
+    if OpenAllBags then OpenAllBags()
+    elseif ToggleAllBags then ToggleAllBags()
+    elseif OpenBackpack then OpenBackpack()
+    elseif ToggleBackpack then ToggleBackpack() end
+    C_Timer.After(0, function() restoringBags = false end)
+end
+
 local function LoadFromBagToggle(id)
-    if IsLoaded(CORE) or queued then return end
+    if restoringBags or IsLoaded(CORE) or queued then return end
     if InCombatLockdown and InCombatLockdown() then return end
     if id ~= nil then
         local lastBag = NUM_BAG_SLOTS or 4
@@ -137,9 +155,10 @@ local function LoadFromBagToggle(id)
     end
     C_Timer.After(0, function()
         queued = false
-        if IsLoaded(CORE) or (InCombatLockdown and InCombatLockdown()) then return end
-        if not LoadCore() then return end
-        RunCommand("")
+        if (InCombatLockdown and InCombatLockdown()) or not RunCommand("") then
+            RestoreBlizzardBags()
+            return
+        end
         -- the game's own bag frames can still be on screen from the key press that triggered this first load:
         -- close them once more a moment later (out of combat only)
         C_Timer.After(0.1, function()

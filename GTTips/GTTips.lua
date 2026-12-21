@@ -20,6 +20,11 @@ end
 local watcher = CreateFrame("Frame")
 watcher:Hide()
 watcher:SetScript("OnUpdate", function(self, elapsed)
+    if not GT.ModuleEnabled("tips") then
+        shownGuid, leftAt, acc = nil, nil, 0
+        self:Hide()
+        return
+    end
     acc = acc + elapsed
     if acc < CHECK_EVERY then return end
     acc = 0
@@ -27,8 +32,17 @@ watcher:SetScript("OnUpdate", function(self, elapsed)
         self:Hide()
         return
     end
+    local owner = GameTooltip:GetOwner()
+    if owner ~= UIParent and owner ~= WorldFrame then -- another tooltip took over
+        shownGuid, leftAt = nil, nil
+        self:Hide()
+        return
+    end
     local _, unit = GameTooltip:GetUnit()
-    if not unit or UnitGUID(unit) ~= shownGuid then
+    -- a "mouseover" token stops resolving once the cursor leaves the unit (UnitGUID -> nil):
+    -- that is the departure to count down from, not a different unit
+    local guid = unit and UnitGUID(unit)
+    if guid and guid ~= shownGuid then           -- the token now points at another unit
         shownGuid, leftAt = nil, nil
         self:Hide()
         return

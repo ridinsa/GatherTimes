@@ -281,7 +281,9 @@ do
             p.world.clusterCount = clusterCount
             p.world.spot, p.world.key = sp, key
             -- minimap half: only for what the dropdown shows
-            local showMini = GT.IsShown(key) and not TimerAt(key, sp)
+            local showAllDots = GT.HUD and GT.HUD.NodeDotsShowAll and GT.HUD.NodeDotsShowAll()
+                and GT.IsEnabled(key)
+            local showMini = (GT.IsShown(key) or showAllDots) and not TimerAt(key, sp)
             if showMini ~= (p.miniOn or false) then
                 p.miniOn = showMini
                 if showMini then

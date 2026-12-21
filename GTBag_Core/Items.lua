@@ -30,6 +30,14 @@ local function Style(b)
     local bg = b:CreateTexture(nil, "BACKGROUND", nil, -1)
     bg:SetPoint("TOPLEFT", 1, -1); bg:SetPoint("BOTTOMRIGHT", -1, 1)
     bg:SetColorTexture(0.06, 0.06, 0.06, 1)
+    b.gtBg = bg
+    -- an empty slot shows a faint backpack behind nothing; UpdateButton hides it once the slot holds an item
+    local empty = b:CreateTexture(nil, "ARTWORK", nil, -1)
+    empty:SetPoint("TOPLEFT", 8, -8); empty:SetPoint("BOTTOMRIGHT", -8, 8)
+    empty:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
+    empty:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    empty:SetAlpha(0.3)
+    b.gtEmptyIcon = empty
     local icon = Child(b, "icon", "IconTexture")
     if icon then
         icon:ClearAllPoints()
@@ -49,6 +57,7 @@ local function Style(b)
         border:AddMaskTexture(outer)
         bg:AddMaskTexture(inner)
         if icon then icon:AddMaskTexture(inner) end
+        empty:AddMaskTexture(inner)
         if ht and ht.AddMaskTexture then ht:AddMaskTexture(outer) end
         b.gtMasks = { outer, inner }
     end
@@ -564,6 +573,22 @@ function ns.UpdateButton(b, bag, slot, info, query)
         if qr then r, g, bl = qr, qg, qb end
     end
     b.gtBorder:SetColorTexture(r, g, bl, 1)
+    -- icon background: a slot holding an item is tinted a quarter of the way toward its quality colour (common and
+    -- poor items get a neutral grey); an empty slot keeps the dark backing and shows the faint backpack
+    if b.gtBg then
+        if info then
+            local qr, qg, qb = 0.5, 0.5, 0.5
+            if info.quality and info.quality > 1 and qualityColor then
+                local cr, cg, cb = qualityColor(info.quality)
+                if cr then qr, qg, qb = cr, cg, cb end
+            end
+            local base, a = 0.06, 0.25
+            b.gtBg:SetColorTexture(base + (qr - base) * a, base + (qg - base) * a, base + (qb - base) * a, 1)
+        else
+            b.gtBg:SetColorTexture(0.06, 0.06, 0.06, 1)
+        end
+    end
+    if b.gtEmptyIcon then b.gtEmptyIcon:SetShown(info == nil) end
     b.gtJunk:SetShown(info ~= nil and info.quality == 0)
     SetPinMark(b, info ~= nil and ns.IsPinned(info.id))
     if b.gtNew then b.gtNew:SetShown(ShowsNew(b, info)) end

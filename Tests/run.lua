@@ -285,6 +285,359 @@ test("spawn confidence distinguishes unvisited, learning and confirmed spots", f
     assertTrue(confidence == "confirmed" and visits == 6)
 end)
 
+test("gather attempts capture the soft-interact GameObject position", function()
+    local oldGUID, oldGetTime, oldMap = _G.UnitGUID, _G.GetTime, C_Map
+    local now = 100
+    _G.GetTime = function() return now end
+    _G.UnitGUID = function(unit)
+        assertTrue(unit == "softinteract")
+        return "GameObject-0-1-2-3"
+    end
+    C_Map = {
+        GetBestMapForUnit = function(unit)
+            assertTrue(unit == "player")
+            return 85
+        end,
+        GetPlayerMapPosition = function(mapID, unit)
+            assertTrue(mapID == 85 and unit == "softinteract")
+            return { GetXY = function() return 0.41, 0.42 end }
+        end,
+    }
+    local ok, err = pcall(function()
+        GT.NoteGatherCast(2366)
+        local mapID, x, y = GT.GetGatherTargetPosition()
+        assertTrue(mapID == 85 and x == 0.41 and y == 0.42)
+        now = now + 16
+        assertTrue(GT.GetGatherTargetPosition() == nil)
+        _G.UnitGUID = function() return "Creature-0-1-2-3" end
+        GT.NoteGatherCast(2366)
+        assertTrue(GT.GetGatherTargetPosition() == nil)
+    end)
+    GT.ResetLootContext()
+    _G.UnitGUID, _G.GetTime, C_Map = oldGUID, oldGetTime, oldMap
+    assertTrue(ok, tostring(err))
+end)
+
+test("GatherTimes applies Everywhere soft targeting and restores the prior arc", function()
+    local oldGet, oldSet = _G.GetCVar, _G.SetCVar
+    local cfg = GT.cfg()
+    local oldSaved = cfg.softTargetArcOriginal
+    local arc = "0"
+    _G.GetCVar = function(name)
+        assertTrue(name == "SoftTargetInteractArc")
+        return arc
+    end
+    _G.SetCVar = function(name, value)
+        assertTrue(name == "SoftTargetInteractArc")
+        arc = tostring(value)
+    end
+    cfg.softTargetArcOriginal = nil
+    local ok, err = pcall(function()
+        assertTrue(GT.ApplySoftTargetArc() and arc == "2")
+        assertTrue(cfg.softTargetArcOriginal == "0")
+        GT.RestoreSoftTargetArc()
+        assertTrue(arc == "0" and cfg.softTargetArcOriginal == nil)
+    end)
+    _G.GetCVar, _G.SetCVar = oldGet, oldSet
+    cfg.softTargetArcOriginal = oldSaved
+    assertTrue(ok, tostring(err))
+end)
+
+test("soft-interact notifications report herb and ore targets once", function()
+    local oldGUID, oldName = _G.UnitGUID, _G.UnitName
+    local oldUnitDistanceSquared = _G.UnitDistanceSquared
+    local oldUnitPosition = _G.UnitPosition
+    local oldCursor, oldUIParent = _G.SetUnitCursorTexture, _G.UIParent
+    local oldAlert, oldIcon, oldColor = GT.ShowSoftIndicator, GT.NodeIcon, GT.Col
+    local oldMap, oldDistance, oldDistanceXY = C_Map, GT.GetDistance, GT.GetDistanceXY
+    local oldSoftUIDs, oldLearnedSpawn = GatherTimesDB._softUIDs, GT.spawnBySid.learnedTest
+    local cfg, oldNotice = GT.cfg(), GT.cfg().softTargetNotice
+    local guid, name, cursor = "GameObject-0-1-2-3", "Golden Sansam", "Interface\\Cursor\\UnableGatherHerbs"
+    local lines, probe, distance = {}, {}, 12.4
+    function probe:Hide() end
+    function probe:GetTexture() return cursor end
+    _G.UnitGUID = function() return guid end
+    _G.UnitName = function() return name end
+    _G.SetUnitCursorTexture = function() return true end
+    _G.UIParent = { CreateTexture = function() return probe end }
+    C_Map = {
+        GetBestMapForUnit = function() return 85 end,
+        GetPlayerMapPosition = function()
+            return { GetXY = function() return 0.41, 0.42 end }
+        end,
+    }
+    GT.GetDistance = function() return distance end
+    GT.ShowSoftIndicator = function(key, title, _, _, _, distance, estimated)
+        lines[#lines + 1] = { title, nil, nil, nil, "icon:" .. key, distance, estimated }
+    end
+    GT.NodeIcon = function(key) return "icon:" .. key end
+    GT.Col = function() return { 1, 0.5, 0.25 } end
+    cfg.softTargetNotice = true
+    local oldEnabled = {}
+    for _, k in ipairs({ "goldensansam", "copperore", "mageroyal", "silverleaf", "peacebloom" }) do
+        oldEnabled[k] = cfg.enabled[k]
+        cfg.enabled[k] = true
+    end
+    GT.ResetLootContext()
+    local ok, err = pcall(function()
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 1 and lines[1][1] == "Golden Sansam"
+            and lines[1][5] == "icon:goldensansam" and lines[1][6] == 12.4 and not lines[1][7])
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 1)
+        guid, name, cursor = "GameObject-0-1-2-4", "Copper Vein", "Interface\\Cursor\\Mine"
+        distance = 8.6
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 2 and lines[2][1] == "Copper Ore"
+            and lines[2][5] == "icon:copperore" and lines[2][6] == 8.6 and not lines[2][7])
+        cfg.softTargetNotice = false
+        guid, name, cursor = "GameObject-0-1-2-5", "Mageroyal", "Interface\\Cursor\\GatherHerbs"
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 2)
+        cfg.softTargetNotice = true
+        GT.RefreshSoftTargetNotice()
+        assertTrue(#lines == 3 and lines[3][1] == "Mageroyal")
+        _G.UnitDistanceSquared = function() return 15 * 15 end
+        GatherTimesDB._softUIDs = { ["6"] = "learnedTest" }
+        GT.spawnBySid.learnedTest = { mapID = 85, x = 0.41, y = 0.42 }
+        GT.GetDistanceXY = function() return 3 end
+        guid, name, cursor = "GameObject-0-1-2-6", "Silverleaf", "Interface\\Cursor\\GatherHerbs"
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 4 and lines[4][6] == 15 and not lines[4][7])
+        _G.UnitDistanceSquared = function() return 0 end
+        _G.UnitPosition = function(unit)
+            if unit == "player" then return 100, 200, 0, 85 end
+            return 109, 212, 0, 85
+        end
+        guid, name, cursor = "GameObject-0-1-2-7", "Peacebloom", "Interface\\Cursor\\GatherHerbs"
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 5 and lines[5][6] == 15 and not lines[5][7])
+
+        _G.UnitDistanceSquared, _G.UnitPosition = nil, nil
+        C_Map = { GetBestMapForUnit = function() return 85 end }
+        GatherTimesDB._softUIDs["8"] = "learnedTest"
+        guid, name, cursor = "GameObject-0-1-2-8", "Mageroyal", "Interface\\Cursor\\GatherHerbs"
+        GT.NoteSoftInteractChanged()
+        assertTrue(#lines == 6 and lines[6][6] == 3 and lines[6][7],
+            "a target-specific learned location should be marked as estimated")
+    end)
+    GT.ResetLootContext()
+    _G.UnitGUID, _G.UnitName = oldGUID, oldName
+    _G.UnitDistanceSquared = oldUnitDistanceSquared
+    _G.UnitPosition = oldUnitPosition
+    _G.SetUnitCursorTexture, _G.UIParent = oldCursor, oldUIParent
+    GT.ShowSoftIndicator, GT.NodeIcon, GT.Col = oldAlert, oldIcon, oldColor
+    C_Map, GT.GetDistance = oldMap, oldDistance
+    GT.GetDistanceXY = oldDistanceXY
+    GatherTimesDB._softUIDs, GT.spawnBySid.learnedTest = oldSoftUIDs, oldLearnedSpawn
+    cfg.softTargetNotice = oldNotice
+    for k, v in pairs(oldEnabled) do cfg.enabled[k] = v end
+    assertTrue(ok, tostring(err))
+end)
+
+test("soft-target cursor reads retry briefly when temporarily unavailable", function()
+    local oldGUID, oldName, oldParent = _G.UnitGUID, _G.UnitName, UIParent
+    local oldCursor, oldTimer = _G.SetUnitCursorTexture, C_Timer
+    local oldAlert = GT.ShowSoftIndicator
+    local cfg = GT.cfg()
+    local oldNotice, oldEnabled = cfg.softTargetNotice, cfg.enabled.mageroyal
+    local guid, callbacks, shown = "GameObject-0-1-2-8", {}, 0
+    local readable = false
+    _G.UnitGUID = function() return guid end
+    _G.UnitName = function() return "Mageroyal" end
+    _G.SetUnitCursorTexture = function() return readable end
+    UIParent = { CreateTexture = function()
+        return {
+            Hide = function() end,
+            GetTexture = function() return "Interface\\Cursor\\GatherHerbs" end,
+        }
+    end }
+    C_Timer = { After = function(delay, fn)
+        assertTrue(delay == 0.15)
+        callbacks[#callbacks + 1] = fn
+    end }
+    GT.ShowSoftIndicator = function() shown = shown + 1 end
+    cfg.softTargetNotice, cfg.enabled.mageroyal = true, true
+    local ok, err = pcall(function()
+        GT.NoteSoftInteractChanged()
+        assertTrue(shown == 0 and #callbacks == 1, "failed cursor read should schedule a retry")
+        readable = true
+        callbacks[1]()
+        assertTrue(shown == 1, "retry should show the alert after cursor data becomes available")
+    end)
+    GT.ResetLootContext()
+    _G.UnitGUID, _G.UnitName = oldGUID, oldName
+    UIParent = oldParent
+    _G.SetUnitCursorTexture, C_Timer = oldCursor, oldTimer
+    GT.ShowSoftIndicator = oldAlert
+    cfg.softTargetNotice, cfg.enabled.mageroyal = oldNotice, oldEnabled
+    assertTrue(ok, tostring(err))
+end)
+
+test("soft-target indicator updates distance and validates range samples", function()
+    local oldCreateFrame, oldParent, oldTimer = CreateFrame, UIParent, C_Timer
+    local oldGUID, oldSquared, oldGetTime, oldMap = UnitGUID, UnitDistanceSquared, GetTime, C_Map
+    local oldColor, oldIcon, oldDistanceXY = GT.Col, GT.NodeIcon, GT.GetDistanceXY
+    local oldNodeSpawns, oldSpawnsOnMap = GT.spawns.goldensansam, GT.SpawnsOnMap
+    local cfg = GT.cfg()
+    local oldPulse, oldNotice = cfg.softTargetPulse, cfg.softTargetNotice
+    local oldSamples, oldSampleVersion = GatherTimesDB._softRangeSamples, GatherTimesDB._softRangeSampleVersion
+    local oldSoftUIDs, oldLearned = GatherTimesDB._softUIDs, GT.spawnBySid.learned
+    local frames, ticker = {}, nil
+    local now, mapID, distance = 100, 85, 10
+    local guid = "GameObject-0-1-2-9"
+    local function Region()
+        local r = {}
+        function r:ClearAllPoints() end
+        function r:SetSize() end
+        function r:SetHeight() end
+        function r:SetWidth() end
+        function r:SetPoint() end
+        function r:SetTexture() end
+        function r:SetTexCoord() end
+        function r:SetVertexColor(_, _, _, alpha) self.alpha = alpha end
+        function r:SetText(value) self.text = value end
+        function r:SetTextColor() end
+        function r:SetJustifyH() end
+        function r:Hide() self.shown = false end
+        function r:Show() self.shown = true end
+        return r
+    end
+    local function MakeFrame()
+        local f = { scripts = {}, shown = false, scale = 1 }
+        function f:SetFrameStrata() end
+        function f:SetSize() end
+        function f:SetClampedToScreen() end
+        function f:EnableMouse() end
+        function f:EnableMouseWheel() end
+        function f:RegisterForDrag() end
+        function f:SetScript(name, fn) self.scripts[name] = fn end
+        function f:SetPoint() end
+        function f:ClearAllPoints() end
+        function f:SetScale(value) self.scale = value end
+        function f:GetScale() return self.scale end
+        function f:CreateTexture() return Region() end
+        function f:CreateFontString() return Region() end
+        function f:Hide() self.shown = false end
+        function f:Show() self.shown = true end
+        function f:IsShown() return self.shown end
+        frames[#frames + 1] = f
+        return f
+    end
+    CreateFrame = function() return MakeFrame() end
+    UIParent = {
+        GetEffectiveScale = function() return 1 end,
+        GetWidth = function() return 1920 end,
+        GetHeight = function() return 1080 end,
+        CreateTexture = function() return Region() end,
+    }
+    C_Timer = {
+        NewTicker = function(seconds, fn)
+            ticker = { seconds = seconds, tick = fn, cancelled = false }
+            function ticker:Cancel() self.cancelled = true end
+            return ticker
+        end,
+    }
+    UnitGUID = function() return guid end
+    UnitDistanceSquared = function() return distance * distance end
+    GetTime = function() return now end
+    C_Map = { GetBestMapForUnit = function() return mapID end }
+    GT.Col = function() return { 1, 0.5, 0.25 } end
+    GT.NodeIcon = function() return "icon" end
+    cfg.softTargetPulse, cfg.softTargetNotice = true, true
+    GatherTimesDB._softRangeSamples, GatherTimesDB._softRangeSampleVersion = {}, 2
+    local ok, err = pcall(function()
+        GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "9", distance, false)
+        local frame = frames[#frames]
+        assertTrue(frame and frame.sub.text == "nearby  10 yd")
+        now, distance = now + 0.5, 7.6
+        ticker.tick()
+        assertTrue(frame.sub.text == "nearby  8 yd", "distance should refresh for the same target")
+
+        cfg.softTargetPulse = false
+        frame.scripts.OnUpdate(frame)
+        assertTrue(frame.halo.pieces[1].alpha == 0 and frame.border.pieces[1].alpha == 0.75,
+            "disabled pulse should leave a steady border and no halo")
+
+        local function LoseAtRange(value)
+            distance = value
+            GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "9", value, false)
+            now = now + 2
+            ticker.tick()
+            GT.HideSoftIndicator("range")
+        end
+        LoseAtRange(10)
+        LoseAtRange(12)
+        LoseAtRange(14)
+        assertTrue(GT.SoftRangeEstimate(85) == 12, "range estimate should use the map-specific median")
+        assertTrue(GT.SoftRangeEstimate(86) == nil, "range estimate should not leak across maps")
+
+        local before = #GatherTimesDB._softRangeSamples[85]
+        GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "9", 8, true)
+        now = now + 2
+        distance = 8
+        UnitDistanceSquared = nil
+        GatherTimesDB._softUIDs = { ["9"] = "learned" }
+        GT.spawnBySid.learned = { mapID = 85, x = 0.2, y = 0.2 }
+        GT.GetDistanceXY = function() return 8 end
+        ticker.tick()
+        GT.HideSoftIndicator("range")
+        assertTrue(#GatherTimesDB._softRangeSamples[85] == before,
+            "estimated distances should not contribute to range samples")
+
+        UnitDistanceSquared = function() return 8 * 8 end
+        GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "9", 8, false)
+        now = now + 2
+        ticker.tick()
+        mapID = 86
+        GT.HideSoftIndicator("range")
+        mapID = 85
+        assertTrue(#GatherTimesDB._softRangeSamples[85] == before,
+            "a map change should not contribute a range sample")
+
+        UnitDistanceSquared = nil
+        local fallbackDistance = 18
+        GT.GetDistanceXY = function() return fallbackDistance end
+        GT.spawns.goldensansam = { { mapID = 85, x = 0.2, y = 0.2 } }
+        GT.SpawnsOnMap = function(key, requestedMap)
+            assertTrue(key == "goldensansam" and requestedMap == mapID)
+            return GT.spawns.goldensansam
+        end
+        GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "unknown", nil, nil)
+        frame = frames[#frames]
+        now = now + 2
+        ticker.tick()
+        assertTrue(frame.sub.text == "nearby  ~18 yd",
+            "a nearest-spawn fallback should be visibly approximate")
+        GT.HideSoftIndicator("range")
+        assertTrue(#GatherTimesDB._softRangeSamples[85] == before,
+            "approximate nearest-spawn distances should not train range")
+
+        fallbackDistance = 45
+        GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "unknown", nil, nil)
+        now = now + 0.5
+        ticker.tick()
+        assertTrue(frame.sub.text == "nearby  distance unavailable",
+            "very distant spawns should not be used as estimates")
+        GT.spawns.goldensansam = nil
+        GT.ShowSoftIndicator("goldensansam", "Golden Sansam", nil, guid, "unknown", nil, nil)
+        now = now + 0.5
+        ticker.tick()
+        assertTrue(frame.sub.text == "nearby  distance unavailable",
+            "unavailable distance should not invent a value without known spawns")
+    end)
+    GT.HideSoftIndicator()
+    CreateFrame, UIParent, C_Timer = oldCreateFrame, oldParent, oldTimer
+    UnitGUID, UnitDistanceSquared, GetTime, C_Map = oldGUID, oldSquared, oldGetTime, oldMap
+    GT.Col, GT.NodeIcon = oldColor, oldIcon
+    GT.GetDistanceXY = oldDistanceXY
+    GT.spawns.goldensansam, GT.SpawnsOnMap = oldNodeSpawns, oldSpawnsOnMap
+    cfg.softTargetPulse, cfg.softTargetNotice = oldPulse, oldNotice
+    GatherTimesDB._softRangeSamples, GatherTimesDB._softRangeSampleVersion = oldSamples, oldSampleVersion
+    GatherTimesDB._softUIDs, GT.spawnBySid.learned = oldSoftUIDs, oldLearned
+    assertTrue(ok, tostring(err))
+end)
+
 test("route confirmed-only option excludes low-confidence timer spots", function()
     local key = "peacebloom"
     local cfg = GT.cfg()
@@ -336,13 +689,14 @@ test("route confirmed-only option excludes low-confidence timer spots", function
     assertTrue(ok, tostring(err))
 end)
 
-test("spawn coordinate refinement invalidates cached groups", function()
+test("soft-interact coordinates refine spawn positions and invalidate cached groups", function()
     local key = "peacebloom"
     local cfg = GT.cfg()
     local oldList, oldSpawns = GatherTimesDB[key], GT.spawns[key]
     local oldSpawn, oldNext, oldRebuild = GT.spawnBySid[500], GatherTimesDB._spawnNext, GT.groupRebuild
     local oldStore, oldGroupMode = cfg.groupStore, cfg.groupMode
     local oldMap, oldLootFromNode, oldFindImported = C_Map, GT.LootFromNode, GT.FindNearestImported
+    local oldGatherTarget = GT.GetGatherTargetPosition
     local oldFindSpawn, oldMergeSpawn, oldRegisterLoot = GT.FindSpawn, GT.MergeSpawn, GT.RegisterLoot
     local oldInterval, oldUpsert, oldYield, oldSave = GT.RecordInterval, GT.UpsertTimer, GT.RecordZoneYield, GT.SaveSession
     local oldSessionSpots, oldSessionSpotsForKey, oldLastLoot = GT.sessionGatheredSpots,
@@ -361,6 +715,7 @@ test("spawn coordinate refinement invalidates cached groups", function()
                 return { GetXY = function() return 0.6, 0.5 end }
             end,
         }
+        GT.GetGatherTargetPosition = function() return 85, 0.8, 0.7 end
         GT.LootFromNode = function() return true end
         GT.FindNearestImported = function() return nil end
         GT.FindSpawn = function() return sp end
@@ -376,9 +731,10 @@ test("spawn coordinate refinement invalidates cached groups", function()
         GT.HandleItem("Peacebloom", 2447, "loot", 1)
         assertTrue(cfg.groupStore["peacebloom:85"] == nil)
         local after = GT.ComputeGroups(key, 85)
-        assertTrue(sp.x == 0.55 and after ~= before)
+        assertTrue(sp.x == 0.65 and sp.y == 0.6 and after ~= before)
     end)
     C_Map, GT.LootFromNode, GT.FindNearestImported = oldMap, oldLootFromNode, oldFindImported
+    GT.GetGatherTargetPosition = oldGatherTarget
     GT.FindSpawn, GT.MergeSpawn, GT.RegisterLoot = oldFindSpawn, oldMergeSpawn, oldRegisterLoot
     GT.RecordInterval, GT.UpsertTimer, GT.RecordZoneYield, GT.SaveSession = oldInterval, oldUpsert, oldYield, oldSave
     GatherTimesDB[key], GT.spawns[key] = oldList, oldSpawns
@@ -1140,10 +1496,12 @@ end)
 test("unit tooltip timer stops tracking when another tooltip replaces the unit", function()
     local oldCreateFrame, oldTooltip, oldUIParent, oldWorldFrame = CreateFrame, GameTooltip, UIParent, WorldFrame
     local oldUnitGUID, oldGetTime, oldCfg = UnitGUID, GetTime, GT.cfg
+    local oldModuleEnabled = GT.ModuleEnabled
     local oldSlash, oldCommands = SLASH_GTTIPS1, SlashCmdList
     local oldAddon = _G.GatherTimesAddon
     local ok, err = pcall(function()
-        local now, watcher, unitHandler, owner, unit, shown = 1000
+        local now, watcher, unitHandler, owner, unit, shown, mouseoverGuid = 1000
+        local moduleEnabled = true
         UIParent, WorldFrame = {}, {}
         local itemOwner = {}
         CreateFrame = function()
@@ -1162,9 +1520,14 @@ test("unit tooltip timer stops tracking when another tooltip replaces the unit",
             shown = false
             if self.hooks.OnHide then self.hooks.OnHide() end
         end
-        UnitGUID = function(token) return (token == "mouseover" or token == "target") and "unit-guid" or nil end
+        UnitGUID = function(token)
+            assertTrue(type(token) == "string", "UnitGUID must receive a unit token")
+            if token == "mouseover" then return mouseoverGuid end
+            return token == "target" and "unit-guid" or nil
+        end
         GetTime = function() return now end
         GT.cfg = function() return { tipSecs = 1 } end
+        GT.ModuleEnabled = function(key) return key ~= "tips" or moduleEnabled end
         _G.GatherTimesAddon = GT
         SlashCmdList = {}
         loadAddonFile(root .. "..\\GTTips\\GTTips.lua")
@@ -1173,14 +1536,32 @@ test("unit tooltip timer stops tracking when another tooltip replaces the unit",
         unitHandler = GameTooltip.hooks.OnTooltipSetUnit
         assertTrue(type(unitHandler) == "function" and watcher.scripts.OnUpdate)
         unitHandler(GameTooltip)
+        moduleEnabled = false
+        watcher.scripts.OnUpdate(watcher, 0.1)
+        assertTrue(shown and not watcher.shown, "disabling the module must stop an active watcher without hiding the tooltip")
+        moduleEnabled = true
+
         owner, unit = itemOwner, nil
         watcher.scripts.OnUpdate(watcher, 0.1)
         now = 1002
         watcher.scripts.OnUpdate(watcher, 0.1)
         assertTrue(shown, "the timer must not hide a different tooltip")
+
+        owner, unit, shown, mouseoverGuid = WorldFrame, "mouseover", true, "unit-guid"
+        now = 2000
+        unitHandler(GameTooltip)
+        unit, mouseoverGuid = nil, nil
+        watcher.scripts.OnUpdate(watcher, 0.1)
+        now = 2000.9
+        watcher.scripts.OnUpdate(watcher, 0.1)
+        assertTrue(shown, "the unit tooltip should stay visible for its configured delay")
+        now = 2001.1
+        watcher.scripts.OnUpdate(watcher, 0.1)
+        assertTrue(not shown, "the unit tooltip should hide after its configured delay")
     end)
     CreateFrame, GameTooltip, UIParent, WorldFrame = oldCreateFrame, oldTooltip, oldUIParent, oldWorldFrame
     UnitGUID, GetTime, GT.cfg = oldUnitGUID, oldGetTime, oldCfg
+    GT.ModuleEnabled = oldModuleEnabled
     SLASH_GTTIPS1, SlashCmdList = oldSlash, oldCommands
     _G.GatherTimesAddon = oldAddon
     assertTrue(ok, tostring(err))
@@ -1220,20 +1601,22 @@ test("Eagle view fallback is cleared when entering the world", function()
     assertTrue(ok, tostring(err))
 end)
 
-test("pulse alignment crosshairs share the pin center and can be toggled", function()
-    local oldHUD, oldCreateFrame, oldCol = GT.HUD, CreateFrame, GT.Col
+test("ready-node circles remain visible inside the HUD ring", function()
+    local oldHUD, oldCreateFrame, oldCol, oldDistance = GT.HUD, CreateFrame, GT.Col, GT.GetDistance
+    local oldIsShown, oldIsEnabled = GT.IsShown, GT.IsEnabled
     local ok, err = pcall(function()
         local active = true
         local driver = { scripts = {} }
         function driver:SetScript(name, fn) self.scripts[name] = fn end
         CreateFrame = function() return driver end
         GT.HUD = {
-            db = { nodeDots = false, ringUnit = "yd", ringYd = 0 },
+            db = { nodeDots = false, ringUnit = "yd", ringYd = 100 },
             IsActive = function() return active end,
             PerfLevel = function() return 0 end,
             TrackedKinds = function() return {} end,
         }
         GT.Col = function() return { 0, 1, 0 } end
+        GT.GetDistance = function() return 5 end
         loadAddonFile(root .. "HUD\\HUDPins.lua")
 
         local frame = { textures = {} }
@@ -1241,6 +1624,7 @@ test("pulse alignment crosshairs share the pin center and can be toggled", funct
             local tex = { points = {} }
             function tex:SetTexture(texture) self.texture = texture end
             function tex:SetSize(width, height) self.width, self.height = width, height end
+            function tex:SetAlpha(alpha) self.alpha = alpha end
             function tex:SetPoint(...) self.points[#self.points + 1] = { ... } end
             function tex:SetVertexColor(r, g, b, a) self.color = { r, g, b, a } end
             function tex:SetDrawLayer(layer, sublevel) self.layer, self.sublevel = layer, sublevel end
@@ -1264,14 +1648,46 @@ test("pulse alignment crosshairs share the pin center and can be toggled", funct
                 and point[4] == 0 and point[5] == 0,
                 "debug crosshair should share the pulse pin-center anchor")
         end
+        driver.scripts.OnUpdate(driver, 0.05)
+        assertTrue(ring.shown and ring.width > 0 and ring.alpha > 0,
+            "ready nodes should keep a static circle when pulses are disabled")
+        local staticSize, staticAlpha = ring.width, ring.alpha
+        driver.scripts.OnUpdate(driver, 0.05)
+        assertTrue(ring.width == staticSize and ring.alpha == staticAlpha,
+            "the disabled pulse should not animate the static circle")
         active = false
         GT.HUD.RefreshPulseDebug()
+        driver.scripts.OnUpdate(driver, 0.05)
         assertTrue(not marker.horizontal.shown and not marker.vertical.shown,
             "debug crosshairs should hide while the HUD is inactive")
+        assertTrue(not ring.shown, "the static circle should hide while the HUD is inactive")
         active = true
         GT.HUD.RefreshPulseDebug()
+        driver.scripts.OnUpdate(driver, 0.05)
         assertTrue(marker.horizontal.shown and marker.vertical.shown,
             "debug crosshairs should return when the HUD is active")
+        assertTrue(ring.shown, "the static circle should return with the active HUD")
+        GT.HUD.db.nodeDots = true
+        driver.scripts.OnUpdate(driver, 0.1)
+        assertTrue(ring.shown and ring.alpha ~= staticAlpha, "enabling the option should animate the ready-node pulse")
+        GT.HUD.db.nodeDots = false
+        driver.scripts.OnUpdate(driver, 0.05)
+        assertTrue(ring.shown and ring.width == staticSize and ring.alpha == staticAlpha,
+            "disabling the option should restore the static circle")
+        GT.HUD.db.nodeDotShow = false
+        driver.scripts.OnUpdate(driver, 0.05)
+        assertTrue(not ring.shown, "hiding ready-node circles should hide the static marker")
+        GT.HUD.db.nodeDotShow = true
+        driver.scripts.OnUpdate(driver, 0.05)
+        assertTrue(ring.shown, "ready-node circles should return when shown again")
+        GT.IsShown = function() return false end
+        GT.IsEnabled = function() return true end
+        GT.HUD.db.nodeDotsAll = false
+        driver.scripts.OnUpdate(driver, 0.3)
+        assertTrue(not ring.shown, "the default marker scope should follow the current selection")
+        GT.HUD.db.nodeDotsAll = true
+        driver.scripts.OnUpdate(driver, 0.05)
+        assertTrue(ring.shown, "the all-items scope should include enabled items outside the selection")
         GT.HUD.SetPulseDebug(false)
         assertTrue(not marker.horizontal.shown and not marker.vertical.shown,
             "debug crosshairs should hide when disabled")
@@ -1280,7 +1696,8 @@ test("pulse alignment crosshairs share the pin center and can be toggled", funct
         assertTrue(not marker.horizontal.shown and not marker.vertical.shown,
             "debug crosshairs should hide when the node is no longer ready")
     end)
-    GT.HUD, CreateFrame, GT.Col = oldHUD, oldCreateFrame, oldCol
+    GT.HUD, CreateFrame, GT.Col, GT.GetDistance = oldHUD, oldCreateFrame, oldCol, oldDistance
+    GT.IsShown, GT.IsEnabled = oldIsShown, oldIsEnabled
     assertTrue(ok, tostring(err))
 end)
 

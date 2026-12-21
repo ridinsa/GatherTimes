@@ -224,16 +224,20 @@ local function ShowChipTip(owner, refresh)
     if not def then return end
     local list = GT.GroupNodeTimers(r.key, r.gi, C_Map.GetBestMapForUnit("player"))
     local tip = GT.Tip
-    local title = def.label .. " " .. (r.label or "")
+    local skill = GT.SKILLS and GT.SKILLS[r.key]
+    local skillText = skill and (skill[2] and (skill[1] .. "-" .. skill[2]) or tostring(skill[1]))
+    local title = def.label .. " " .. (r.label or "") .. (skillText and (" (" .. skillText .. ")") or "")
     local shape = #list                                 -- the number of node lines (0 = the "no timer" line)
-    if refresh and tip.owner == owner and tip.frame:IsShown() and owner.tipShape == shape then
+    if refresh and tip.owner == owner and tip.frame:IsShown()
+        and owner.tipShape == shape then
         tip:SetLineTexts(1, title)
         if shape == 0 then tip:SetLineTexts(2, GT.TR("No timer running")) end
         for i, t in ipairs(list) do
             local text
             if t.left <= 0 then text = GT.TR("Ready")
             else text = (t.est and "~" or "") .. GT.FormatMmss(t.left) end
-            tip:SetLineTexts(i + 1, GT.TRF(t.taken and "Taken by someone %s" or "Looted %s", date("%H:%M", t.time)), text)
+            tip:SetLineTexts(i + 1,
+                GT.TRF(t.taken and "Taken by someone %s" or "Looted %s", date("%H:%M", t.time)), text)
         end
         tip:Show()
         return

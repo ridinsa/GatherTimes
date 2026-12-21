@@ -102,6 +102,8 @@ function HUD.Set(key, value, fromUI)
         HUD.Tracking.Place()
     elseif key == "autoGather" or key == "autoOffCity" then
         HUD.CheckAutoGather()
+    elseif key == "nodeDotsAll" then
+        if GT.SyncSpawnPins then GT.SyncSpawnPins() end
     elseif key == "trackIdle" then
         if not S.active then
             if not HUD.UseOwnIdle() then

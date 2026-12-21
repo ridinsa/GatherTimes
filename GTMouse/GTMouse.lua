@@ -1,4 +1,4 @@
--- GTMouse.lua : mouse-look toggle (one key binding) and a resizable red player arrow on FarmHud.
+-- GTMouse.lua : mouse-look toggle, quick controls, and a customizable player arrow on FarmHud.
 -- The shared API lives in the global GTMouse table. GTMouseSettings.lua and GTMouseOptions.lua build their menus on it.
 
 local PREFIX_OK, PREFIX_ERR = "|cff80ff80GTMouse:|r", "|cffff4040GTMouse:|r"
@@ -11,6 +11,11 @@ local DEFAULTS = {
     gtmoveMount          = false,   -- mouse-look follows mounting and dismounting
     gtmoveFarmArrow      = true,    -- red arrow on the HUD (FarmHud or GatherTimes) while mouse-look is on
     gtmoveArrowSize      = 40,      -- 16-128 px
+    gtmoveArrowColor     = { 1, 0.1, 0.1 },
+    gtmoveArrowOpacity   = 75,      -- percent
+    gtmoveArrowHideStationary = false,
+    gtmoveArrowStationaryDelay = 2, -- seconds before fading the arrow while stationary
+    gtmoveAutoPauseUI    = true,    -- pause mouse-look over game panels and resume when they close
     gtmoveNoteTop        = 160,     -- 40-400 px from the top of the screen
     gtmoveNoteSecs       = 3,       -- 1-10 s
     gtmoveCursorTrail    = true,    -- ring that follows the cursor after mouse-look ends
@@ -21,6 +26,25 @@ local DEFAULTS = {
     gtmoveSpotColor      = { 1, 1, 1 },
     gtmoveTrailOpacity   = 100,     -- percent
     gtmoveSpotOpacity    = 100,
+}
+
+local PRESET_ORDER = { "gathering", "travel", "combat" }
+local PRESET_DEFAULTS = {
+    gathering = {
+        sensitivity = 4.5, gtmoveFarmArrow = true, gtmoveArrowSize = 40,
+        gtmoveArrowColor = { 0.2, 0.9, 0.25 }, gtmoveArrowOpacity = 90,
+        gtmoveArrowHideStationary = false, gtmoveArrowStationaryDelay = 2,
+    },
+    travel = {
+        sensitivity = 6, gtmoveFarmArrow = true, gtmoveArrowSize = 48,
+        gtmoveArrowColor = { 0.2, 0.65, 1 }, gtmoveArrowOpacity = 80,
+        gtmoveArrowHideStationary = false, gtmoveArrowStationaryDelay = 2,
+    },
+    combat = {
+        sensitivity = 8, gtmoveFarmArrow = true, gtmoveArrowSize = 40,
+        gtmoveArrowColor = { 1, 0.15, 0.1 }, gtmoveArrowOpacity = 100,
+        gtmoveArrowHideStationary = true, gtmoveArrowStationaryDelay = 1,
+    },
 }
 
 -- Sensitivity: level 1-10 maps to cameraYawMoveSpeed 90-270, 20 units per level.
@@ -46,6 +70,8 @@ end
 
 local NUMBER_RANGES = {
     gtmoveArrowSize = { 16, 128, 4 },
+    gtmoveArrowOpacity = { 10, 100, 5 },
+    gtmoveArrowStationaryDelay = { 0, 10, 0.5 },
     gtmoveNoteTop = { 40, 400, 10 },
     gtmoveNoteSecs = { 1, 10, 1 },
     gtmoveCursorSpotSize = { 1, 4, 1 },
@@ -116,6 +142,8 @@ resetFrame:SetScript("OnEvent", function(self, _, addonName)
     GTMouseDB.gtmoveWasOn, GTMouseDB.gtmoveRemember = nil, nil
     GTMouseDB.gtmoveCursor, GTMouseDB.gtmoveCursorSize = nil, nil
     GTMouseDB.gtmoveRightReenable = nil
+    GTMouseDB.gtmoveTurnAD = nil
+    GTMouseDB.gtmoveStatusIndicator = nil
     SyncDoubleRightWatch()
 end)
 
@@ -133,6 +161,9 @@ end
 
 BINDING_HEADER_GTMOUSE = "GTMouse"
 BINDING_NAME_GTMOUSE_TOGGLE = "Toggle mouse-look"
+BINDING_NAME_GTMOUSE_SENSITIVITY_UP = "Increase mouse-look sensitivity"
+BINDING_NAME_GTMOUSE_SENSITIVITY_DOWN = "Decrease mouse-look sensitivity"
+BINDING_NAME_GTMOUSE_CYCLE_PRESET = "Cycle GTMouse preset"
 
 local function IsMouseLooking()
     return IsMouselooking and IsMouselooking() and true or false
@@ -146,17 +177,17 @@ local UpdateArrow
 ------------------------------------------------------------------------------------------------------------------
 
 local function GetYawSpeed()
-    return tonumber(GetCVar("cameraYawMoveSpeed")) or YAW_DEFAULT
+    return FiniteNumber(GetCVar("cameraYawMoveSpeed")) or YAW_DEFAULT
 end
 
 local function SetYawSpeed(yaw)
-    yaw = math.max(YAW_MIN, math.min(YAW_MAX, tonumber(yaw) or YAW_DEFAULT))
+    yaw = math.max(YAW_MIN, math.min(YAW_MAX, FiniteNumber(yaw) or YAW_DEFAULT))
     SetCVar("cameraYawMoveSpeed", yaw)
     SetCVar("cameraPitchMoveSpeed", yaw / 2)
 end
 
 local function SetSensitivityLevel(level, quiet)
-    level = tonumber(level)
+    level = FiniteNumber(level)
     if not level or level < 1 or level > 10 then
         print(PREFIX_ERR, "Sensitivity must be a number from 1 to 10.")
         return false
@@ -305,6 +336,7 @@ local function HideCharMark()
 end
 
 local SetMouseLooking                   -- defined below
+local resumeAfterUI = false
 
 -- Runs only while GTMouse's mouse-look is on. Notices when the game ends it, and keeps the red arrow in step.
 local monitor = CreateFrame("Frame")
@@ -390,6 +422,7 @@ end
 
 local function ToggleMouseLooking()
     if not RequireEnabled() then return end
+    resumeAfterUI = false
     mountStarted = false
     SetMouseLooking(not ownLook)
 end
@@ -615,14 +648,108 @@ SyncDoubleRightWatch = function()
     end
 end
 
--- opening the game menu, closing windows, starting to type in chat, or pressing Esc in the chat box ends mouse-look
+-- Chat input always stops mouse-look. Other panels pause it and resume only if GTMouse had started it.
 local function StopMouseLookForUI()
     HideConfirm()
+    resumeAfterUI = false
     if IsEnabled() and ownLook and IsMouseLooking() then SetMouseLooking(false, true) end
 end
-for _, name in ipairs({ "ToggleGameMenu", "CloseWindows", "ChatEdit_ActivateChat", "ChatEdit_OnEscapePressed" }) do
+
+local watchedUIFrames = {}
+local UI_PAUSE_FRAME_NAMES = {
+    "WorldMapFrame", "GameMenuFrame", "CharacterFrame", "SpellBookFrame", "QuestFrame",
+    "MerchantFrame", "FriendsFrame", "BankFrame", "MailFrame", "AuctionHouseFrame",
+    "SettingsPanel", "VideoOptionsFrame", "InterfaceOptionsFrame", "CollectionsJournal",
+    "EncounterJournal", "ProfessionsFrame", "GossipFrame", "PlayerChoiceFrame",
+}
+
+local function AnyBlockingUIShown()
+    for frame in pairs(watchedUIFrames) do
+        if frame.IsShown and frame:IsShown() then return true end
+    end
+    return false
+end
+
+local function PauseForUI()
+    if GetSetting("gtmoveAutoPauseUI") ~= true then return end
+    HideConfirm()
+    if ownLook and IsMouseLooking() then
+        resumeAfterUI = true
+        SetMouseLooking(false, true)
+    end
+end
+
+local function ResumeAfterUI()
+    if not resumeAfterUI then return end
+    if GetSetting("gtmoveAutoPauseUI") ~= true or not IsEnabled() then
+        resumeAfterUI = false
+        return
+    end
+    if AnyBlockingUIShown() then return end
+    resumeAfterUI = false
+    SetMouseLooking(true, true)
+end
+
+local function WatchUIFrame(frame)
+    if not frame or watchedUIFrames[frame] or not frame.HookScript then return end
+    watchedUIFrames[frame] = true
+    frame:HookScript("OnShow", PauseForUI)
+    frame:HookScript("OnHide", function()
+        C_Timer.After(0, ResumeAfterUI)
+    end)
+end
+
+local function WatchKnownUIFrames()
+    for _, name in ipairs(UI_PAUSE_FRAME_NAMES) do WatchUIFrame(_G[name]) end
+    for i = 1, (NUM_CONTAINER_FRAMES or 13) do
+        WatchUIFrame(_G["ContainerFrame" .. i])
+    end
+end
+
+local function ScheduleResumeCheck()
+    C_Timer.After(0, function()
+        WatchKnownUIFrames()
+        ResumeAfterUI()
+    end)
+end
+
+WatchKnownUIFrames()
+for _, name in ipairs({ "ChatEdit_ActivateChat", "ChatEdit_OnEscapePressed" }) do
     if type(_G[name]) == "function" then hooksecurefunc(name, StopMouseLookForUI) end
 end
+if type(_G.ShowUIPanel) == "function" then
+    hooksecurefunc("ShowUIPanel", function(frame)
+        WatchUIFrame(frame)
+        if frame and frame.IsShown and frame:IsShown() then PauseForUI() end
+    end)
+end
+if type(_G.HideUIPanel) == "function" then
+    hooksecurefunc("HideUIPanel", ScheduleResumeCheck)
+end
+for _, name in ipairs({ "OpenAllBags", "ToggleBackpack" }) do
+    if type(_G[name]) == "function" then
+        hooksecurefunc(name, function()
+            C_Timer.After(0, function()
+                WatchKnownUIFrames()
+                if AnyBlockingUIShown() then PauseForUI() end
+            end)
+        end)
+    end
+end
+if type(_G.CloseAllBags) == "function" then hooksecurefunc("CloseAllBags", ScheduleResumeCheck) end
+if type(_G.ToggleGameMenu) == "function" then
+    hooksecurefunc("ToggleGameMenu", function()
+        C_Timer.After(0, function()
+            WatchKnownUIFrames()
+            if GameMenuFrame and GameMenuFrame.IsShown and GameMenuFrame:IsShown() then
+                PauseForUI()
+            else
+                ResumeAfterUI()
+            end
+        end)
+    end)
+end
+if type(_G.CloseWindows) == "function" then hooksecurefunc("CloseWindows", ScheduleResumeCheck) end
 
 -- mount auto-toggle: MountOn starts mouse-look only if it is not already on, and MountOff ends only what it started
 local MountCheck
@@ -635,6 +762,7 @@ end
 local function MountOff()
     if not mountStarted then return end
     mountStarted = false
+    resumeAfterUI = false
     if ownLook then SetMouseLooking(false, true) end
 end
 
@@ -644,6 +772,7 @@ local function SetEnabled(value)
     if value == true then
         if MountCheck then MountCheck() end
     else
+        resumeAfterUI = false
         HideConfirm()
         mountStarted = false
         if ownLook then SetMouseLooking(false, true) end     -- only GTMouse's own mouse-look; the player's own is left alone
@@ -651,18 +780,19 @@ local function SetEnabled(value)
 end
 
 ------------------------------------------------------------------------------------------------------------------
--- red player arrow on the HUD (FarmHud or GatherTimes)
+-- customizable player arrow on the HUD (FarmHud or GatherTimes)
 ------------------------------------------------------------------------------------------------------------------
 
 -- FarmHud turns the minimap into the HUD, and the game draws its player arrow at a fixed size that addons cannot
 -- change. While the red arrow is wanted, the game's arrow is swapped for a blank texture and the default arrow,
 -- tinted see-through red, is drawn at the chosen size over the middle of the minimap.
-local ARROW_RED_TINT = { 1, 0.1, 0.1, 0.75 }
 local ARROW_BLANK = "Interface\\AddOns\\GTMouse\\Blank"
 local ARROW_DEFAULT = "Interface\\Minimap\\MinimapArrow"
 local ARROW_SIZE_MIN, ARROW_SIZE_MAX = 16, 128
 local lastArrow                     -- the texture FarmHud / the game last set, restored when the red arrow ends
 local arrowRed = false
+local arrowStationaryElapsed = 0
+local ARROW_FADE_SECONDS = 0.5
 
 local arrowFrame = CreateFrame("Frame", nil, UIParent)
 arrowFrame:EnableMouse(false)
@@ -670,7 +800,6 @@ arrowFrame:Hide()
 local arrowTexture = arrowFrame:CreateTexture(nil, "OVERLAY")
 arrowTexture:SetAllPoints()
 arrowTexture:SetTexture(ARROW_DEFAULT)
-arrowTexture:SetVertexColor(ARROW_RED_TINT[1], ARROW_RED_TINT[2], ARROW_RED_TINT[3], ARROW_RED_TINT[4])
 
 local function ArrowSize()
     local size = tonumber(GetSetting("gtmoveArrowSize")) or DEFAULTS.gtmoveArrowSize
@@ -693,6 +822,24 @@ local function TurnArrow()
     arrowTexture:SetRotation(-(facing or 0))
 end
 
+local function UpdateArrowVisibility(elapsed)
+    if not GetUnitSpeed then return end
+    local speed = GetUnitSpeed("player") or 0
+    if speed > 0.1 then
+        arrowStationaryElapsed = 0
+        arrowFrame:SetAlpha(GetOpacity("gtmoveArrowOpacity"))
+        arrowFrame:Show()
+        return
+    end
+
+    arrowStationaryElapsed = arrowStationaryElapsed + elapsed
+    if GetSetting("gtmoveArrowHideStationary") ~= true then return end
+    local delay = tonumber(GetSetting("gtmoveArrowStationaryDelay")) or 2
+    local fade = math.max(0, 1 - math.max(0, arrowStationaryElapsed - delay) / ARROW_FADE_SECONDS)
+    arrowFrame:SetAlpha(GetOpacity("gtmoveArrowOpacity") * fade)
+    if fade <= 0 then arrowFrame:Hide() end
+end
+
 -- Turning the arrow needs a per-frame update, so this frame only runs while the red arrow is shown.
 local arrowTurner = CreateFrame("Frame")
 arrowTurner:Hide()
@@ -700,8 +847,10 @@ local turnElapsed = 0
 arrowTurner:SetScript("OnUpdate", function(_, delta)
     turnElapsed = turnElapsed + delta
     if turnElapsed < 0.05 then return end
+    local elapsed = turnElapsed
     turnElapsed = 0
     TurnArrow()
+    UpdateArrowVisibility(elapsed)
 end)
 
 -- Our own calls are flagged, so they are never taken for the stock arrow. Calls by other addons are remembered,
@@ -766,11 +915,15 @@ UpdateArrow = function()
     if want then
         if not arrowRed then
             arrowRed = true
+            arrowStationaryElapsed = 0
+            arrowFrame:SetAlpha(GetOpacity("gtmoveArrowOpacity"))
+            arrowFrame:Show()
             SetArrow(ARROW_BLANK)
         end
+        local r, g, b = GetColor("gtmoveArrowColor")
+        arrowTexture:SetVertexColor(r, g, b, 1)
         LayoutArrow()
         TurnArrow()
-        arrowFrame:Show()
         arrowTurner:Show()
     elseif arrowRed then
         arrowRed = false
@@ -780,6 +933,15 @@ UpdateArrow = function()
     end
 end
 
+local function RefreshArrowSettings()
+    if arrowRed then
+        arrowStationaryElapsed = 0
+        arrowFrame:SetAlpha(GetOpacity("gtmoveArrowOpacity"))
+        arrowFrame:Show()
+    end
+    UpdateArrow()
+end
+
 ------------------------------------------------------------------------------------------------------------------
 -- the one place settings are changed. Both menus call this, so side effects are the same everywhere.
 ------------------------------------------------------------------------------------------------------------------
@@ -787,7 +949,12 @@ end
 local AFTER_CHANGE = {
     gtmoveFarmArrow = function() UpdateArrow() end,
     gtmoveCharMarker = function() UpdateArrow() end,
-    gtmoveArrowSize = function() UpdateArrow() end,
+    gtmoveArrowSize = RefreshArrowSettings,
+    gtmoveArrowColor = RefreshArrowSettings,
+    gtmoveArrowOpacity = RefreshArrowSettings,
+    gtmoveArrowHideStationary = RefreshArrowSettings,
+    gtmoveArrowStationaryDelay = RefreshArrowSettings,
+    gtmoveAutoPauseUI = function() if GetSetting("gtmoveAutoPauseUI") ~= true then resumeAfterUI = false end end,
     gtmoveMount = function() if MountCheck then MountCheck() end end,
     gtmoveDoubleRight = function() SyncDoubleRightWatch() end,
 }
@@ -818,6 +985,106 @@ function api.ChangeSetting(key, value)
     if AFTER_CHANGE[key] then AFTER_CHANGE[key]() end
 end
 
+local PRESET_SETTING_KEYS = {
+    "gtmoveFarmArrow", "gtmoveArrowSize", "gtmoveArrowColor", "gtmoveArrowOpacity",
+    "gtmoveArrowHideStationary", "gtmoveArrowStationaryDelay",
+}
+
+local function NormalizePreset(name, source)
+    local defaults = PRESET_DEFAULTS[name]
+    if type(source) ~= "table" then source = defaults end
+    local preset = {}
+    local sensitivity = FiniteNumber(source.sensitivity) or defaults.sensitivity
+    preset.sensitivity = RoundHalf(math.max(1, math.min(10, sensitivity)))
+    for _, key in ipairs(PRESET_SETTING_KEYS) do
+        local default, value = defaults[key], source[key]
+        if type(default) == "boolean" then
+            if type(value) == "boolean" then preset[key] = value else preset[key] = default end
+        elseif type(default) == "table" then
+            local color = {}
+            for i = 1, 3 do
+                local channel = type(value) == "table" and FiniteNumber(value[i]) or nil
+                color[i] = channel and math.max(0, math.min(1, channel)) or default[i]
+            end
+            preset[key] = color
+        else
+            local number = FiniteNumber(value) or default
+            local range = NUMBER_RANGES[key]
+            if range then
+                number = math.max(range[1], math.min(range[2], number))
+                number = range[1] + math.floor((number - range[1]) / range[3] + 0.5) * range[3]
+            end
+            preset[key] = number
+        end
+    end
+    return preset
+end
+
+local function PresetName(name)
+    name = string.lower(strtrim(name or ""))
+    for _, knownName in ipairs(PRESET_ORDER) do
+        if name == knownName then return knownName end
+    end
+end
+
+local function SavePreset(name)
+    name = PresetName(name)
+    if not name then
+        print(PREFIX_ERR, "Choose gathering, travel, or combat.")
+        return false
+    end
+    local snapshot = { sensitivity = GetSensitivityLevel() }
+    for _, key in ipairs(PRESET_SETTING_KEYS) do
+        local value = GetSetting(key)
+        snapshot[key] = type(value) == "table" and { value[1], value[2], value[3] } or value
+    end
+    if type(GTMouseDB.gtmovePresets) ~= "table" then GTMouseDB.gtmovePresets = {} end
+    GTMouseDB.gtmovePresets[name] = NormalizePreset(name, snapshot)
+    GTMouseDB.gtmoveActivePreset = name
+    print(PREFIX_OK, "Saved", name, "preset.")
+    return true
+end
+
+local function ApplyPreset(name)
+    name = PresetName(name)
+    if not name then
+        print(PREFIX_ERR, "Choose gathering, travel, or combat.")
+        return false
+    end
+    local saved = type(GTMouseDB.gtmovePresets) == "table" and GTMouseDB.gtmovePresets[name] or nil
+    local preset = NormalizePreset(name, saved)
+    SetSensitivityLevel(preset.sensitivity, true)
+    for _, key in ipairs(PRESET_SETTING_KEYS) do api.ChangeSetting(key, preset[key]) end
+    GTMouseDB.gtmoveActivePreset = name
+    if api.RefreshOptions then api.RefreshOptions() end
+    Note("Preset: " .. name)
+    return true
+end
+
+local function CyclePreset()
+    local current = GTMouseDB.gtmoveActivePreset
+    local index = 0
+    for i, name in ipairs(PRESET_ORDER) do
+        if name == current then index = i; break end
+    end
+    return ApplyPreset(PRESET_ORDER[index % #PRESET_ORDER + 1])
+end
+
+function api.AdjustSensitivity(delta)
+    delta = FiniteNumber(delta)
+    if not delta then return false end
+    local level = math.max(1, math.min(10, GetSensitivityLevel() + delta))
+    if not SetSensitivityLevel(level, true) then return false end
+    Note(string.format("Sensitivity: %.1f/10", GetSensitivityLevel()))
+    return true
+end
+
+function api.SensitivityUp() return api.AdjustSensitivity(0.5) end
+function api.SensitivityDown() return api.AdjustSensitivity(-0.5) end
+function api.CyclePreset() return CyclePreset() end
+function api.SavePreset(name) return SavePreset(name) end
+function api.ApplyPreset(name) return ApplyPreset(name) end
+
 _G.GTMouse = api
 
 ------------------------------------------------------------------------------------------------------------------
@@ -834,12 +1101,16 @@ local function ShowHelp()
     print("  /gtmouse sensitivity - show mouse-look sensitivity")
     print("  /gtmouse sensitivity 1-10 - set sensitivity")
     print("  /gtmouse reset - restore default sensitivity")
-    print("  The toggle key is set in the GTMouse menu (/gtmouse).")
+    print("  /gtmouse preset gathering|travel|combat - apply a preset")
+    print("  /gtmouse preset save gathering|travel|combat - save current settings")
+    print("  /gtmouse preset cycle - apply the next preset")
+    print("  Key bindings for toggle, sensitivity, and preset cycling are in /gtmouse.")
 end
 
 local function Slash(message)
     message = string.lower(strtrim(message or ""))
     local sensitivityArg = message:match("^sensitivity%s+(.+)$")
+    local presetCommand, presetName = message:match("^preset%s+(%S+)%s*(%S*)$")
     if message == "on" or message == "enable" then
         if RequireEnabled() then
             mountStarted = false
@@ -847,6 +1118,7 @@ local function Slash(message)
         end
     elseif message == "off" or message == "disable" then
         if RequireEnabled() then
+            resumeAfterUI = false
             mountStarted = false
             SetMouseLooking(false)
         end
@@ -861,6 +1133,13 @@ local function Slash(message)
     elseif message == "status" then
         print(PREFIX_OK, "GTMouse is", (IsEnabled() and "on." or "off."), "Mouse-look is", ownLook and "on." or "off.")
         print(string.format("Mouse-look sensitivity: %.1f/10", GetSensitivityLevel()))
+        if GTMouseDB.gtmoveActivePreset then print(PREFIX_OK, "Active preset:", GTMouseDB.gtmoveActivePreset) end
+    elseif presetCommand == "save" then
+        SavePreset(presetName)
+    elseif presetCommand == "cycle" then
+        CyclePreset()
+    elseif presetCommand then
+        ApplyPreset(presetCommand)
     elseif message == "sensitivity" then
         print(PREFIX_OK, string.format("Mouse-look sensitivity is %.1f/10.", GetSensitivityLevel()))
     elseif sensitivityArg then

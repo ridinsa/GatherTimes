@@ -2,4 +2,13 @@
     <Binding name="GTMOUSE_TOGGLE" header="GTMOUSE" category="ADDONS">
         if GTMouse then GTMouse.Toggle() end
     </Binding>
+    <Binding name="GTMOUSE_SENSITIVITY_UP" category="ADDONS">
+        if GTMouse then GTMouse.SensitivityUp() end
+    </Binding>
+    <Binding name="GTMOUSE_SENSITIVITY_DOWN" category="ADDONS">
+        if GTMouse then GTMouse.SensitivityDown() end
+    </Binding>
+    <Binding name="GTMOUSE_CYCLE_PRESET" category="ADDONS">
+        if GTMouse then GTMouse.CyclePreset() end
+    </Binding>
 </Bindings>

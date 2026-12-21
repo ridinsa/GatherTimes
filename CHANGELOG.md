@@ -1,30 +1,31 @@
 # GatherTimes
 
+## 0.26.8 (2026-12-21)
+- Improved HUD and soft-target notice; made GTTips stop its timer when disabled.
+
 ## 0.26.7 (2026-12-15)
-- HUD: remote-view labels, node pulses/confidence, clearer readouts, and smoother bar fades.
-- Gathering: spawn locations improve with repeated loots; routes can filter for confirmed spots.
-- Auction scans: added WoW Forever browse fallback and per-page timeouts.
+- Improved HUD, spawn tracking and auction scans.
 
 ## 0.26.6 (2026-12-09)
 - GTBag and GTMouse updates.
 
 ## 0.26.5 (2026-12-07)
-- HUD/UI polish, compatibility and XP fixes; bundled GTFriendsHealthMonitor.
+- Improved UI, compatibility and XP; bundled GTFriendsHealthMonitor.
 
 ## 0.26.4 (2026-12-05)
-- Added the GTH shortcut, item prioritization, and zone-filtered bag chips; simplified item selection.
+- Added shortcuts and item filters; simplified selection.
 
 ## 0.26.3 (2026-12-02)
-- Added Eagle map controls, chase distances and item icons; reduced HUD/bar overhead.
+- Improved Eagle map and reduced HUD overhead.
 
 ## 0.26.1 (2026-11-29)
-- Added searchable item selection, Groups view, and GTTips; improved HUD tooltips and removed unused UI/code.
+- Added search, Groups and GTTips; improved tooltips.
 
 ## 0.26.0 (2026-11-27)
-- Moved mouse-look to GTMouse; added hover-key options and fixed HUD interaction.
+- Moved mouse-look to GTMouse; improved HUD controls.
 
 ## 0.25.4 (2026-11-25)
-- Added pin clustering and whisper sounds; fixed Hardcore session separation.
+- Added pin clustering and whisper sounds; fixed session tracking.
 
 ## 0.25.3 (2026-11-23)
 - Fixed mouse-look activating after reload.
@@ -33,10 +34,10 @@
 - Bundled GTBag; added load-on-demand GTMove.
 
 ## 0.25.1 (2026-11-19)
-- Added competition and auction scans; fixed XP goals, Eagle detection and duplicate timers.
+- Added competition/auction scans; fixed XP, Eagle and timer issues.
 
 ## 0.25.0 (2026-11-18)
-- Added zone timer cleanup, load-on-demand modules and GatherMate2 import; reduced overhead.
+- Added load-on-demand modules and GatherMate2 import; reduced overhead.
 
 ## 0.24.9 (2026-11-16)
 - Added HUD/Eagle hover tooltips.
@@ -48,10 +49,10 @@
 - Added Friend/Guild Notifier.
 
 ## 0.24.6 (2026-11-12)
-- Added Performance/Pings tabs and XP goals/history.
+- Added performance, pings and XP tracking.
 
 ## 0.24.5 (2026-11-11)
-- Added skill ETA, best-node estimate and taken-spot detection.
+- Added skill ETA and node estimates.
 
 ## 0.24.4 (2026-11-11)
 - Fixed stray ping circle on HUD map clicks.
@@ -60,10 +61,10 @@
 - Added target-of-target hiding in combat.
 
 ## 0.24.2 (2026-11-08)
-- Added Eagle map, yard rings and LibDataBroker support.
+- Added Eagle map, range rings and LibDataBroker.
 
 ## 0.24.1 (2026-11-07)
 - Added graphics quality control (`/gt gfx`).
 
 ## 0.24.0 (2026-11-06)
-- Added hero/pet XP to the minimized bar (`/gt xp`).
+- Added hero and pet XP to the minimized bar.
