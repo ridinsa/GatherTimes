@@ -1,4 +1,4 @@
--- PanelNav.lua : the "Nav" panel  (sub-tabs: Route / Markers / Arrow)
+-- PanelNav.lua : the "Nav" panel  (sub-tabs: Route / Markers / Arrow / Skill)
 local _, GT = ...
 GT.panelBuilders = GT.panelBuilders or {}
 -- NOTE: GT.UI is created by Util.lua, which loads AFTER this file, so it is read lazily (GT.UI.x)
@@ -60,17 +60,19 @@ local function WaypointToNearest()
     end
 end
 
--- the three tabs share the 288 px content width of the panel: 3 x 94 px + 2 gaps of 3 px
-local TAB_W, TAB_GAP = 94, 3
+-- Four tabs share the 288 px content width of the panel.
+local TAB_W, TAB_GAP = 69, 3
 
 GT.panelBuilders.Nav = function(panel, content)
     local cfg = GT.cfg
     local subs, tabs, active = {}, {}, "route"
+    local RefreshSkillPane
 
     local function ShowSub(id)
         active = id
         for sid, f in pairs(subs) do f:SetShown(sid == id) end
         for sid, b in pairs(tabs) do GT:SetButtonActive(b, sid == id) end
+        if id == "skill" and RefreshSkillPane then RefreshSkillPane() end
     end
 
     local function AddSub(id, text, index, description)
@@ -89,6 +91,7 @@ GT.panelBuilders.Nav = function(panel, content)
     local route   = AddSub("route",   "Route",   1, "Plan and manage an optimized gathering route.")
     local markers = AddSub("markers", "Markers", 2, "Control spawn pins and group labels on the map and minimap.")
     local arrow   = AddSub("arrow",   "Arrow",   3, "Configure the direction arrow and TomTom waypoint options.")
+    local skill   = AddSub("skill",   "Skill",   4, "Track Herbalism or Mining skill and find known zones with eligible nodes.")
 
     local function Check(parent, y, text, get, set, description)
         local cb = GT:CreateCheckLabel(parent, text, get, set)
@@ -216,12 +219,11 @@ GT.panelBuilders.Nav = function(panel, content)
     GT.uiRefresh[#GT.uiRefresh + 1] = function() offsetSlider:Refresh() end
     AddTip(offsetSlider.slider, "Node offset while gathering",
         "Adjust the recorded node position by this distance while gathering. Zero disables the offset.")
-    Note(markers, -278, "Pins mark remembered spots. The G number matches the Timers list.")
-    Check(markers, -302, "Move soft-target indicator",
+    Check(markers, -278, "Move soft-target indicator",
         function() return GT.IsSoftIndicatorUnlocked and GT.IsSoftIndicatorUnlocked() end,
         function(v) if GT.SetSoftIndicatorUnlocked then GT.SetSoftIndicatorUnlocked(v) end end,
         "Unlock the centre-screen soft-target notice to drag it and resize it with the mouse wheel. Lock it again when placed.")
-    Button(markers, "Reset position", 120, 0, -326, function()
+    Button(markers, "Reset position", 120, 0, -302, function()
         if GT.ResetSoftIndicatorPosition then GT.ResetSoftIndicatorPosition() end
     end, "Put the soft-target notice back in the centre of the screen at normal size.")
 
@@ -254,6 +256,142 @@ GT.panelBuilders.Nav = function(panel, content)
         "Set a TomTom waypoint or direction arrow to the nearest enabled node within range.")
     Note(arrow, -148, "Needs TomTom. Points to the nearest enabled node in range and follows the active route.")
 
+    ----------------------------------------------------------------- Skill
+    local profession = "Herbalism"
+    local herbButton = GT:CreateFlatButton(skill, "Herbalism", 140, 20)
+    herbButton:SetPoint("TOPLEFT", 0, 0)
+    local miningButton = GT:CreateFlatButton(skill, "Mining", 140, 20)
+    miningButton:SetPoint("TOPRIGHT", 0, 0)
+
+    local skillText = GT.Font(skill, nil, "OVERLAY", "GameFontNormalSmall")
+    skillText:SetPoint("TOPLEFT", 2, -28)
+    skillText:SetWidth(284)
+    local progress = skill:CreateTexture(nil, "ARTWORK")
+    progress:SetTexture("Interface\\Buttons\\WHITE8X8")
+    progress:SetVertexColor(0.25, 0.75, 0.25, 1)
+    progress:SetPoint("TOPLEFT", 2, -49)
+    progress:SetSize(1, 7)
+    local etaText = GT.Font(skill, nil, "OVERLAY", "GameFontDisableSmall")
+    etaText:SetPoint("TOPLEFT", 2, -61)
+    etaText:SetWidth(284)
+    local zonesTitle = GT.Font(skill, nil, "OVERLAY", "GameFontNormalSmall")
+    zonesTitle:SetPoint("TOPLEFT", 2, -84)
+    zonesTitle:SetText(GT.TR("Best known zones for skill-ups"))
+    local routeSkill = GT:CreateFlatButton(skill, "Route skill-ups", 112, 20)
+    routeSkill:SetPoint("TOPRIGHT", skill, "TOPRIGHT", 0, -82)
+    routeSkill:SetScript("OnClick", function()
+        GT.UI.RouteOptimizer:Plan({ skillProfession = profession })
+    end)
+    AddTip(routeSkill, "Route skill-ups",
+        "Plan a route through the spots on this map that can still give a skill-up for the selected profession. "
+        .. "Uses the Route tab's settings (ready-only, time window, range).", "ANCHOR_TOP")
+    local emptyZones = GT.Font(skill, nil, "OVERLAY", "GameFontDisableSmall")
+    emptyZones:SetPoint("TOPLEFT", 2, -111)
+    emptyZones:SetWidth(284)
+
+    local zoneList = GT:CreateScrollList(skill, 288, 168, 34,
+        function(list)
+            local row = CreateFrame("Button", nil, list)
+            row:EnableMouse(true)
+            row.name = GT.Font(row, nil, "OVERLAY", "GameFontNormalSmall")
+            row.name:SetPoint("TOPLEFT", 2, -2)
+            row.name:SetWidth(270)
+            row.info = GT.Font(row, nil, "OVERLAY", "GameFontDisableSmall")
+            row.info:SetPoint("TOPLEFT", 2, -17)
+            row.info:SetWidth(270)
+            row:SetScript("OnClick", function(self)
+                if not self.item then return end
+                local frame = WorldMapFrame
+                if not (frame and frame.SetMapID) then
+                    GT.cprint(GT.TR("The world map is unavailable."))
+                    return
+                end
+                local ok, err = pcall(function()
+                    if not frame:IsShown() then
+                        if ShowUIPanel then ShowUIPanel(frame) else frame:Show() end
+                    end
+                    frame:SetMapID(self.item.mapID)
+                end)
+                if not ok then
+                    if GT.ReportError then GT.ReportError("skill zone map", err) end
+                    GT.cprint(GT.TR("Could not open that zone map."))
+                end
+            end)
+            AddTip(row, "Open zone map", "Open the selected zone on the world map.")
+            return row
+        end,
+        function(row, zone)
+            row.name:SetText(zone.name)
+            local names = {}
+            for i = 1, math.min(2, #zone.keys) do
+                local def = GT.nodes[zone.keys[i]]
+                names[#names + 1] = GT.TR(def and def.label or zone.keys[i])
+            end
+            if #zone.keys > 2 then names[#names + 1] = GT.TRF("+%d more", #zone.keys - 2) end
+            row.info:SetText(GT.TRF("%d spots (%d confirmed): %s", zone.spots, zone.confirmed,
+                table.concat(names, ", ")))
+        end)
+    zoneList:SetPoint("TOPLEFT", skill, "TOPLEFT", 0, -108)
+    Note(skill, -285, "Rankings use saved known spots; imported or sparse data may be incomplete.")
+    Note(skill, -306, "Click a zone to open its map.")
+
+    local function SelectProfession(value)
+        profession = value
+        GT:SetButtonActive(herbButton, profession == "Herbalism")
+        GT:SetButtonActive(miningButton, profession == "Mining")
+        if RefreshSkillPane then RefreshSkillPane() end
+    end
+    herbButton:SetScript("OnClick", function() SelectProfession("Herbalism") end)
+    miningButton:SetScript("OnClick", function() SelectProfession("Mining") end)
+    local lastSkillDataRevision = GT.spawnDataRevision or 0
+    RefreshSkillPane = function()
+        lastSkillDataRevision = GT.spawnDataRevision or 0
+        local current, cap = GT.PlayerSkill(profession, true)
+        if not GT.IsFiniteNumber(current) then
+            skillText:SetText(GT.TRF("%s is not learned.", GT.TR(profession)))
+            progress:SetWidth(1)
+            etaText:SetText("")
+            zoneList:SetItems({})
+            emptyZones:SetText(GT.TR("Learn this profession to see recommendations."))
+            emptyZones:Show()
+            return
+        end
+
+        current = math.max(0, math.floor(current))
+        local hasCap = GT.IsFiniteNumber(cap) and cap > 0
+        local capText = hasCap and tostring(math.floor(cap)) or "?"
+        skillText:SetText(GT.TRF("Current skill: %d / %s", current, capText))
+        local width = skill:GetWidth() - 4
+        local fraction = hasCap and math.min(1, current / cap) or 0
+        progress:SetWidth(math.max(1, width * fraction))
+
+        local eta = GT.SkillEta and GT.SkillEta(profession)
+        if eta and eta.nodes and eta.minutes then
+            etaText:SetText(GT.TRF("Next point: about %d gathers (%d min)", eta.nodes, eta.minutes))
+        elseif eta and eta.nodes then
+            etaText:SetText(GT.TRF("Next point: about %d gathers", eta.nodes))
+        elseif eta then
+            etaText:SetText(GT.TR("Gather until a skill-up to estimate the next point."))
+        else
+            etaText:SetText("")
+        end
+
+        local zones = GT.SkillZoneRecommendations(profession, current, hasCap and cap or nil, 5)
+        zoneList:SetItems(zones)
+        if #zones == 0 then
+            emptyZones:SetText(GT.TR(hasCap and current >= cap
+                and "At skill cap: no known nodes can grant a skill-up."
+                or "No known eligible spawn spots."))
+            emptyZones:Show()
+        else
+            emptyZones:Hide()
+        end
+    end
+    GT.RefreshSkillPanel = function()
+        if active == "skill" then RefreshSkillPane() end
+    end
+    GT:SetButtonActive(herbButton, true)
+
     ------------------------------------------------------------- show/update
     panel:SetScript("OnShow", function() ShowSub(active) end)
     local t = 0
@@ -263,6 +401,8 @@ GT.panelBuilders.Nav = function(panel, content)
             t = 0
             if active == "route" then                       -- only while the Route tab is open
                 GT.SetTextIfChanged(status, GT.TR("Route:") .. " " .. GT.UI.RouteOptimizer:GetStatus())
+            elseif active == "skill" and (GT.spawnDataRevision or 0) ~= lastSkillDataRevision then
+                RefreshSkillPane()
             end
         end
     end)

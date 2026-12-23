@@ -37,7 +37,7 @@ T.hud = H .. "小地图 HUD" .. E .. [[
 - 配置档：保存多种外观、切换或删除。所有角色共享配置档；每个角色分别记住自己的选择。
 - 重置配置档会恢复默认设置。]]
 
-T.credits = H .. "GatherTimes 0.26.8" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
 
 作者：miRidinsa
 网站：https://github.com/ridinsa/
@@ -54,8 +54,9 @@ T.credits = H .. "GatherTimes 0.26.8" .. E .. [[
 
 ]] .. H .. "新增内容" .. E .. [[
 
-- HUD：就绪节点以所选颜色脉冲显示；小地图皮肤和诊断选项移至高级标签。
-- 拍卖：新增 WoW Forever 分页备用搜索；价格按物品保存。
+- 技能路线和推荐技能区域。
+- 改进导航标记布局。
+- 修复 Eagle 和 Hardcore XP 目标加载。
 
 ]] .. H .. "辅助插件" .. E .. [[
 

@@ -335,7 +335,7 @@ end
 -- ---------------------------------------------------------------------------------------------- snapshots
 -- a slot is stored as { id, count, link, icon, quality }
 local function Unpack(p)
-    if not p then return nil end
+    if type(p) ~= "table" then return nil end
     local bound
     if p[6] ~= nil then bound = p[6] == 1 end
     return { id = p[1], count = p[2] or 1, link = p[3], icon = p[4] or IconOf(p[1]),
@@ -367,11 +367,9 @@ local function ReadContainers(ids, inventoryBags, old)
             if type(c) ~= "table" then c = {}; out[bag] = c end
             local oldN = type(c.n) == "number" and c.n or 0
             c.n = n
-            if inventoryBags then
-                c.isQuiverBag = ns.IsQuiverBag(bag)
-                local okF, _, family = pcall(ns.GetNumFree, bag)     -- 0 = general bag; profession, quiver... bags differ
-                c.family = okF and tonumber(family) or nil
-            end
+            if inventoryBags then c.isQuiverBag = ns.IsQuiverBag(bag) end
+            local okF, _, family = pcall(ns.GetNumFree, bag)         -- 0 = general bag; profession, quiver... bags differ
+            c.family = okF and tonumber(family) or nil
             for slot = 1, n do
                 local info = ns.ItemInfo(bag, slot, scanInfo)
                 if info then c[slot] = PackInto(c[slot], info) else c[slot] = nil end
@@ -473,7 +471,7 @@ local function CountPackedContainers(containers, id)
         if type(container) == "table" and type(container.n) == "number" then
             for slot = 1, container.n do
                 local packed = container[slot]
-                if packed and packed[1] == id then total = total + (tonumber(packed[2]) or 1) end
+            if type(packed) == "table" and packed[1] == id then total = total + (tonumber(packed[2]) or 1) end
             end
         end
     end
@@ -569,7 +567,7 @@ function ns.InventoryCounts(id)
             for _, tab in pairs(guild.tabs or {}) do
                 for slot = 1, GUILD_SLOTS do
                     local packed = tab[slot]
-                    if packed and packed[1] == id then n = n + (tonumber(packed[2]) or 1) end
+                    if type(packed) == "table" and packed[1] == id then n = n + (tonumber(packed[2]) or 1) end
                 end
             end
             Add("guild", n, guild.t)
@@ -635,7 +633,7 @@ function ns.Summary()
             if type(c) == "table" and type(c.n) == "number" then
                 for slot = 1, c.n do
                     local p = c[slot]
-                    if p and p[1] then
+                    if type(p) == "table" and p[1] then
                         local count = tonumber(p[2]) or 1
                         local cat = ns.BaseCategory({ id = p[1], quality = p[5] or ns.QualityOf(p[3]) })
                         if cat == "herbs" or cat == "ore" or cat == "trade" then t[cat] = t[cat] + count end
@@ -1144,8 +1142,10 @@ function ns.Source()
                 local keyring = not bank and ns.IsKeyring(id)
                 if keyring and type(n) ~= "number" then n = 0 end
                 if type(n) == "number" and (n > 0 or keyring) then
+                    local okF, _, family = pcall(ns.GetNumFree, id)
                     src.containers[#src.containers + 1] = { id = id, n = n, liveSlot = true,
                         isQuiverBag = not bank and ns.IsQuiverBag(id),
+                        family = okF and tonumber(family) or nil,
                         label = ns.ContainerLabel(v.tab, id),
                         get = function(slot) return ns.ItemInfo(id, slot) end }
                 end
@@ -1153,6 +1153,7 @@ function ns.Source()
                 local c = cache and cache[id]
                 if c and c.n and c.n > 0 then
                     src.containers[#src.containers + 1] = { id = id, n = c.n, isQuiverBag = not bank and c.isQuiverBag,
+                        family = c.family,
                         label = ns.ContainerLabel(v.tab, id),
                         get = function(slot) return Unpack(c[slot]) end }
                 end

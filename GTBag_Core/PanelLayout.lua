@@ -71,6 +71,10 @@ P.Layout = function()
     -- every slot (or mail item) of the source
     local entries, hiddenContainerCount = {}, 0
     local function AddEntry(entry)
+        if entry.lockedBagSlot then
+            entries[#entries + 1] = entry
+            return
+        end
         if not manageSlots and P.query ~= "" and ns.Opt("searchMode") == "filter"
             and not ns.Matches(entry.info, P.query) then return end
         entries[#entries + 1] = entry
@@ -83,6 +87,15 @@ P.Layout = function()
             local isQuiverBag = tab == "bags" and c.isQuiverBag
             -- the keyring lists only the keys you have: its empty slots would only add clutter
             local isKeyring = tab == "bags" and ns.IsKeyring and ns.IsKeyring(c.id)
+            local lockedSlots = 0
+            if tab == "bags" and src.live and c.id == 0 then
+                lockedSlots = ns.BackpackAuthenticatorSlotCount()
+                for index = 1, lockedSlots do
+                    AddEntry({ bag = c.id, slot = index, kind = src.kind, live = src.live,
+                        container = c.label, family = c.family, lockedBagSlot = true,
+                        activateBackpackSlots = index == 1 })
+                end
+            end
             for slot = 1, c.n do
                 local info = c.get(slot)
                 local slotHidden = tab == "bags" and P.IsSlotHidden(tab, c.id, slot)
@@ -92,19 +105,19 @@ P.Layout = function()
                         -- a hidden slot shows as an empty "+" cell; an item hidden everywhere shows dimmed, with its "+"
                         AddEntry({ bag = c.id, slot = slot, info = itemHidden and info or nil, kind = src.kind,
                             live = src.live, liveSlot = itemHidden and c.liveSlot or nil,
-                            container = c.label, isQuiverBag = isQuiverBag,
+                            container = c.label, isQuiverBag = isQuiverBag, family = c.family,
                             hiddenSlot = slotHidden and true or nil, hiddenItem = itemHidden or nil,
                             peeked = itemHidden or nil, slotVisibility = true })
                     elseif (P.showHiddenSlots or pinning) and (info or (src.kind ~= "guild" and not ns.Opt("ignoreEmpty"))) then
                         -- right-click on the eye button, or Pin mode: hidden slots are shown again for now, dimmed (peeked)
                         AddEntry({ bag = c.id, slot = slot, info = info, kind = src.kind, live = src.live,
-                            liveSlot = c.liveSlot, container = c.label, isQuiverBag = isQuiverBag,
+                            liveSlot = c.liveSlot, container = c.label, isQuiverBag = isQuiverBag, family = c.family,
                             slotVisibility = true, peeked = true })
                     end
                 elseif info or (not isKeyring and src.kind ~= "guild"
                     and (not ns.Opt("ignoreEmpty") or manageSlots)) then
                     AddEntry({ bag = c.id, slot = slot, info = info, kind = src.kind, live = src.live,
-                        liveSlot = c.liveSlot, container = c.label, isQuiverBag = isQuiverBag,
+                        liveSlot = c.liveSlot, container = c.label, isQuiverBag = isQuiverBag, family = c.family,
                         slotVisibility = tab == "bags" })
                 end
             end
@@ -212,6 +225,12 @@ P.Layout = function()
             local list = groups[label]
             if ns.Opt("autoSort") then
                 table.sort(list, function(a, b)
+                    if a.lockedBagSlot then
+                        if b.lockedBagSlot then return a.slot < b.slot end
+                        return true
+                    elseif b.lockedBagSlot then
+                        return false
+                    end
                     if (a.info ~= nil) ~= (b.info ~= nil) then return a.info ~= nil end
                     if not a.info then
                         if a.bag ~= b.bag then return (tonumber(a.bag) or 0) < (tonumber(b.bag) or 0) end
@@ -221,21 +240,26 @@ P.Layout = function()
                 end)
             end
             -- "Backpack  15 / 16": the container name, then how many of its slots hold something
-            local used = 0
-            for _, e in ipairs(list) do if e.info then used = used + 1 end end
+            local used, slots = 0, 0
+            for _, e in ipairs(list) do
+                if not e.lockedBagSlot then
+                    slots = slots + 1
+                    if e.info then used = used + 1 end
+                end
+            end
             local text = label
             local isAmmoBag = list[1] and list[1].isQuiverBag
             if isAmmoBag then
                 text = "|cffb7c0cc" .. label .. "|r"                  -- ammo / arrow bag: no slot count after the name
             elseif src.kind ~= "mail" and src.kind ~= "guild" then
-                text = string.format("|cffb7c0cc%s|r |cff8b95a3%d / %d|r", label, used, #list)
+                text = string.format("|cffb7c0cc%s|r |cff8b95a3%d / %d|r", label, used, slots)
             else
                 text = "|cffb7c0cc" .. label .. "|r"
             end
             sections[#sections + 1] = { key = label, name = label, label = text, list = list }
         end
     else
-        local groups, emptySlots = {}, {}
+        local groups, emptySlots, lockedSlots = {}, {}, {}
         local hasHiddenSlotEntries = false
         local newSection = tab == "bags" and ns.Opt("newSection") and ns.Opt("newGlow")
         for _, e in ipairs(entries) do
@@ -248,6 +272,8 @@ P.Layout = function()
                 end
                 groups[cat] = groups[cat] or {}
                 table.insert(groups[cat], e)
+            elseif e.lockedBagSlot then
+                lockedSlots[#lockedSlots + 1] = e
             else
                 hasHiddenSlotEntries = hasHiddenSlotEntries or e.hiddenSlot == true
                 emptySlots[#emptySlots + 1] = e
@@ -274,6 +300,11 @@ P.Layout = function()
             local name = hasHiddenSlotEntries and "Empty / hidden" or "Empty"
             sections[#sections + 1] = { key = "_empty", name = name, list = emptySlots,
                                         label = string.format("|cffb7c0cc%s|r |cff8b95a3%d|r", name, #emptySlots) }
+        end
+        if #lockedSlots > 0 then
+            sections[#sections + 1] = { key = "_locked", name = "Extra backpack slots", list = lockedSlots,
+                                        label = string.format("|cffb7c0cc%s|r |cff8b95a3%d|r",
+                                            "Extra backpack slots", #lockedSlots) }
         end
     end
 

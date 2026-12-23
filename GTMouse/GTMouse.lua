@@ -1160,14 +1160,17 @@ SlashCmdList.GTMOUSE = Slash
 ------------------------------------------------------------------------------------------------------------------
 
 local restoreDone = false
-local graceUntil = 0
+local suppressInitialMount = false
 MountCheck = function()
     if not IsEnabled() or GetSetting("gtmoveMount") ~= true then
         MountOff()
         return
     end
     if IsMounted and IsMounted() then
-        if GetTime() < graceUntil then return end       -- right after login, do not switch look on by itself
+        if suppressInitialMount then
+            suppressInitialMount = false
+            return
+        end
         MountOn()
     else
         MountOff()
@@ -1182,7 +1185,7 @@ watcher:SetScript("OnEvent", function(_, event)
         -- login or /reload: mouse-look always starts off, mounted or not. Mounting only turns it on from a mount or
         -- dismount after this point. A look left on by the previous session is turned off too.
         restoreDone = true
-        graceUntil = GetTime() + 5
+        suppressInitialMount = true
         if IsMouseLooking() and MouselookStop then MouselookStop() end
     end
     MountCheck()

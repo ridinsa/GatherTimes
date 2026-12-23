@@ -153,7 +153,11 @@ local function AddNode(key, source, qty)
             prevLoot = GT.RespawnReference(grp, GT.GroupCapacity(key, mapID, gi))
         end
     end
+    local oldConfidence = GT.SpawnConfidence(sp)
     sp.lootTime = nowT
+    if GT.SpawnConfidence(sp) ~= oldConfidence then
+        GT.spawnDataRevision = (GT.spawnDataRevision or 0) + 1
+    end
     GT.RegisterLoot(sp)
     pcall(GT.RecordInterval, key, prevLoot, nowT, mapID)
     if GT.dwell and GT.dwell.sp == sp then GT.dwell = nil end

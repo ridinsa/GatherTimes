@@ -125,6 +125,25 @@ local function lowerCodepoint(cp)
     return cp
 end
 
+local function CompatNewTicker(interval, callback)
+    if C_Timer and C_Timer.NewTicker then
+        return C_Timer.NewTicker(interval, callback)
+    end
+    local ticker = CreateFrame("Frame")
+    local elapsed = 0
+    ticker:SetScript("OnUpdate", function(self, dt)
+        elapsed = elapsed + dt
+        if elapsed >= interval then
+            elapsed = elapsed - interval
+            callback(ticker)
+        end
+    end)
+    function ticker:Cancel()
+        self:SetScript("OnUpdate", nil)
+    end
+    return ticker
+end
+
 local function lower(text)
     text = string.lower(text)
     if not text:find("[\192-\223]") then
@@ -365,11 +384,12 @@ X.rawSend = function(target, message, retried)
     local now = GetTime()
     recentTargets[key] = now
     lastWhisperAt = now
-    if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then
+    local send = (C_ChatInfo and C_ChatInfo.SendAddonMessage) or SendAddonMessage
+    if type(send) ~= "function" then
         return
     end
     X.stat.sent = X.stat.sent + 1
-    local ok, result = pcall(C_ChatInfo.SendAddonMessage, PREFIX, message, "WHISPER", target)
+    local ok, result = pcall(send, PREFIX, message, "WHISPER", target)
     local codes = Enum and Enum.SendAddonMessageResult
     -- only a numeric result code says "refused" (an older client may return a boolean: then nothing is assumed)
     if not ok or not codes or type(result) ~= "number" or result == codes.Success then
@@ -581,7 +601,12 @@ local function createFlash()
     flashEdges:SetFrameStrata("FULLSCREEN_DIALOG")
     -- one gradient strip per side: strong at the screen edge, fading to nothing inward (smooth, no steps)
     local function fade(texture, orientation, from, to)   -- from: left / bottom, to: right / top
-        texture:SetGradient(orientation, CreateColor(0.95, 0.03, 0.03, from), CreateColor(0.95, 0.03, 0.03, to))
+        if CreateColor and texture.SetGradient then
+            local ok = pcall(texture.SetGradient, texture, orientation,
+                CreateColor(0.95, 0.03, 0.03, from), CreateColor(0.95, 0.03, 0.03, to))
+            if ok then return end
+        end
+        texture:SetVertexColor(0.95, 0.03, 0.03, from)
     end
     local STRONG, DEPTH = 0.65, 170
     local function edge(p1, p2, horizontal, orientation, from, to)
@@ -1034,11 +1059,29 @@ end
 local function readFriends()
     local list, seen = {}, {}
     local selfKey = canon(UnitName("player") or "")
-    for i = 1, C_FriendList.GetNumFriends() or 0 do
+    local modern = C_FriendList
+    local count
+    if modern and modern.GetNumFriends then
+        local ok, n = pcall(modern.GetNumFriends)
+        count = ok and tonumber(n) or 0
+    elseif GetNumFriends then
+        local ok, n = pcall(GetNumFriends)
+        count = ok and tonumber(n) or 0
+    else
+        count = 0
+    end
+    for i = 1, count do
         local name, online, area
-        local info = C_FriendList.GetFriendInfoByIndex(i)
-        if info then
-            name, online, area = info.name, info.connected, info.area
+        if modern and modern.GetFriendInfoByIndex then
+            local ok, info = pcall(modern.GetFriendInfoByIndex, i)
+            if ok and info then
+                name, online, area = info.name, info.connected, info.area
+            end
+        elseif GetFriendInfo then
+            local ok, legacyName, _, _, legacyArea, legacyConnected = pcall(GetFriendInfo, i)
+            if ok then
+                name, area, online = legacyName, legacyArea, legacyConnected
+            end
         end
         if type(name) == "string" and name ~= "" then
             local key = canon(name)
@@ -2714,7 +2757,10 @@ local function showSettings(tab, forceOpen)
     end
     showTab(tab or currentTab or "players")                 -- first: the height depends on the tab, and so does the place
     local pos = GTFriendsHealthMonitorCharDB.settingsPos
-    if type(pos) == "table" and pos[1] and pos[2] then
+    local function finitePosition(v)
+        return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+    end
+    if type(pos) == "table" and finitePosition(pos[1]) and finitePosition(pos[2]) then
         panel:ClearAllPoints()                              -- the place the user moved it to
         panel:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1], pos[2])
     else
@@ -2755,7 +2801,14 @@ createStatusFrame = function()
     statusFrame:SetScript("OnDragStop", stopMove)
 
     local pos = GTFriendsHealthMonitorCharDB.pos
-    if type(pos) == "table" and pos[1] and pos[2] and pos[3] and pos[4] then
+    local validPoint = { TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true,
+        TOP=true, BOTTOM=true, LEFT=true, RIGHT=true, CENTER=true }
+    local function finitePosition(v)
+        return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+    end
+    if type(pos) == "table" and type(pos[1]) == "string" and validPoint[pos[1]]
+        and type(pos[2]) == "string" and validPoint[pos[2]]
+        and finitePosition(pos[3]) and finitePosition(pos[4]) then
         statusFrame:ClearAllPoints()
         statusFrame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
     end
@@ -4784,7 +4837,7 @@ function X.simStart()
     layoutRows()
     showFrame()
     X.simT = 0
-    X.simTicker = C_Timer.NewTicker(1, X.simStep)
+    X.simTicker = CompatNewTicker(1, X.simStep)
     printMessage("Test mode ON: SimHunter, SimMage and SimWarrior play a 60 second script, including simulated combat mob names and loot. Hover their bars to see names while in combat. SimHunter drops to low health, feigns death (no alarm), then heals. SimWarrior dies and comes back. Open the world map to see the pins. Stop with /gth sim off.")
 end
 
@@ -4890,6 +4943,20 @@ frame:SetScript("OnEvent", function(_, event, ...)
         local function finite(value)
             return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
         end
+        local validPoint = { TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true,
+            TOP=true, BOTTOM=true, LEFT=true, RIGHT=true, CENTER=true }
+        if type(db.settingsPos) == "table" then
+            if not (finite(db.settingsPos[1]) and finite(db.settingsPos[2])) then db.settingsPos = nil end
+        elseif db.settingsPos ~= nil then
+            db.settingsPos = nil
+        end
+        if type(db.pos) == "table" then
+            if not (type(db.pos[1]) == "string" and validPoint[db.pos[1]]
+                and type(db.pos[2]) == "string" and validPoint[db.pos[2]]
+                and finite(db.pos[3]) and finite(db.pos[4])) then db.pos = nil end
+        elseif db.pos ~= nil then
+            db.pos = nil
+        end
         if type(db.lastPositions) ~= "table" then
             db.lastPositions = {}
         else
@@ -4986,9 +5053,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
 
         if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
             pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX)
+        elseif RegisterAddonMessagePrefix then
+            pcall(RegisterAddonMessagePrefix, PREFIX)
         end
         -- position has its own timer, so the chosen interval is kept exactly (not rounded to the 0.5 s main tick)
-        C_Timer.NewTicker(X.POSITION_TICK, function()
+        CompatNewTicker(X.POSITION_TICK, function()
             local now = GetTime()
             for key, sub in pairs(subs) do
                 if now > sub.expires then
@@ -4999,7 +5068,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             end
         end)
         local last = GetTime()
-        C_Timer.NewTicker(TICK, function()
+        CompatNewTicker(TICK, function()
             local now = GetTime()
             local step = now - last                      -- the real time, not a fixed TICK: a low frame rate delays the ticker
             last = now

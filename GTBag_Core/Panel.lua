@@ -51,7 +51,17 @@ local function Build()
         ns.UI.ThemeFrame(P.frame, true)
     end
     local pos = GTBagDB and GTBagDB.pos
-    if type(pos) == "table" and pos[1] and pos[2] then P.frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else P.frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -200, 150) end
+    local validPoint = { TOPLEFT=true, TOPRIGHT=true, BOTTOMLEFT=true, BOTTOMRIGHT=true,
+        TOP=true, BOTTOM=true, LEFT=true, RIGHT=true, CENTER=true }
+    if type(pos) == "table" and type(pos[1]) == "string" and validPoint[pos[1]]
+        and type(pos[2]) == "string" and validPoint[pos[2]]
+        and type(pos[3]) == "number" and pos[3] == pos[3] and pos[3] ~= math.huge and pos[3] ~= -math.huge
+        and type(pos[4]) == "number" and pos[4] == pos[4] and pos[4] ~= math.huge and pos[4] ~= -math.huge then
+        P.frame:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+    else
+        GTBagDB.pos = nil
+        P.frame:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -200, 150)
+    end
     P.frame:SetScript("OnDragStart", P.frame.StartMoving)
     P.frame:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()

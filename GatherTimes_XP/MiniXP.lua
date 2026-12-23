@@ -309,7 +309,8 @@ end
 local function CharKey()
     local name = UnitName("player")
     if not name then return nil end
-    return name .. "-" .. (GetRealmName() or "")
+    local realm = GT.RealmName and GT.RealmName() or (GetRealmName and GetRealmName()) or ""
+    return name .. "-" .. realm
 end
 
 -- GatherTimesDB._cfg[field][character]: returns the table of that field and this character's key, nil while the saved data is not ready

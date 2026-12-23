@@ -1,70 +1,81 @@
 # GatherTimes
 
-## 0.26.8 (2026-12-21)
-- Improved HUD and soft-target notice; made GTTips stop its timer when disabled.
+## 0.26.9
+- Skill routes and skill zone tracking.
+- Easier Nav Markers layout.
+- Fixed Eagle and Hardcore XP goal loading.
 
-## 0.26.7 (2026-12-15)
-- Improved HUD, spawn tracking and auction scans.
+## 0.26.8
+- Improved HUD and soft-target alerts.
+- GTTips stops when disabled.
 
-## 0.26.6 (2026-12-09)
+## 0.26.7
+- Improved HUD, spawns and auctions.
+
+## 0.26.6
 - GTBag and GTMouse updates.
 
-## 0.26.5 (2026-12-07)
-- Improved UI, compatibility and XP; bundled GTFriendsHealthMonitor.
+## 0.26.5
+- Improved UI, compatibility and XP.
+- Bundled GTFriendsHealthMonitor.
 
-## 0.26.4 (2026-12-05)
-- Added shortcuts and item filters; simplified selection.
+## 0.26.4
+- Added shortcuts and item filters.
 
-## 0.26.3 (2026-12-02)
-- Improved Eagle map and reduced HUD overhead.
+## 0.26.3
+- Improved Eagle map and HUD performance.
 
-## 0.26.1 (2026-11-29)
-- Added search, Groups and GTTips; improved tooltips.
+## 0.26.1
+- Added search, Groups and GTTips.
 
-## 0.26.0 (2026-11-27)
-- Moved mouse-look to GTMouse; improved HUD controls.
+## 0.26.0
+- Moved mouse-look to GTMouse.
+- Improved HUD controls.
 
-## 0.25.4 (2026-11-25)
-- Added pin clustering and whisper sounds; fixed session tracking.
+## 0.25.4
+- Added pin clustering and whisper sounds.
 
-## 0.25.3 (2026-11-23)
-- Fixed mouse-look activating after reload.
+## 0.25.3
+- Fixed mouse-look after reload.
 
-## 0.25.2 (2026-11-22)
-- Bundled GTBag; added load-on-demand GTMove.
+## 0.25.2
+- Bundled GTBag.
 
-## 0.25.1 (2026-11-19)
-- Added competition/auction scans; fixed XP, Eagle and timer issues.
+## 0.25.1
+- Added competition and auction scans.
+- Fixed XP, Eagle and timers.
 
-## 0.25.0 (2026-11-18)
-- Added load-on-demand modules and GatherMate2 import; reduced overhead.
+## 0.25.0
+- Added load-on-demand modules.
+- Added GatherMate2 import.
 
-## 0.24.9 (2026-11-16)
+## 0.24.9
 - Added HUD/Eagle hover tooltips.
 
-## 0.24.8 (2026-11-15)
-- Added compact map; HUD now turns off in cities.
+## 0.24.8
+- Added compact map.
+- HUD hides in cities.
 
-## 0.24.7 (2026-11-13)
+## 0.24.7
 - Added Friend/Guild Notifier.
 
-## 0.24.6 (2026-11-12)
-- Added performance, pings and XP tracking.
+## 0.24.6
+- Added performance, pings and XP.
 
-## 0.24.5 (2026-11-11)
+## 0.24.5
 - Added skill ETA and node estimates.
 
-## 0.24.4 (2026-11-11)
-- Fixed stray ping circle on HUD map clicks.
+## 0.24.4
+- Fixed HUD map ping circles.
 
-## 0.24.3 (2026-11-10)
-- Added target-of-target hiding in combat.
+## 0.24.3
+- Added target-of-target hiding.
 
-## 0.24.2 (2026-11-08)
-- Added Eagle map, range rings and LibDataBroker.
+## 0.24.2
+- Added Eagle map and LibDataBroker.
 
-## 0.24.1 (2026-11-07)
-- Added graphics quality control (`/gt gfx`).
+## 0.24.1
+- Added graphics quality control.
 
-## 0.24.0 (2026-11-06)
-- Added hero and pet XP to the minimized bar.
+## 0.24.0
+- Added hero and pet XP.

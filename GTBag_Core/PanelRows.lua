@@ -346,7 +346,7 @@ function P.UpdateContent(fresh)
     local displayQuery = ns.view.tab == "bags" and P.slotManageMode and not InCombatLockdown() and "" or P.query
     for _, e in ipairs(P.shown) do
         if e.liveSlot and not fresh then e.info = ns.ItemInfo(e.bag, e.slot) end
-        ns.UpdateButton(e.button, e.bag, e.slot, e.info, displayQuery)
+        ns.UpdateButton(e.button, e.bag, e.slot, e.info, displayQuery, e.family)
     end
 end
 

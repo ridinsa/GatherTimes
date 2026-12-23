@@ -123,6 +123,31 @@ test("top-level GTBag data is sanitized", function()
     assertTrue(db.charOpts.broken == nil)
 end)
 
+test("deep GTBag saved data is sanitized", function()
+    local oldDB = GTBagDB
+    local ok, err = pcall(function()
+        GTBagDB = {
+            customCats = {
+                { id = 1, name = " Herbs ", rules = { 2447, "silverleaf", true } },
+                { id = "bad", name = "Bad", rules = {} },
+                { id = 1, name = "Duplicate", rules = {} },
+            },
+            guilds = {
+                ["Guild-Test Realm"] = { name = "Guild", realm = "Test Realm", numTabs = "bad", tabs = { [1] = {}, [99] = {} } },
+            },
+            pos = { "NOT_A_POINT", UIParent and "CENTER" or "CENTER", 0, 0 },
+        }
+        local db = ns.SanitizeDB()
+        assertTrue(#db.customCats == 1, "malformed and duplicate custom categories should be removed")
+        assertTrue(db.customCats[1].name == "Herbs")
+        assertTrue(#db.customCats[1].rules == 2)
+        assertTrue(db.guilds["Guild-Test Realm"].numTabs == nil)
+        assertTrue(db.guilds["Guild-Test Realm"].tabs[99] == nil)
+    end)
+    GTBagDB = oldDB
+    if not ok then error(err) end
+end)
+
 test("session tracking data is dropped on load", function()
     ns.SanitizeDB()
     assertTrue(GTBagDB.sessions == nil)
@@ -139,6 +164,73 @@ test("finite-number options reject NaN and infinity", function()
     assertTrue(ns.Opt("cols") == ns.defaults.cols)
     GTBagDB.cols = 12
     assertTrue(ns.Opt("cols") == 12)
+end)
+
+test("backpack authenticator slots appear only when the account is unsecured", function()
+    local oldSecured, oldBuildInfo = rawget(_G, "IsAccountSecured"), rawget(_G, "GetBuildInfo")
+    local ok, err = pcall(function()
+        GetBuildInfo = function() return "1", "1", "date", 16001 end
+        IsAccountSecured = function() return false end
+        assertTrue(ns.BackpackAuthenticatorSlotCount() == 4)
+        IsAccountSecured = function() return true end
+        assertTrue(ns.BackpackAuthenticatorSlotCount() == 0)
+        GetBuildInfo = function() return "1", "1", "date", 11509 end
+        IsAccountSecured = function() return false end
+        assertTrue(ns.BackpackAuthenticatorSlotCount() == 0,
+            "non-Forever clients should not show the extra slots")
+        IsAccountSecured = nil
+        assertTrue(ns.BackpackAuthenticatorSlotCount() == 0)
+    end)
+    IsAccountSecured, GetBuildInfo = oldSecured, oldBuildInfo
+    if not ok then error(err) end
+end)
+
+test("bag slot backgrounds distinguish container families", function()
+    local oldReagentBag = ns.REAGENT_BAG_ID
+    local ok, err = pcall(function()
+        local chunk, loadErr = loadfile(root .. "GTBag_Core\\Items.lua")
+        assertTrue(chunk ~= nil, loadErr)
+        chunk("GTBag_Core", ns)
+
+        ns.REAGENT_BAG_ID = 55
+        local arrowR, arrowG, arrowB = ns.BagSlotBackground(1, 1, "bags")
+        local bulletR, bulletG, bulletB = ns.BagSlotBackground(2, 2, "bags")
+        local reagentR, reagentG, reagentB = ns.BagSlotBackground(55, 0, "bags")
+        assertTrue(arrowR ~= bulletR or arrowG ~= bulletG or arrowB ~= bulletB,
+            "arrow and bullet bags should have different backgrounds")
+        assertTrue(reagentR ~= arrowR or reagentG ~= arrowG or reagentB ~= arrowB,
+            "the reagent bag should have its own background")
+        local mailR, mailG, mailB = ns.BagSlotBackground(0, nil, "mail")
+        assertTrue(mailR == 0.06 and mailG == 0.06 and mailB == 0.06,
+            "non-container item rows should keep the neutral background")
+    end)
+    ns.REAGENT_BAG_ID = oldReagentBag
+    if not ok then error(err) end
+end)
+
+test("empty bag slots show the icon of their own bag", function()
+    local oldGet, oldInv, oldReagent = _G.GetInventoryItemTexture, ns.ToInventoryID, ns.REAGENT_BAG_ID
+    local ok, err = pcall(function()
+        local chunk, loadErr = loadfile(root .. "GTBag_Core\\Items.lua")
+        assertTrue(chunk ~= nil, loadErr)
+        chunk("GTBag_Core", ns)
+        ns.REAGENT_BAG_ID = nil
+        ns.BankTabIDs = function() return { 5 } end
+        ns.ToInventoryID = function(bag) return 19 + bag end
+        _G.GetInventoryItemTexture = function(_, inv)
+            if inv == 20 then return "Interface\\Icons\\quiver_art" end
+            if inv == 21 then return "Interface\\Icons\\herb_bag_art" end
+            return nil
+        end
+        assertTrue(ns.BagSlotIcon(0, "bags") == "Interface\\Buttons\\Button-Backpack-Up", "bag 0 keeps the backpack")
+        assertTrue(ns.BagSlotIcon(1, "bags") == "Interface\\Icons\\quiver_art", "an equipped bag shows its own icon")
+        assertTrue(ns.BagSlotIcon(2, "bags") == "Interface\\Icons\\herb_bag_art", "a different bag shows a different icon")
+        assertTrue(ns.BagSlotIcon(3, "bags") == "Interface\\Icons\\INV_Misc_Bag_08", "an empty bag position falls back to the generic bag")
+        assertTrue(ns.BagSlotIcon(5, "bank") == "Interface\\Icons\\INV_Misc_Bag_08", "bank bags do not use the inventory lookup")
+    end)
+    _G.GetInventoryItemTexture, ns.ToInventoryID, ns.REAGENT_BAG_ID = oldGet, oldInv, oldReagent
+    ns.BankTabIDs = nil
+    if not ok then error(err) end
 end)
 
 test("invalid junk IDs are rejected", function()

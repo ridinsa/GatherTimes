@@ -108,8 +108,6 @@ local WANT = {
     share = function() return false end,                     -- only when it is opened (see GT.OpenShare)
     tips = function() return true end,                       -- on by default; off with /gt module tips off
     eagle = function()
-        local db = GT.HUD and GT.HUD.db
-        if not db or db.eagleMap == false then return false end
         local _, class = UnitClass("player")
         return REMOTE_VIEW[class or ""] and true or false
     end,

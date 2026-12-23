@@ -8,6 +8,7 @@ local spawnBySid = GT.spawnBySid
 GT.routeTick = 0
 local routeState = { lastSid = nil, lastTime = 0 }
 GT.routeTarget = nil
+GT.spawnDataRevision = GT.spawnDataRevision or 0
 
 -- Index of the spawns by [key][mapID], so the 1 Hz checks only walk the spots of the map you are on instead of every
 -- spot of every node.  Rebuilt when the list changes (its length or the spawn counter changes); callers must not
@@ -122,6 +123,7 @@ function GT.MergeSpawn(key, mapID, x, y)
     end
     local now = GetServerTime()
     if best then
+        local oldConfidence = GT.SpawnConfidence(best)
         best.hits = (best.hits or 1) + 1
         -- Each loot is an estimate of where the node is (the player's position, nudged by facing). Keep a running
         -- average of them instead of the first one, so the spot moves onto the real node over time. This is the
@@ -129,6 +131,9 @@ function GT.MergeSpawn(key, mapID, x, y)
         best.x = GT.Round5(best.x + (x - best.x) / best.hits)
         best.y = GT.Round5(best.y + (y - best.y) / best.hits)
         best.last = now
+        if GT.SpawnConfidence(best) ~= oldConfidence then
+            GT.spawnDataRevision = GT.spawnDataRevision + 1
+        end
         return best
     end
     local id = GatherTimesDB._spawnNext or 1
@@ -140,6 +145,7 @@ function GT.MergeSpawn(key, mapID, x, y)
     local sp = { sid = id, mapID = mapID, x = x, y = y, hits = 1, last = now }     -- sp.nexts is created by RegisterLoot when it is first needed
     list[#list + 1] = sp
     spawnBySid[id] = sp
+    GT.spawnDataRevision = GT.spawnDataRevision + 1
     if GT.InvalidateSpawnPins then GT.InvalidateSpawnPins() end
     if live then
         local m = idx0.maps[mapID]

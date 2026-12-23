@@ -277,15 +277,37 @@ do
         return total
     end
 
-    local function CollectRouteCandidates()
+    -- Skill route: only spots of one profession that can still give a skill-up (not red = too low, not grey = done).
+    -- The band of each node is looked up once per planning run, not once per spot.
+    local function SkillUpNode(key, profession, bands)
+        local def = nodes[key]
+        if not def or (def.kind == "ore" and "Mining" or "Herbalism") ~= profession then return false end
+        local band = bands[key]
+        if band == nil then
+            local _, _, _, name = GT.SkillColor(key)
+            band = name or "unknown"
+            bands[key] = band
+        end
+        return band ~= "red" and band ~= "grey"
+    end
+
+    local function CollectRouteCandidates(opts)
         ClearInventoryCosts()
         local c = GT.cfg()
+        local skillProfession = opts and opts.skillProfession
+        local bands = {}
         local curMap = C_Map.GetBestMapForUnit("player")
         if not curMap then return {} end
         local now = GetServerTime()
         local candidates = {}
         for _, key in ipairs(order) do
-            if GT.IsEnabled(key) and (c.routeItem == nil or c.routeItem == "all" or c.routeItem == key) then
+            local wanted
+            if skillProfession then
+                wanted = GT.IsEnabled(key) and SkillUpNode(key, skillProfession, bands)
+            else
+                wanted = GT.IsEnabled(key) and (c.routeItem == nil or c.routeItem == "all" or c.routeItem == key)
+            end
+            if wanted then
                 for _, n in ipairs(GatherTimesDB[key]) do
                     if n.mapID == curMap then
                         local left = n._left or (nodes[key].timer - (now - n.time))
@@ -327,10 +349,16 @@ do
         return candidates
     end
 
-    function RouteOptimizer:Plan()
-        local candidates = CollectRouteCandidates()
+    -- opts (optional): { skillProfession = "Herbalism" | "Mining" } plans a skill-up route instead of the Route tab's item
+    function RouteOptimizer:Plan(opts)
+        local candidates = CollectRouteCandidates(opts)
         if #candidates < 2 then
-            GT.cprint(GT.TRF("Route Optimizer: need at least 2 nodes. Found: %d", #candidates))
+            if opts and opts.skillProfession then
+                GT.cprint(GT.TRF("Skill route: need at least 2 %s skill-up spots on this map. Found: %d",
+                    GT.TR(opts.skillProfession), #candidates))
+            else
+                GT.cprint(GT.TRF("Route Optimizer: need at least 2 nodes. Found: %d", #candidates))
+            end
             currentRoute = nil
             currentStep = 1
             GT.routeTarget = nil

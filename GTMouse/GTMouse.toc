@@ -2,7 +2,7 @@
 ## Title: GTMouse
 ## Notes: Mouse-look toggle with quick controls, presets, and a customizable player arrow on FarmHud or the GatherTimes HUD. Type /gtmouse or /gtm to open the menu.
 ## Author: miRidinsa
-## Version: 0.26.8
+## Version: 0.26.9
 ## X-License: GPL-3.0-or-later
 ## SavedVariablesPerCharacter: GTMouseDB
 

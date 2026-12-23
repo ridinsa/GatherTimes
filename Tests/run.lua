@@ -67,6 +67,7 @@ loadAddonFile(root .. "Core\\Util.lua")
 loadAddonFile(root .. "Core\\Compat.lua")
 loadAddonFile(root .. "Core\\Config.lua")
 loadAddonFile(root .. "Gathering\\Spawns.lua")
+loadAddonFile(root .. "Gathering\\Skills.lua")
 loadAddonFile(root .. "Gathering\\Groups.lua")
 loadAddonFile(root .. "Gathering\\Learn.lua")
 loadAddonFile(root .. "Navigation\\Route.lua")
@@ -127,6 +128,40 @@ test("finite numbers reject NaN and infinity", function()
     assertTrue(not GT.IsFiniteNumber(0/0))
     assertTrue(not GT.IsFiniteNumber(math.huge))
     assertTrue(GT.IsFiniteNumber(42))
+end)
+
+test("skill zone recommendations filter skill, cap, profession, and rank known spots", function()
+    local oldSpawns, oldMapInfo = GT.spawns, C_Map.GetMapInfo
+    local zones = { [1] = "Confirmed Zone", [2] = "Imported Zone", [3] = "Mining Zone" }
+    GT.spawns = {}
+    for _, key in ipairs(GT.order) do GT.spawns[key] = {} end
+    GT.spawns.peacebloom = {
+        { mapID = 1, hits = 6 },
+        { mapID = 1, hits = 6 },
+        { mapID = 2, hits = 0, imported = true },
+    }
+    GT.spawns.copperore = { { mapID = 3, hits = 1 } }
+    C_Map.GetMapInfo = function(mapID) return { name = zones[mapID] } end
+
+    local ok, err = pcall(function()
+        assertTrue(#GT.SkillZoneRecommendations("Skinning", 50) == 0, "unsupported professions should have no results")
+        assertTrue(#GT.SkillZoneRecommendations("Herbalism", nil) == 0, "an unlearned skill should have no results")
+        assertTrue(#GT.SkillZoneRecommendations("Herbalism", 75, 75) == 0, "a capped skill should have no results")
+        assertTrue(#GT.SkillZoneRecommendations("Herbalism", 100) == 0, "grey nodes should be excluded at the band boundary")
+        assertTrue(#GT.SkillZoneRecommendations("Herbalism", 99) == 2, "nodes should remain eligible below the grey boundary")
+
+        local ranked = GT.SkillZoneRecommendations("Herbalism", 20, nil, 5)
+        assertTrue(ranked[1].name == "Confirmed Zone" and ranked[1].spots == 2 and ranked[1].confirmed == 2,
+            "confirmed known spots should rank ahead of a single unverified import")
+        assertTrue(ranked[2].name == "Imported Zone" and ranked[2].confirmed == 0,
+            "imported locations should be counted as unverified, not confirmed")
+        local mining = GT.SkillZoneRecommendations("Mining", 1)
+        assertTrue(#mining == 1 and mining[1].name == "Mining Zone",
+            "Mining recommendations should use ore locations")
+    end)
+
+    GT.spawns, C_Map.GetMapInfo = oldSpawns, oldMapInfo
+    if not ok then error(err) end
 end)
 
 test("main item multi-selection filters displayed item types", function()
@@ -991,6 +1026,44 @@ test("random-name module loads when only group-name hiding is enabled", function
     assertTrue(ok, tostring(err))
 end)
 
+test("eagle module remains wanted when legacy Eagle Eye mode is enabled", function()
+    local oldSlash, oldModules = SlashCmdList, GatherTimesDB._ui.modules
+    local oldUnitClass, oldHUD = UnitClass, GT.HUD
+    local ok, err = pcall(function()
+        SlashCmdList = {}
+        GatherTimesDB._ui.modules = {}
+        UnitClass = function() return "Hunter", "HUNTER" end
+        GT.HUD = { db = { eagleMap = false } }
+        loadAddonFile(root .. "Core\\Modules.lua")
+        assertTrue(GT.ModuleWanted("eagle"), "remote-view classes must load Eagle support even in legacy mode")
+    end)
+    SlashCmdList, GatherTimesDB._ui.modules = oldSlash, oldModules
+    UnitClass, GT.HUD = oldUnitClass, oldHUD
+    assertTrue(ok, tostring(err))
+end)
+
+test("hidden XP button still loads when a Hardcore character has a stamped goal", function()
+    local oldSlash, oldModules = SlashCmdList, GatherTimesDB._ui.modules
+    local oldName, oldRealm, oldCfg = UnitName, GT.RealmName, GT.cfg
+    local ok, err = pcall(function()
+        SlashCmdList = {}
+        GatherTimesDB._ui.modules = {}
+        UnitName = function(unit) if unit == "player" then return "Tester" end end
+        GT.RealmName = function() return "ForeverRealm-Hardcore" end
+        GT.cfg = function()
+            return {
+                miniShowXP = false,
+                xpGoal = { ["Tester-ForeverRealm-Hardcore"] = { hero = { type = "level", value = 40 } } },
+            }
+        end
+        loadAddonFile(root .. "Core\\Modules.lua")
+        assertTrue(GT.ModuleWanted("xp"), "saved stamped XP goals must keep the XP module wanted")
+    end)
+    SlashCmdList, GatherTimesDB._ui.modules = oldSlash, oldModules
+    UnitName, GT.RealmName, GT.cfg = oldName, oldRealm, oldCfg
+    assertTrue(ok, tostring(err))
+end)
+
 test("privacy activation loads random-name module on demand", function()
     local oldCreateFrame, oldBag, oldNames = CreateFrame, _G.GTBagAPI, _G.GatherTimesNameDisguise
     local oldLoadModule, oldPrivacyOn = GT.LoadModule, GT.PrivacyOn
@@ -1698,6 +1771,66 @@ test("ready-node circles remain visible inside the HUD ring", function()
     end)
     GT.HUD, CreateFrame, GT.Col, GT.GetDistance = oldHUD, oldCreateFrame, oldCol, oldDistance
     GT.IsShown, GT.IsEnabled = oldIsShown, oldIsEnabled
+    assertTrue(ok, tostring(err))
+end)
+
+test("skill route plans only spots that can still give a skill-up", function()
+    local herbs, ores = {}, {}
+    for _, k in ipairs(GT.order) do
+        local def = GT.nodes[k]
+        if def.kind == "herb" then herbs[#herbs + 1] = k elseif def.kind == "ore" then ores[#ores + 1] = k end
+    end
+    assertTrue(#herbs >= 2 and #ores >= 1, "need two herbs and one ore to test the skill route")
+    local hGreen, hGrey, oOrange = herbs[1], herbs[2], ores[1]
+    local bands = { [hGreen] = "green", [hGrey] = "grey", [oOrange] = "orange" }
+    local cfg = GT.cfg()
+    local fields = { "routeConfirmedOnly", "routeOnlyReady", "routeItem", "routeDrawMap", "routeAutoArrow",
+        "routeRange", "routeMaxNodes", "routeLowStock", "routeTimeWindow", "speed", "groupMode" }
+    local oldCfg = {}
+    for _, field in ipairs(fields) do oldCfg[field] = cfg[field] end
+    local keys = { hGreen, hGrey, oOrange }
+    local oldTimers = {}
+    for _, k in ipairs(keys) do oldTimers[k] = GatherTimesDB[k] end
+    local oldMap, oldDistance, oldEnabled, oldColor = C_Map, GT.GetDistance, GT.IsEnabled, GT.SkillColor
+    local oldPrint, oldClearTomTom = GT.cprint, GT.UI.ClearTomTom
+    local ok, err = pcall(function()
+        local function spot(key, sid, x, y)
+            return { sid = sid, mapID = 85, x = x, y = y, time = 900, _left = 0 }
+        end
+        GatherTimesDB[hGreen] = { spot(hGreen, 902001, 0.4, 0.4), spot(hGreen, 902002, 0.5, 0.5) }
+        GatherTimesDB[hGrey] = { spot(hGrey, 902003, 0.6, 0.6) }
+        GatherTimesDB[oOrange] = { spot(oOrange, 902004, 0.7, 0.7), spot(oOrange, 902005, 0.8, 0.8) }
+        C_Map = { GetBestMapForUnit = function() return 85 end }
+        GT.GetDistance = function() return 20 end
+        GT.IsEnabled = function() return true end
+        GT.SkillColor = function(key) return 0, 1, 0, bands[key] or "unknown" end
+        GT.cprint = function() end
+        GT.UI.ClearTomTom = function() end
+        cfg.routeConfirmedOnly, cfg.routeOnlyReady = false, true
+        cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoArrow = "all", false, false
+        cfg.routeRange, cfg.routeMaxNodes, cfg.routeLowStock = 500, 10, false
+        cfg.routeTimeWindow, cfg.speed, cfg.groupMode = 600, 11, false
+
+        -- Herbalism: the green herb spots only; the grey herb and the ore are left out
+        GT.UI.RouteOptimizer:Plan({ skillProfession = "Herbalism" })
+        local guidance = GT.RouteOptimizerGuidance()
+        assertTrue(guidance and guidance.total == 2, "herbalism skill route should keep the two green spots only")
+
+        -- Mining: only the orange ore spots
+        GT.UI.RouteOptimizer:Plan({ skillProfession = "Mining" })
+        guidance = GT.RouteOptimizerGuidance()
+        assertTrue(guidance and guidance.total == 2, "mining skill route should keep the two orange ore spots only")
+
+        -- the Route tab's normal plan is unchanged: every enabled spot counts
+        GT.UI.RouteOptimizer:Plan()
+        guidance = GT.RouteOptimizerGuidance()
+        assertTrue(guidance and guidance.total == 5, "a plain route should still include every eligible spot")
+        GT.UI.RouteOptimizer:Clear()
+    end)
+    for _, field in ipairs(fields) do cfg[field] = oldCfg[field] end
+    for _, k in ipairs(keys) do GatherTimesDB[k] = oldTimers[k] end
+    C_Map, GT.GetDistance, GT.IsEnabled, GT.SkillColor = oldMap, oldDistance, oldEnabled, oldColor
+    GT.cprint, GT.UI.ClearTomTom = oldPrint, oldClearTomTom
     assertTrue(ok, tostring(err))
 end)
 

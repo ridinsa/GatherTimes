@@ -84,7 +84,9 @@ end
 
 -- item names load asynchronously; nil means "not cached yet, ask again soon"
 local function ItemName(link)
-    local ok, name = pcall(C_Item.GetItemInfo, link)
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if type(get) ~= "function" then return nil end
+    local ok, name = pcall(get, link)
     if ok then return name end
     return nil
 end
@@ -106,24 +108,52 @@ local pending                           -- the box just used: { bag, slot, name,
 local fails = 0                         -- boxes in a row that did not disappear
 local pausedUntil = 0
 
+local function PruneOpenTimes(now)
+    local write = 1
+    for i = 1, #openTimes do
+        local t = openTimes[i]
+        if now - t < 60 then openTimes[write] = t; write = write + 1 end
+    end
+    for i = #openTimes, write, -1 do openTimes[i] = nil end
+end
+
 local function TooManyTries(key)
     local now = GetTime()
-    local t = tries[key]
-    if not t or now - t.first > TRY_WINDOW then
-        tries[key] = { first = now, count = 1 }
-        return false
+    for oldKey, oldTry in pairs(tries) do
+        if now - oldTry.first > TRY_WINDOW then tries[oldKey] = nil end
     end
+    local t = tries[key]
+    if not t then tries[key] = { first = now, count = 1 }; return false end
     t.count = t.count + 1
     return t.count > MAX_TRIES
 end
 
 -- ---------------------------------------------------------------------------------------------- keys and alts
 -- a key (or lockpick) in your own bags.  Returns true, false, or "wait" while item names are loading.
+local function ContainerNumSlots(bag)
+    local fn = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+    if type(fn) ~= "function" then return 0 end
+    local ok, n = pcall(fn, bag)
+    return ok and tonumber(n) or 0
+end
+
+local function ContainerItemInfo(bag, slot)
+    local fn = (C_Container and C_Container.GetContainerItemInfo) or GetContainerItemInfo
+    if type(fn) ~= "function" then return nil end
+    local ok, info = pcall(fn, bag, slot)
+    return ok and info or nil
+end
+
 local function HaveKeyHere()
     local waiting = false
-    for bag = 0, NUM_BAG_SLOTS or 4 do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
+    local bags = {}
+    bags[#bags + 1] = 0
+    for bag = 1, NUM_BAG_SLOTS or 4 do bags[#bags + 1] = bag end
+    if Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag then bags[#bags + 1] = Enum.BagIndex.ReagentBag end
+    if KEYRING_CONTAINER then bags[#bags + 1] = KEYRING_CONTAINER end
+    for _, bag in ipairs(bags) do
+        for slot = 1, ContainerNumSlots(bag) do
+            local info = ContainerItemInfo(bag, slot)
             if info and info.hyperlink then
                 local name = ItemName(info.hyperlink)
                 if not name then waiting = true
@@ -164,7 +194,7 @@ local function AltWithKey(me)
                 if type(c) == "table" then
                     for slot = 1, c.n or 0 do
                         local p = c[slot]
-                        local name = p and NameFromLink(p[3])
+                        local name = type(p) == "table" and NameFromLink(p[3])
                         if name and Contains(KEY_WORDS, name) then return key:match("^(.-)%-") or key end
                     end
                 end
@@ -177,9 +207,13 @@ end
 -- ---------------------------------------------------------------------------------------------- suggestions
 -- game data: a miscellaneous item with a use effect could be a box.  Suggested in chat only (see the header).
 local function LooksLikeBox(link)
-    local ok, itemID, _, _, _, _, classID, subclassID = pcall(C_Item.GetItemInfoInstant, link)
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if type(getInstant) ~= "function" then return false end
+    local ok, itemID, _, _, _, _, classID, subclassID = pcall(getInstant, link)
     if not ok or not itemID or classID ~= 15 or subclassID ~= 0 then return false end
-    local okSpell, spell = pcall(C_Item.GetItemSpell, itemID)
+    local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if type(getSpell) ~= "function" then return false end
+    local okSpell, spell = pcall(getSpell, itemID)
     return okSpell and spell ~= nil
 end
 
@@ -189,7 +223,8 @@ local function RecordOpen(now, key, bag, slot, name)
     openTimes[#openTimes + 1] = now
     session.opened = session.opened + 1
     session.byName[name] = (session.byName[name] or 0) + 1
-    C_Container.UseContainerItem(bag, slot)
+    local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
+    if type(use) == "function" then pcall(use, bag, slot) end
 end
 
 -- one pass: find the first box to act on.  Returns "open", "wait" (names still loading), "limit" with the seconds to
@@ -199,8 +234,8 @@ local function OpenOne(now)
     local waiting = false
     local keyHere
     for bag = 0, NUM_BAG_SLOTS or 4 do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
+        for slot = 1, ContainerNumSlots(bag) do
+            local info = ContainerItemInfo(bag, slot)
             if info and info.hyperlink then
                 local name = ItemName(info.hyperlink)
                 if not name then
@@ -226,6 +261,7 @@ local function OpenOne(now)
                         end
                     end
                     if ready then
+                        PruneOpenTimes(now)
                         local recent = 0
                         for _, t in ipairs(openTimes) do if now - t < 60 then recent = recent + 1 end end
                         if recent >= b.maxPerMinute then
@@ -281,7 +317,7 @@ Scan = function()
     if pending then
         local wait = pending.t + CHECK_AFTER - now
         if wait > 0 then return Later(wait) end
-        local info = C_Container.GetContainerItemInfo(pending.bag, pending.slot)
+        local info = ContainerItemInfo(pending.bag, pending.slot)
         local still = info and info.hyperlink and ItemName(info.hyperlink) == pending.name
         if still then
             tries[pending.key] = { first = now, count = MAX_TRIES + 1 }   -- this box refused: leave it alone for a minute

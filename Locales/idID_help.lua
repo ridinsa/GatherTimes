@@ -37,7 +37,7 @@ Mengubah minimap sungguhan menjadi peta besar tembus pandang yang membentang di 
 - Profil: simpan beberapa tampilan, beralih atau hapus. Profil digunakan bersama semua karakter; setiap karakter mengingat profilnya sendiri.
 - Atur ulang profil memulihkan nilai default.]]
 
-T.credits = H .. "GatherTimes 0.26.8" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
 
 Penulis: miRidinsa
 Situs web: https://github.com/ridinsa/
@@ -45,8 +45,9 @@ Lisensi: GNU GPL v3 atau lebih baru (lihat file LICENSE di folder addon).
 
 ]] .. H .. "Yang baru" .. E .. [[
 
-- HUD: denyut titik siap memakai warna pilihan; skin minimap dan diagnostik dipindah ke Advanced.
-- Lelang: pencarian cadangan WoW Forever per halaman; harga tetap disimpan per item.
+- Rute skill dan zona skill yang direkomendasikan.
+- Tata letak penanda Navigasi diperbaiki.
+- Memperbaiki muatan Eagle dan tujuan XP Hardcore.
 
 ]] .. H .. "Pustaka" .. E .. [[
 

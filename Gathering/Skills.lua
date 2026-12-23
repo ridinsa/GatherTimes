@@ -163,6 +163,68 @@ function GT.SkillBands(key)
     return s[1], s[1] + band[1], s[1] + band[2], s[1] + band[3]
 end
 
+-- Rank zones using known locations that can still grant skill-ups. The score is a relative guide,
+-- not a route or a guarantee: skill-up bands and location confidence both affect each spot's weight.
+function GT.SkillZoneRecommendations(profession, skill, skillCap, limit)
+    if (profession ~= "Herbalism" and profession ~= "Mining")
+        or not GT.IsFiniteNumber(skill) or skill < 0 then return {} end
+    if GT.IsFiniteNumber(skillCap) and skillCap > 0 and skill >= skillCap then return {} end
+
+    limit = GT.IsFiniteNumber(limit) and math.max(1, math.min(20, math.floor(limit))) or 5
+    local kind = profession == "Mining" and "ore" or "herb"
+    local bandWeight = { orange = 3, yellow = 2, green = 1 }
+    local confidenceWeight = { confirmed = 1, established = 0.75, learning = 0.5, unverified = 0.25 }
+    local zones = {}
+
+    for _, key in ipairs(GT.order) do
+        local def, req = GT.nodes[key], GT.SKILLS[key]
+        if def and def.kind == kind and req then
+            local required, yellow, green, grey = GT.SkillBands(key)
+            if skill >= required and skill < grey then
+                local band = skill < yellow and "orange" or (skill < green and "yellow" or "green")
+                for _, sp in ipairs(GT.spawns[key] or {}) do
+                    if type(sp) == "table" and GT.IsFiniteNumber(sp.mapID) then
+                        local zone = zones[sp.mapID]
+                        if not zone then
+                            local info
+                            if C_Map and C_Map.GetMapInfo then
+                                local ok, result = pcall(C_Map.GetMapInfo, sp.mapID)
+                                if ok then info = result end
+                            end
+                            zone = {
+                                mapID = sp.mapID,
+                                name = type(info) == "table" and type(info.name) == "string" and info.name
+                                    or ("Map " .. tostring(sp.mapID)),
+                                spots = 0, confirmed = 0, score = 0, keys = {}, seen = {},
+                            }
+                            zones[sp.mapID] = zone
+                        end
+                        local confidence = GT.SpawnConfidence and GT.SpawnConfidence(sp) or "unverified"
+                        zone.spots = zone.spots + 1
+                        if confidence == "confirmed" then zone.confirmed = zone.confirmed + 1 end
+                        zone.score = zone.score + bandWeight[band] * (confidenceWeight[confidence] or 0.25)
+                        if not zone.seen[key] then
+                            zone.seen[key] = true
+                            zone.keys[#zone.keys + 1] = key
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local ranked = {}
+    for _, zone in pairs(zones) do ranked[#ranked + 1] = zone end
+    table.sort(ranked, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        if a.spots ~= b.spots then return a.spots > b.spots end
+        if a.confirmed ~= b.confirmed then return a.confirmed > b.confirmed end
+        return a.name < b.name
+    end)
+    while #ranked > limit do ranked[#ranked] = nil end
+    return ranked
+end
+
 -- returns r, g, b, bandName for a node, using YOUR skill
 function GT.SkillColor(key)
     local def, s = GT.nodes[key], GT.SKILLS[key]

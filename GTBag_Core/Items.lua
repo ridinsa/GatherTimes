@@ -6,6 +6,75 @@ local _, ns = ...
 local SIZE, STEP = 36, 40
 ns.SIZE, ns.STEP = SIZE, STEP
 
+local FAMILY_TINTS = {
+    { 1,      0.055, 0.12,  0.28 }, -- arrows
+    { 2,      0.28,  0.16,  0.055 }, -- bullets
+    { 4,      0.22,  0.09,  0.28 }, -- soul shards
+    { 8,      0.25,  0.12,  0.06 }, -- leatherworking
+    { 16,     0.2,   0.09,  0.28 }, -- inscription
+    { 32,     0.055, 0.25,  0.11 }, -- herbs
+    { 64,     0.17,  0.08,  0.28 }, -- enchanting
+    { 128,    0.08,  0.2,   0.28 }, -- engineering
+    { 256,    0.25,  0.2,   0.06 }, -- keys
+    { 512,    0.045, 0.25,  0.25 }, -- gems
+    { 1024,   0.2,   0.22,  0.1 }, -- mining
+    { 2048,   0.22,  0.13,  0.1 }, -- soulbound equipment
+    { 4096,   0.27,  0.08,  0.17 }, -- vanity pets
+    { 8192,   0.28,  0.2,   0.055 }, -- currency
+    { 16384,  0.25,  0.22,  0.07 }, -- quest items
+    { 32768,  0.045, 0.22,  0.28 }, -- fishing
+    { 65536,  0.28,  0.12,  0.055 }, -- cooking
+}
+
+-- pushes a family tint away from grey so each family reads as its own colour on an empty slot
+local function Vivid(r, g, b)
+    local grey = (r + g + b) / 3
+    local k = 1.7
+    local function clamp(x) return math.max(0, math.min(1, x)) end
+    return clamp(grey + (r - grey) * k), clamp(grey + (g - grey) * k), clamp(grey + (b - grey) * k)
+end
+
+function ns.BagSlotBackground(bag, family, kind)
+    if kind ~= "bags" and kind ~= "bank" then return 0.06, 0.06, 0.06 end
+    if bag == 0 then return 0.1, 0.1, 0.12 end
+    if ns.REAGENT_BAG_ID and bag == ns.REAGENT_BAG_ID then return 0.04, 0.26, 0.12 end
+    if ns.IsKeyring and ns.IsKeyring(bag) then return 0.28, 0.2, 0.055 end
+
+    family = tonumber(family)
+    if family and ns.IsFiniteNumber and not ns.IsFiniteNumber(family) then family = nil end
+    if family and family >= 0 then
+        if family % 4 == 3 then return Vivid(0.16, 0.12, 0.28) end
+        for _, tint in ipairs(FAMILY_TINTS) do
+            if math.floor(family / tint[1]) % 2 == 1 then return Vivid(tint[2], tint[3], tint[4]) end
+        end
+    elseif ns.IsQuiverBag and ns.IsQuiverBag(bag) then
+        return Vivid(0.055, 0.12, 0.28)
+    end
+    return 0.1, 0.1, 0.11
+end
+
+-- The faint icon behind an empty slot.  An equipped bag shows its own icon (quiver, herb bag, reagent bag...), so each
+-- bag type looks different; anything else (bank bags, the keyring, the backpack) gets a fixed icon.
+local BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up"
+local KEYRING_ICON = "Interface\\Icons\\INV_Misc_Key_03"
+local GENERIC_BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+function ns.BagSlotIcon(bag, kind)
+    if bag == 0 then return BACKPACK_ICON end
+    if ns.IsKeyring and ns.IsKeyring(bag) then return KEYRING_ICON end
+    if kind == "bags" and type(bag) == "number" and bag > 0 and ns.ToInventoryID and GetInventoryItemTexture then
+        local isBankTab = false
+        for _, t in ipairs(ns.BankTabIDs and ns.BankTabIDs() or {}) do
+            if t == bag then isBankTab = true; break end
+        end
+        if not isBankTab then
+            local ok, inv = pcall(ns.ToInventoryID, bag)
+            local tex = ok and inv and GetInventoryItemTexture("player", inv)
+            if tex then return tex end
+        end
+    end
+    return GENERIC_BAG_ICON
+end
+
 local statics = {}
 local liveButtons = {}
 
@@ -36,8 +105,20 @@ local function Style(b)
     empty:SetPoint("TOPLEFT", 8, -8); empty:SetPoint("BOTTOMRIGHT", -8, 8)
     empty:SetTexture("Interface\\Buttons\\Button-Backpack-Up")
     empty:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-    empty:SetAlpha(0.3)
+    empty:SetAlpha(0.45)
     b.gtEmptyIcon = empty
+    local locked = b:CreateTexture(nil, "OVERLAY", nil, 1)
+    locked:SetSize(37, 44)
+    locked:SetAtlas("Bags-padlock-authenticator")
+    locked:SetPoint("CENTER")
+    locked:Hide()
+    b.gtLockedSlotIcon = locked
+    local activate = b:CreateTexture(nil, "OVERLAY", nil, 2)
+    activate:SetSize(18, 18)
+    activate:SetAtlas("Bags-icon-AddAuthenticator")
+    activate:SetPoint("BOTTOMRIGHT", -1, 1)
+    activate:Hide()
+    b.gtAuthenticatorIcon = activate
     local icon = Child(b, "icon", "IconTexture")
     if icon then
         icon:ClearAllPoints()
@@ -199,6 +280,24 @@ local function StaticEnter(self)
     GameTooltip:Show()
 end
 
+local function StaticLeave()
+    GameTooltip:Hide()
+end
+
+local function LockedSlotEnter(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(BACKPACK_AUTHENTICATOR_INCREASE_SIZE or "Activate extra backpack slots")
+    GameTooltip:Show()
+end
+
+local function LockedSlotClick()
+    if StaticPopup_Show then
+        StaticPopup_Show("BACKPACK_INCREASE_SIZE")
+    else
+        print("|cffffd100GTBag|r could not open the backpack security prompt.")
+    end
+end
+
 -- Some clients (WoW Forever) have no "ItemButtonTemplate".  Creating a frame from a missing template raises an error,
 -- which used to abort the whole drawing pass and leave the window empty (seen when the bags are opened in combat, the
 -- only time the plain display buttons are used while "actions" is on).  The button is then built by hand with the
@@ -235,7 +334,7 @@ function ns.GetStatic(i, parent)
     b:SetScript("OnDragStart", nil)
     b:SetScript("OnReceiveDrag", nil)
     b:SetScript("OnEnter", StaticEnter)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnLeave", StaticLeave)
     statics[i] = b
     return b
 end
@@ -560,21 +659,37 @@ function ns.SetRowWidth(b, w)
     end
 end
 
-function ns.UpdateButton(b, bag, slot, info, query)
+function ns.UpdateButton(b, bag, slot, info, query, family)
     wipe(badgeText)
     wipe(occupiedCorners)
+    local entry = b.gtEntry
+    local lockedSlot = entry and entry.lockedBagSlot
+    if b.gtStatic and b.gtLockedSlotActive ~= lockedSlot then
+        b.gtLockedSlotActive = lockedSlot
+        if lockedSlot then
+            b:SetScript("OnClick", LockedSlotClick)
+            b:SetScript("OnEnter", LockedSlotEnter)
+        else
+            b:SetScript("OnClick", nil)
+            b:SetScript("OnEnter", StaticEnter)
+        end
+        b:SetScript("OnLeave", StaticLeave)
+    end
     local icon = info and info.icon or nil
     SetItemButtonTexture(b, icon)
     SetItemButtonCount(b, info and info.count or 0)
     SetItemButtonDesaturated(b, info and info.locked and true or false)
+    local baseR, baseG, baseB = ns.BagSlotBackground(bag, family, b.gtEntry and b.gtEntry.kind)
     local r, g, bl = 0.25, 0.25, 0.25
     if info and info.quality and info.quality > 1 and qualityColor then
         local qr, qg, qb = qualityColor(info.quality)
         if qr then r, g, bl = qr, qg, qb end
+    elseif not info then
+        r, g, bl = math.min(0.04 + baseR * 2.5, 0.9), math.min(0.04 + baseG * 2.5, 0.9),
+            math.min(0.04 + baseB * 2.5, 0.9)
     end
     b.gtBorder:SetColorTexture(r, g, bl, 1)
-    -- icon background: a slot holding an item is tinted a quarter of the way toward its quality colour (common and
-    -- poor items get a neutral grey); an empty slot keeps the dark backing and shows the faint backpack
+    -- item slots blend the bag tint a quarter of the way toward the item's quality; empty slots keep the bag tint
     if b.gtBg then
         if info then
             local qr, qg, qb = 0.5, 0.5, 0.5
@@ -582,13 +697,21 @@ function ns.UpdateButton(b, bag, slot, info, query)
                 local cr, cg, cb = qualityColor(info.quality)
                 if cr then qr, qg, qb = cr, cg, cb end
             end
-            local base, a = 0.06, 0.25
-            b.gtBg:SetColorTexture(base + (qr - base) * a, base + (qg - base) * a, base + (qb - base) * a, 1)
+            local a = 0.25
+            b.gtBg:SetColorTexture(baseR + (qr - baseR) * a, baseG + (qg - baseG) * a,
+                baseB + (qb - baseB) * a, 1)
         else
-            b.gtBg:SetColorTexture(0.06, 0.06, 0.06, 1)
+            b.gtBg:SetColorTexture(baseR, baseG, baseB, 1)
         end
     end
-    if b.gtEmptyIcon then b.gtEmptyIcon:SetShown(info == nil) end
+    if b.gtEmptyIcon then
+        b.gtEmptyIcon:SetTexture(ns.BagSlotIcon(bag, b.gtEntry and b.gtEntry.kind))
+        b.gtEmptyIcon:SetShown(info == nil and not lockedSlot)
+    end
+    if b.gtLockedSlotIcon then b.gtLockedSlotIcon:SetShown(lockedSlot and true or false) end
+    if b.gtAuthenticatorIcon then
+        b.gtAuthenticatorIcon:SetShown(lockedSlot and entry.activateBackpackSlots and true or false)
+    end
     b.gtJunk:SetShown(info ~= nil and info.quality == 0)
     SetPinMark(b, info ~= nil and ns.IsPinned(info.id))
     if b.gtNew then b.gtNew:SetShown(ShowsNew(b, info)) end
@@ -629,7 +752,7 @@ function ns.UpdateButton(b, bag, slot, info, query)
     for _, key in ipairs(badgeKeys) do
         if not badgeText[key] then b.gtBadges[key]:Hide() end
     end
-    local alpha = ns.Matches(info, query) and 1 or 0.2
+    local alpha = (lockedSlot or ns.Matches(info, query)) and 1 or 0.2
     if b.gtEntry and b.gtEntry.peeked then alpha = alpha * 0.55 end   -- item from a hidden slot, shown by right-clicking the eye button
     b:SetAlpha(alpha)
     RowText(b, info)

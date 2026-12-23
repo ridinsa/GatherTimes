@@ -37,7 +37,7 @@ Transforme la vraie minicarte en une grande carte translucide sur votre écran, 
 - Profil : enregistrer plusieurs apparences, passer de l’une à l’autre ou les supprimer. Les profils sont partagés par tous les personnages ; chacun mémorise le sien.
 - Réinitialiser le profil restaure les valeurs par défaut.]]
 
-T.credits = H .. "GatherTimes 0.26.8" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
 
 Auteur : miRidinsa
 Site web : https://github.com/ridinsa/
@@ -45,8 +45,9 @@ Licence : GNU GPL v3 ou ultérieure (voir le fichier LICENSE dans le dossier de 
 
 ]] .. H .. "Nouveautés" .. E .. [[
 
-- HUD : impulsions des points prêts dans la couleur choisie ; skins de minicarte et diagnostics déplacés dans Avancé.
-- Enchères : recherche paginée de secours pour WoW Forever ; prix conservés par objet.
+- Routes de compétences et zones recommandées.
+- Mise en page améliorée des marqueurs de navigation.
+- Chargement corrigé de Eagle et des objectifs XP Hardcore.
 
 ]] .. H .. "Bibliothèques" .. E .. [[
 

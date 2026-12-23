@@ -37,7 +37,7 @@ Transforma o minimapa real em um mapa grande e transparente que ocupa a tela, co
 - Perfis: salve várias aparências, alterne entre elas ou exclua. Os perfis são compartilhados por todos os personagens; cada personagem guarda o próprio.
 - Redefinir perfil restaura os padrões.]]
 
-T.credits = H .. "GatherTimes 0.26.8" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
 
 Autor: miRidinsa
 Site: https://github.com/ridinsa/
@@ -45,8 +45,9 @@ Licença: GNU GPL v3 ou posterior (veja o arquivo LICENSE na pasta do addon).
 
 ]] .. H .. "Novidades" .. E .. [[
 
-- HUD: pulsos de pontos prontos na cor escolhida; skins do minimapa e diagnósticos movidos para Avançado.
-- Leilões: busca paginada alternativa para WoW Forever; preços salvos por item.
+- Rotas de habilidade e zonas recomendadas.
+- Layout dos marcadores de Navegação melhorado.
+- Corrigido o carregamento de Eagle e metas de XP Hardcore.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 

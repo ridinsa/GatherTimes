@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.8" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.9" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,8 +285,9 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- HUD: item-colored pulses for ready nodes; minimap skins and diagnostics moved to Advanced.
-- Auction scans: WoW Forever browse fallback with paging; prices remain saved per item.
+- Skill routes and skill zone recommendations.
+- Easier Nav Markers layout.
+- Fixed Eagle and Hardcore XP goal loading.
 
 ]] .. H .. "Libraries" .. E .. [[
 

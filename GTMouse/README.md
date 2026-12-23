@@ -31,4 +31,4 @@ Mouse-look sensitivity is a game setting, so it applies to **all characters**.
 - Requires FarmHud or the GatherTimes HUD for the red arrow. Without either, the centre ring is shown instead.
 
 ## Version
-0.26.8. See CHANGELOG.md for history.
+0.26.9. See CHANGELOG.md for history.

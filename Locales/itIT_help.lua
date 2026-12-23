@@ -37,7 +37,7 @@ Trasforma la minimappa vera e propria in una grande mappa trasparente estesa sul
 - Profili: salva diversi aspetti, passa da uno all'altro o eliminali. I profili sono condivisi da tutti i personaggi; ogni personaggio ricorda il proprio.
 - Reimposta profilo ripristina i valori predefiniti.]]
 
-T.credits = H .. "GatherTimes 0.26.8" .. E .. [[
+T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
 
 Autore: miRidinsa
 Sito web: https://github.com/ridinsa/
@@ -45,8 +45,9 @@ Licenza: GNU GPL v3 o successiva (vedi il file LICENSE nella cartella dell'addon
 
 ]] .. H .. "Novità" .. E .. [[
 
-- HUD: impulsi dei punti pronti nel colore scelto; skin minimappa e diagnostica spostate in Avanzate.
-- Aste: ricerca di riserva paginata per WoW Forever; prezzi salvati per oggetto.
+- Percorsi abilità e zone consigliate.
+- Layout dei marker di Navigazione migliorato.
+- Corretto il caricamento di Eagle e degli obiettivi XP Hardcore.
 
 ]] .. H .. "Librerie" .. E .. [[
 

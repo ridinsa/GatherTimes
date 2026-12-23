@@ -265,6 +265,7 @@ f:SetScript("OnEvent", function(_, event, msg, msg2, ...)
 
     elseif event == "SKILL_LINES_CHANGED" or event == "CHAT_MSG_SKILL" then
         if GT.CheckSkillEta then pcall(GT.CheckSkillEta) end
+        if GT.RefreshSkillPanel then pcall(GT.RefreshSkillPanel) end
 
     elseif event == "PLAYER_LOGOUT" then
         HUDEvent(event)

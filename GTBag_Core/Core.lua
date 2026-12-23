@@ -77,7 +77,9 @@ function ns.SanitizeDB()
             if rec.realm ~= nil and type(rec.realm) ~= "string" then rec.realm = nil end
             if rec.tabs ~= nil and type(rec.tabs) ~= "table" then rec.tabs = nil end
             if type(rec.tabs) ~= "table" then rec.tabs = {} end
-            if tonumber(rec.numTabs) then rec.numTabs = math.max(0, math.min(8, math.floor(rec.numTabs))) end
+            local numTabs = tonumber(rec.numTabs)
+            if not Finite(numTabs) or numTabs ~= math.floor(numTabs) then rec.numTabs = nil
+            else rec.numTabs = math.max(0, math.min(8, math.floor(numTabs))) end
             for tab, td in pairs(rec.tabs) do
                 local tabNum = tonumber(tab)
                 if not Finite(tabNum) or tabNum ~= math.floor(tabNum) or tabNum < 1 or tabNum > 8
@@ -86,6 +88,28 @@ function ns.SanitizeDB()
                 end
             end
         end
+    end
+
+    if type(db.customCats) == "table" then
+        local clean, seen = {}, {}
+        for _, c in ipairs(db.customCats) do
+            if type(c) == "table" and Finite(c.id) and c.id >= 1
+                and c.id == math.floor(c.id) and type(c.name) == "string"
+                and type(c.rules) == "table" and not seen[c.id] then
+                c.id = math.floor(c.id)
+                c.name = c.name:gsub("|", ""):match("^%s*(.-)%s*$"):sub(1, 24)
+                local rules = {}
+                for _, rule in ipairs(c.rules) do
+                    if type(rule) == "number" and Finite(rule) then rules[#rules + 1] = math.floor(rule)
+                    elseif type(rule) == "string" and rule ~= "" then rules[#rules + 1] = rule:sub(1, 120) end
+                end
+                c.rules = rules
+                if c.name ~= "" and #clean < 20 then clean[#clean + 1] = c; seen[c.id] = true end
+            end
+        end
+        db.customCats = clean
+    elseif db.customCats ~= nil then
+        db.customCats = {}
     end
 
     if type(db.charOpts) ~= "table" then
@@ -292,6 +316,13 @@ local function FindReagentBagID()
     return nil
 end
 ns.REAGENT_BAG_ID = FindReagentBagID()
+
+function ns.BackpackAuthenticatorSlotCount()
+    local build = GetBuildInfo and select(4, GetBuildInfo())
+    if type(build) ~= "number" or build < 16000 or build >= 20000
+        or type(IsAccountSecured) ~= "function" or IsAccountSecured() then return 0 end
+    return 4
+end
 
 -- the containers GTBag lists as "bags": backpack, the bag slots, the reagent bag when there is one, and the keyring.
 -- The table is refilled in place (other files keep a reference to it); the keyring is always last.
