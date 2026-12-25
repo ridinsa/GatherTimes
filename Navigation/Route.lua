@@ -305,7 +305,7 @@ do
             if skillProfession then
                 wanted = GT.IsEnabled(key) and SkillUpNode(key, skillProfession, bands)
             else
-                wanted = GT.IsEnabled(key) and (c.routeItem == nil or c.routeItem == "all" or c.routeItem == key)
+                wanted = GT.IsEnabled(key) and GT.RouteResourceSelected(key)
             end
             if wanted then
                 for _, n in ipairs(GatherTimesDB[key]) do
@@ -351,6 +351,19 @@ do
 
     -- opts (optional): { skillProfession = "Herbalism" | "Mining" } plans a skill-up route instead of the Route tab's item
     function RouteOptimizer:Plan(opts)
+        -- With auto line on, route the selected known spots instead of only active timer stops.
+        local line = GT.RouteLine
+        if not (opts and opts.skillProfession) and line and line.Keys and line.Keys()
+            and GT.cfg().routeAutoLine and GT.cfg().routeDrawMap then
+            currentRoute = nil
+            currentStep = 1
+            GT.routeTarget = nil
+            self:ClearMap()
+            if UI.ClearTomTom then UI.ClearTomTom() end
+            line.Show()
+            line.Report()
+            return
+        end
         local candidates = CollectRouteCandidates(opts)
         if #candidates < 2 then
             if opts and opts.skillProfession then
@@ -396,6 +409,16 @@ do
         local cand = idx and currentRoute.nodes[idx]
         if not cand then return nil end
         return { step = currentStep, total = #currentRoute.order, key = cand.key }
+    end
+
+    -- the stops still ahead, in order, starting with the one just left (for the route line)
+    function RouteOptimizer:GetStops()
+        if not currentRoute then return nil end
+        local stops = {}
+        for i = math.max(1, currentStep - 1), #currentRoute.order do
+            stops[#stops + 1] = currentRoute.nodes[currentRoute.order[i]]
+        end
+        return stops
     end
 
     function RouteOptimizer:GetGuidanceInfo()

@@ -9,6 +9,67 @@ do
     local IMPORT_MATCH = {}
     for key, def in pairs(nodes) do IMPORT_MATCH[key] = def.gm end
 
+    -- Read-only lookup for the route line: every GatherMate2 node of one resource on one map, { {x=, y=}, ... }.
+    -- GatherMate2's own database (what you gathered or imported) AND the full GatherMate2_Data tables, together:
+    -- the own database alone often holds only the nodes you gathered yourself.
+    local NONE, dataLoaded, dataProblem = {}, false, nil
+    local spotCache = {}
+    local CACHE_TTL, nextCacheSweep = 10, 0
+    local function SweepSpotCache(now)
+        if now < nextCacheSweep then return end
+        nextCacheSweep = now + CACHE_TTL
+        for id, entry in pairs(spotCache) do
+            if now - entry.at >= CACHE_TTL then spotCache[id] = nil end
+        end
+    end
+    local function ReadSpots(dbName, key, mapID, out, seen)
+        local db = _G[dbName]
+        local zone = type(db) == "table" and db[mapID]
+        local count = 0
+        if type(zone) ~= "table" then return count end
+        for coord, nodeID in pairs(zone) do
+            if GT.GM_NODE_KEY[nodeID] == key and GT.IsFiniteNumber(coord) and coord >= 0 and coord <= 9999999999 then
+                count = count + 1
+                if not seen[coord] then
+                    seen[coord] = true
+                    out[#out + 1] = { x = math.floor(coord / 1000000) / 10000,
+                        y = (math.floor(coord / 100) % 10000) / 10000, coord = coord }
+                end
+            end
+        end
+        return count
+    end
+
+    local function LoadData()
+        if dataLoaded then return end
+        dataLoaded = true
+        local load = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+        if not load then return end
+        local ok, loaded, reason = pcall(load, "GatherMate2_Data")
+        if ok and not loaded then dataProblem = tostring(reason or "not loaded") end
+    end
+
+    -- second and third result, for the chat line: how many came from each source, and why the data addon is missing
+    function GT.GatherMateSpots(key, mapID)
+        local def = nodes[key]
+        if not (def and def.gmIds and mapID) then return NONE end
+        local now = GetTime()
+        SweepSpotCache(now)
+        local id = key .. ":" .. mapID
+        local hit = spotCache[id]
+        if hit and now - hit.at < CACHE_TTL then return hit.spots, hit.info end
+        LoadData()
+        local kind = def.kind == "ore" and "MineDB" or "HerbDB"
+        local spots, seen = {}, {}
+        local info = { problem = dataProblem }
+        info.own = ReadSpots("GatherMate2" .. kind, key, mapID, spots, seen)
+        info.data = ReadSpots("GatherMateData2" .. kind, key, mapID, spots, seen)
+        -- fixed order: the same data must always give the same loop
+        table.sort(spots, function(a, b) return a.coord < b.coord end)
+        spotCache[id] = { at = now, spots = spots, info = info }
+        return spots, info
+    end
+
     local function FirstTable(...)
         for i = 1, select("#", ...) do
             local t = _G[select(i, ...)]

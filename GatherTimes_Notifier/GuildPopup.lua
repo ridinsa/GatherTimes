@@ -257,9 +257,9 @@ function GT.GuildVoiceStep(step)
     return true
 end
 
--- Speaks a line with the game's text-to-speech (Settings > Look: the voice button next to the notifier). Newer clients take
--- (voice, text, rate, volume); older ones also take where to play it (the VoiceTtsDestination enum), so that argument
--- is only added when the client has the enum. A new line cuts off one still being spoken.
+-- Speaks a line with the game's text-to-speech. Modern clients use (voice, text, rate, volume); legacy clients also
+-- take a destination. C_TTSSettings identifies the modern signature even if the legacy destination enum remains.
+-- A new line cuts off one still being spoken.
 local speakToken = 0
 local function SpeakLine(text)
     local api = C_VoiceChat
@@ -272,6 +272,10 @@ local function SpeakLine(text)
     C_Timer.After(0.3, function()
         if token ~= speakToken then return end
         local voice = GT.GuildVoiceID()
+        if C_TTSSettings and C_TTSSettings.GetVoiceOptionID then
+            pcall(api.SpeakText, voice, text, 0, 100)
+            return
+        end
         local dest = Enum and Enum.VoiceTtsDestination
         if dest and dest.LocalPlayback then
             pcall(api.SpeakText, voice, text, dest.LocalPlayback, 0, 100)

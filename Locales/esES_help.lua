@@ -37,7 +37,7 @@ Convierte el minimapa real en un gran mapa translúcido que ocupa la pantalla, c
 - Perfil: guardar varios aspectos, cambiar entre ellos o borrarlos. Los perfiles se comparten entre todos los personajes; cada personaje recuerda el suyo.
 - Restablecer perfil restaura los valores predeterminados.]]
 
-T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
+T.credits = H .. "GatherTimes 0.27.0" .. E .. [[
 
 Autor: miRidinsa
 Web: https://github.com/ridinsa/
@@ -45,9 +45,9 @@ Licencia: GNU GPL v3 o posterior (consulta el archivo LICENSE en la carpeta del 
 
 ]] .. H .. "Novedades" .. E .. [[
 
-- Rutas de habilidad y zonas recomendadas.
-- Diseño mejorado de los marcadores de Navegación.
-- Corrige la carga de Eagle y los objetivos XP Hardcore.
+- Rutas circulares de varios recursos en el mapa mundial y el minimapa.
+- Usa los nodos de GatherMate2 directamente, sin importar.
+- Opción del HUD para mostrar u ocultar la línea de ruta.
 
 ]] .. H .. "Bibliotecas" .. E .. [[
 

@@ -37,7 +37,7 @@ Verwandelt die echte Minimap in eine große, durchscheinende Karte auf deinem Bi
 - Profil: mehrere Darstellungen speichern, wechseln oder löschen. Profile gelten für alle Charaktere; jeder Charakter merkt sich sein eigenes.
 - Profil zurücksetzen stellt die Standardwerte wieder her.]]
 
-T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
+T.credits = H .. "GatherTimes 0.27.0" .. E .. [[
 
 Autor: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,9 +45,9 @@ Lizenz: GNU GPL v3 oder höher (siehe Datei LICENSE im Addon-Ordner).
 
 ]] .. H .. "Neuheiten" .. E .. [[
 
-- Skill-Routen und Empfohlene Skill-Zonen.
-- Übersichtlicheres Layout der Nav-Marker.
-- Eagle und Hardcore-XP-Ziele laden jetzt korrekt.
+- Rundrouten für mehrere Ressourcen auf Weltkarte und Minimap.
+- GatherMate2-Punkte werden direkt genutzt, ohne Import.
+- HUD-Option zum Ein-/Ausblenden der Routenlinie.
 
 ]] .. H .. "Bibliotheken" .. E .. [[
 

@@ -670,6 +670,8 @@ local function BuildOptions(f)
         "On: the map turns so the direction you are facing is always up.")
     OptKey("Show player arrow", "arrow",
         "On: an arrow in the middle of the map shows which way you are facing. On the Eagle map it has its own switch (Eagle tab).")
+    OptKey("Show route line on HUD", "routeLine",
+        "On: show the route line on the HUD minimap. This does not change the route line on the world map.")
     OptKey("Hide HUD while mounted", "mountFade",
         "On: the HUD hides while you are mounted and comes back when you dismount.")
     OptKey("Auto-enable with gathering tracking", "autoGather",

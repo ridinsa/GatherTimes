@@ -1,5 +1,8 @@
 # GTFriendsHealthMonitor
 
+## 0.27.0
+- Version sync.
+
 ## 0.26.9
 - Added older-client API fallbacks.
 - Hardened alerts and saved positions.

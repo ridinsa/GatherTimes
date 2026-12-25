@@ -41,3 +41,12 @@ Static inspection only; no in-game reproduction or profiling was performed for t
 ## No confirmed exploitable or catastrophic defect
 
 This was not a security review or runtime audit. Static source analysis alone cannot certify stability, compatibility, absence of all bugs, memory bounds, or CPU performance. No speculative issue is labeled a confirmed defect.
+
+## Update: compatibility check, CPU report and docs
+
+- Compatibility: `Core\\CompatCheck.lua` checks at load that the client has the APIs and events GatherTimes uses. `/gt compat` lists anything missing. This addresses the API and event risk above, but only for names the check lists; it cannot prove a function behaves as expected.
+- CPU and memory: `Core\\Perf.lua` adds `/gt perf`, using the same client counters GTFriendsHealthMonitor uses. `/gt profile` still covers the timer loop only.
+- Timer audit: `docs\\TICKER_AUDIT.md` lists every recurring timer and update loop with its gating. The countdown ticker in `Core\\Events.lua` is the first item to measure.
+- GTTips README: rechecked against its TOC and Lua. It matches, so the earlier inconsistency is closed. Its README now also covers the default state, where the delay is set, and what it costs.
+- GTBag README: repeated phrase removed.
+- Not verified in game: all of the above. The tests cover the logic with fake client functions only.

@@ -61,6 +61,12 @@ SlashCmdList["GATHERTIMES"] = function(msg)
     elseif arg == "profile" then
         local action = (msg or ""):match("^%s*%S+%s*(%S*)") or ""
         if GT.ProfileTimerLoop then GT.ProfileTimerLoop(action) else GT.cprint(GT.TR("Timer-loop profiler is unavailable.")) end
+    elseif arg == "perf" then
+        -- /gt perf : memory and CPU of the GatherTimes add-ons (Core\Perf.lua).  /gt perf on | off : the CPU counter, then /reload
+        if GT.Perf then GT.Perf.Slash((msg or ""):match("^%s*%S+%s*(.*)$") or "") end
+    elseif arg == "compat" then
+        -- /gt compat : checks that the game client has the APIs and events GatherTimes uses (Core\CompatCheck.lua)
+        if GT.CompatReport then GT.CompatReport() end
     elseif arg == "export" then
         -- /gt export : a window with your own spots as text to copy and send to a friend (GatherTimes_Share, loaded on demand)
         GT.OpenShare("export")

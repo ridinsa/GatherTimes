@@ -1,5 +1,11 @@
 # GatherTimes
 
+## 0.27.0
+- Added multi-resource route loops (GatherMate2 works without import).
+- Build route uses known spots when Auto line is on.
+- Added HUD route line toggle.
+- Smoother large routes (max 160 stops).
+
 ## 0.26.9
 - Skill routes and skill zone tracking.
 - Easier Nav Markers layout.

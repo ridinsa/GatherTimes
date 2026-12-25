@@ -277,7 +277,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.26.9" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.27.0" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,9 +285,9 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- Skill routes and skill zone recommendations.
-- Easier Nav Markers layout.
-- Fixed Eagle and Hardcore XP goal loading.
+- Multi-resource route loops on the world map and minimap.
+- GatherMate2 nodes work directly, no import needed.
+- HUD option to show or hide the route line.
 
 ]] .. H .. "Libraries" .. E .. [[
 

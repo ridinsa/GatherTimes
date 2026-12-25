@@ -89,6 +89,7 @@ HUD.DEFAULTS = {
     zoom          = 0,
     rotate        = true,
     arrow         = true,          -- show the player arrow
+    routeLine     = true,          -- show the route line on the minimap while the HUD is on
     compact       = false,         -- compact map: 75% size, no rings, no compass letters, no heading readout
     arrowScale    = 90,            -- player arrow size in %; 100 = the game's own arrow, anything else = the addon's arrow
     dirs          = false,         -- N/E/S/W letters

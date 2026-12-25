@@ -37,7 +37,7 @@ Ngarobah minimap asli jadi peta gedé transparan nu nutupan layar, kalawan pilih
 - Profil: simpen sababaraha tampilan, pindah atawa hapus. Profil dipaké bareng ku sakabéh karakter; unggal karakter nyimpen pilihanana sorangan.
 - Reset profil mulangkeun setélan baku.]]
 
-T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
+T.credits = H .. "GatherTimes 0.27.0" .. E .. [[
 
 Nu nyieun: miRidinsa
 Website: https://github.com/ridinsa/
@@ -45,9 +45,9 @@ Lisénsi: GNU GPL v3 atawa leuwih anyar (tingali file LICENSE dina folder addon)
 
 ]] .. H .. "Nu anyar" .. E .. [[
 
-- Rute kaahlian jeung zona kaahlian nu dianjurkeun.
-- Tata perenah tanda Navigasi diperbaiki.
-- Ngabenerkeun muatan Eagle jeung tujuan XP Hardcore.
+- Rute muter sababaraha sumber dina peta dunya jeung minimap.
+- Titik GatherMate2 dipaké langsung, teu kudu diimpor.
+- Pilihan HUD pikeun némbongkeun atawa nyumputkeun garis rute.
 
 ]] .. H .. "Library" .. E .. [[
 

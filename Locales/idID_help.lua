@@ -37,7 +37,7 @@ Mengubah minimap sungguhan menjadi peta besar tembus pandang yang membentang di 
 - Profil: simpan beberapa tampilan, beralih atau hapus. Profil digunakan bersama semua karakter; setiap karakter mengingat profilnya sendiri.
 - Atur ulang profil memulihkan nilai default.]]
 
-T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
+T.credits = H .. "GatherTimes 0.27.0" .. E .. [[
 
 Penulis: miRidinsa
 Situs web: https://github.com/ridinsa/
@@ -45,9 +45,9 @@ Lisensi: GNU GPL v3 atau lebih baru (lihat file LICENSE di folder addon).
 
 ]] .. H .. "Yang baru" .. E .. [[
 
-- Rute skill dan zona skill yang direkomendasikan.
-- Tata letak penanda Navigasi diperbaiki.
-- Memperbaiki muatan Eagle dan tujuan XP Hardcore.
+- Rute melingkar banyak sumber daya di peta dunia dan minimap.
+- Titik GatherMate2 dipakai langsung, tanpa impor.
+- Opsi HUD untuk menampilkan atau menyembunyikan garis rute.
 
 ]] .. H .. "Pustaka" .. E .. [[
 

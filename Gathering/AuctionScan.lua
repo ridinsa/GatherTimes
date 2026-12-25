@@ -137,6 +137,7 @@ local scanning, processing, scanMode = false, false, nil
 local lastStart = 0                          -- when the last full scan request was accepted
 local scanRequestedAt
 local scanToken = 0
+local browseBest = nil
 
 local function PersistedLastStart()
     local all = GatherTimesDB and GatherTimesDB.ahPrices
@@ -187,6 +188,10 @@ local function Stop(text)
     scanToken = scanToken + 1
     scanning, processing, scanMode = false, false, nil
     scanRequestedAt = nil
+    browseBest = nil
+    if C_AuctionHouse and C_AuctionHouse.ClearBrowseResults then
+        pcall(C_AuctionHouse.ClearBrowseResults)
+    end
     if runner then
         runner:Hide()
         runner:SetScript("OnUpdate", nil)
@@ -273,8 +278,6 @@ end
 -- ---------------------------------------------------------------------------------------------- browse scan
 -- Uses the normal auction search (the request the Auction House window sends) and pages through the results.
 -- Used when the server does not answer the full-scan request.
-local browseBest = nil
-
 local function BrowseQuery()
     local sortOrder = (Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price) or 0
     return { searchString = "", sorts = { { sortOrder = sortOrder, reverseSort = false } },

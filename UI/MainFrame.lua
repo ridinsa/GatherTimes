@@ -169,6 +169,12 @@ end
 
 -- everything that depends on the picked items: the table, the map pins, the timers and the dropdowns
 local function AfterItemPick(self)
+    local line = GT.RouteLine                  -- the only picked resource gets its route line
+    if line and GT.cfg().routeItem == "all" then
+        if line.Key() and GT.UI.RouteOptimizer:IsActive() then GT.InvalidateRoute("route-item") end
+        line.Show()
+        line.Report()
+    end
     if self.main and self.main.table then self.main.table:Update() end
     pcall(GT.SyncSpawnPins)           -- the map / minimap follow the dropdown
     pcall(GT.RefreshTimers)

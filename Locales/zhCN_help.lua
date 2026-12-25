@@ -37,7 +37,7 @@ T.hud = H .. "小地图 HUD" .. E .. [[
 - 配置档：保存多种外观、切换或删除。所有角色共享配置档；每个角色分别记住自己的选择。
 - 重置配置档会恢复默认设置。]]
 
-T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
+T.credits = H .. "GatherTimes 0.27.0" .. E .. [[
 
 作者：miRidinsa
 网站：https://github.com/ridinsa/
@@ -54,9 +54,9 @@ T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
 
 ]] .. H .. "新增内容" .. E .. [[
 
-- 技能路线和推荐技能区域。
-- 改进导航标记布局。
-- 修复 Eagle 和 Hardcore XP 目标加载。
+- 在世界地图和小地图上显示多资源环形路线。
+- 直接使用 GatherMate2 节点，无需导入。
+- HUD 可开关路线线条。
 
 ]] .. H .. "辅助插件" .. E .. [[
 

@@ -27,6 +27,9 @@ Feature statements below describe behavior exposed by the source. Client/API-spe
 | Graphics controls | Saves/restores chosen quality and selected screen/weather/camera options; `/gt gfx` reports configured values. | `Core\Graphics.lua`, Settings panel, `Core\Events.lua` | `_cfg.gfxLevel`, backups and effect options; game CVar/API support. | Applies at relevant startup/world events and user changes; verify all CVars on target client. |
 | Debugging, privacy and localization | Debug report/error log, profiler, chat debug, locale audit/translations, font fallback and optional name-disguise integration. | `Core\Report.lua`, `Core\Privacy.lua`, `Core\Core.lua`, `Locales\*` | Saved config and optional external module state. | Diagnostics are user-triggered; locale tables not in use are discarded after startup. |
 
+| Client compatibility check | At load, checks that the game client has the APIs and events GatherTimes uses; `/gt compat` lists anything missing. | `Core\CompatCheck.lua` | `GT.compat` (runtime only). | One scan at load; one chat line at login only when a required item is missing. |
+| Add-on CPU and memory report | `/gt perf` shows memory and CPU for each GatherTimes add-on; `/gt perf on` or `off` sets the CPU counter (then `/reload`). | `Core\Perf.lua` | Client counters; `scriptProfile` CVar. | Reads counters only. The CPU counter itself costs a little while on. |
+
 ## Known limitations
 
-Optional modules already loaded by WoW cannot have their Lua chunks unloaded. Some hook-based behavior persists as a guarded wrapper until reload. Addon/client-specific API behavior and performance measurements are not established by static analysis. `GTTips\README.md` contains claims inconsistent with its TOC and Lua implementation; see `ISSUES_AND_IMPROVEMENTS.md`.
+Optional modules already loaded by WoW cannot have their Lua chunks unloaded. Some hook-based behavior persists as a guarded wrapper until reload. Addon/client-specific API behavior and performance measurements are not established by static analysis. The GTTips README was checked against its TOC and Lua code and matches them.

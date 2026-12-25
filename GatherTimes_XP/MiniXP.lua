@@ -1625,6 +1625,7 @@ if _G.IsLoggedIn and _G.IsLoggedIn() then pcall(Handle, "PLAYER_ENTERING_WORLD")
 -- idle check every 2 seconds (cheap: a few API calls)
 local idleErrored = false
 C_Timer.NewTicker(2, function()
+    if not XP.IsOn() then return end
     local ok, err = pcall(IdleSample)
     if not ok and not idleErrored then idleErrored = true; GT.ReportError("XP idle", err) end
 end)
@@ -1633,6 +1634,11 @@ end)
 local goalErrored = false
 C_Timer.NewTicker(3, function()
     if not st.restored then return end                      -- the gold session is not back yet right after login
+    local goldGoal = false
+    for _, g in ipairs(GetGoals()) do
+        if g.kind == "gold" then goldGoal = true; break end
+    end
+    if not goldGoal then return end
     local ok, err = pcall(CheckGoal)
     if not ok and not goalErrored then goalErrored = true; GT.ReportError("XP goal", err) end
 end)

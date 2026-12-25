@@ -77,6 +77,8 @@ function HUD.Set(key, value, fromUI)
         HUD.UpdateEagleLabels()
     elseif key == "hideLayer" then
         if HUD.HideLayerText then pcall(HUD.HideLayerText, true) end
+    elseif key == "routeLine" then
+        -- RouteLine reads this setting on its next minimap update.
     elseif key == "hudHover" or key == "hudHoverKey" or key == "eagleHoverKey" then
         -- Applies the active map's independent hover-key choice immediately.
         if S.active and S.orig then

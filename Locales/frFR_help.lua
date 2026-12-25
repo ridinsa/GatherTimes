@@ -37,7 +37,7 @@ Transforme la vraie minicarte en une grande carte translucide sur votre écran, 
 - Profil : enregistrer plusieurs apparences, passer de l’une à l’autre ou les supprimer. Les profils sont partagés par tous les personnages ; chacun mémorise le sien.
 - Réinitialiser le profil restaure les valeurs par défaut.]]
 
-T.credits = H .. "GatherTimes 0.26.9" .. E .. [[
+T.credits = H .. "GatherTimes 0.27.0" .. E .. [[
 
 Auteur : miRidinsa
 Site web : https://github.com/ridinsa/
@@ -45,9 +45,9 @@ Licence : GNU GPL v3 ou ultérieure (voir le fichier LICENSE dans le dossier de 
 
 ]] .. H .. "Nouveautés" .. E .. [[
 
-- Routes de compétences et zones recommandées.
-- Mise en page améliorée des marqueurs de navigation.
-- Chargement corrigé de Eagle et des objectifs XP Hardcore.
+- Itinéraires en boucle multi-ressources sur la carte du monde et la minicarte.
+- Points GatherMate2 utilisés directement, sans import.
+- Option HUD pour afficher ou masquer la ligne d'itinéraire.
 
 ]] .. H .. "Bibliothèques" .. E .. [[
 

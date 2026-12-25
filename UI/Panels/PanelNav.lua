@@ -127,42 +127,118 @@ GT.panelBuilders.Nav = function(panel, content)
         end,
         "Route only to locations with at least six observed gathers. Imported, unvisited locations are unverified.")
     Check(route, -48, "Draw route on map",
-        function() return cfg().routeDrawMap end, function(v) cfg().routeDrawMap = v end,
-        "Draw the planned route on the world map.")
-    local routeItems = { GT.TR("All enabled resources") }
-    for _, key in ipairs(GT.order) do routeItems[#routeItems + 1] = GT.TR(GT.nodes[key].label) end
-    local routeItem = GT:CreateDropdown(route, 288, 18, routeItems, function(index)
-        cfg().routeItem = index == 1 and "all" or GT.order[index - 1]
-    end, 8)
-    routeItem:SetPoint("TOPLEFT", 0, -70)
-    AddTip(routeItem, "Route resources", "Choose one enabled resource type to route, or include all enabled resources.")
+        function() return cfg().routeDrawMap end, function(v) cfg().routeDrawMap = v; GT.RouteLine.Hide() end,
+        "Draw the route line on the world map and minimap.")
+    Check(route, -70, "Auto line for the picked resource",
+        function() return cfg().routeAutoLine end, function(v) cfg().routeAutoLine = v; GT.RouteLine.Hide() end,
+        "When Build route is clicked, draw a loop through known spots. When off, Build route uses active timers.")
+    local routeItems, routeItemKeys = {}, {}
+    local routeItem
+    local lastRouteMapID, lastRouteSpawnRevision
     local function RefreshRouteItem()
-        local selected = 1
-        for i, key in ipairs(GT.order) do
-            if cfg().routeItem == key then selected = i + 1; break end
+        local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+        routeItemKeys = GT.RouteLine.KeysOnMap(mapID)
+        routeItems = { { text = GT.TR("All enabled resources"), checkable = false } }
+        local selection, count, onlyKey = cfg().routeItem, 0, nil
+        for i, key in ipairs(routeItemKeys) do
+            local checked = (type(selection) == "table" and selection[key] == true) or selection == key
+                or ((selection == "all" or selection == nil) and GT.IsEnabled(key))
+            routeItems[i + 1] = {
+                text = GT.TR(GT.nodes[key].label),
+                checked = checked,
+            }
+            if checked then count, onlyKey = count + 1, key end
         end
-        routeItem:SetSelected(selected)
+        lastRouteMapID = mapID
+        lastRouteSpawnRevision = GT.spawnDataRevision or 0
+        if selection == "all" then
+            routeItem:SetMultiLabel(GT.TR("All enabled resources"))
+        elseif count == 0 then
+            routeItem:SetMultiLabel(GT.TR("No resources selected"))
+        elseif count == 1 then
+            routeItem:SetMultiLabel(GT.TR(GT.nodes[onlyKey].label))
+        else
+            routeItem:SetMultiLabel(GT.TRF("%d resources selected", count))
+        end
+        routeItem:SetItems(routeItems)
     end
+    local function SetRouteSelection(index)
+        if index == 1 then
+            cfg().routeItem = "all"
+        else
+            local key = routeItemKeys[index - 1]
+            if not key then RefreshRouteItem(); return end
+            GT.ToggleRouteResourceSelection(key)
+        end
+        RefreshRouteItem()
+        -- a route planned for the old choice would hide the new line
+        if GT.UI.RouteOptimizer:IsActive() then GT.InvalidateRoute("route-item") end
+        GT.RouteLine.Hide()
+    end
+    routeItem = GT:CreateDropdown(route, 288, 18, routeItems, SetRouteSelection, 8, nil, true, {
+        bulk = function(checked, indices)
+            local current, selected = cfg().routeItem, {}
+            if type(current) == "table" then
+                for key, value in pairs(current) do if value then selected[key] = true end end
+            elseif current == "all" then
+                for _, key in ipairs(GT.order) do
+                    if GT.IsEnabled(key) then selected[key] = true end
+                end
+            else
+                selected[current] = true
+            end
+            for _, index in ipairs(indices) do
+                local key = routeItemKeys[index - 1]
+                if key then
+                    if checked then selected[key] = true else selected[key] = nil end
+                end
+            end
+            cfg().routeItem = selected
+            RefreshRouteItem()
+            if GT.UI.RouteOptimizer:IsActive() then GT.InvalidateRoute("route-item") end
+            GT.RouteLine.Hide()
+        end,
+    })
+    routeItem:SetPoint("TOPLEFT", 0, -92)
+    AddTip(routeItem, "Route resources",
+        "Choose resource types with known spots in the current zone. The list updates when you change zones.")
     RefreshRouteItem()
     GT.uiRefresh[#GT.uiRefresh + 1] = RefreshRouteItem
-    Check(route, -94, "Prioritize low-inventory resources",
+    Check(route, -116, "Prioritize low-inventory resources",
         function() return cfg().routeLowStock end, function(v) cfg().routeLowStock = v end,
         "Favor resources you have less of in your bags when choosing route stops.")
-    Slider(route, -116, "Stock target: %s", 1, 200, 1, "routeStockTarget",
+    Slider(route, -138, "Stock target: %s", 1, 200, 1, "routeStockTarget",
         "The inventory amount used as the target when prioritizing low-stock resources.")
-    Slider(route, -150, "Max route nodes: %s", 10, 100, 5, "routeMaxNodes",
+    Slider(route, -172, "Max route nodes: %s", 10, 100, 5, "routeMaxNodes",
         "Limit how many candidate stops the route can include.")
-    Slider(route, -184, "Time window: %s sec", 60, 1800, 60, "routeTimeWindow",
+    Slider(route, -206, "Time window: %s sec", 60, 1800, 60, "routeTimeWindow",
         "When ready-only is off, include timers expected to become ready within this window.")
-    Button(route, "Build route", 92, 0, -218, function() GT.UI.RouteOptimizer:Plan() end,
-        "Calculate an optimized route from the current settings and active node data.")
-    Button(route, "Next step", 92, 96, -218, function() GT.UI.RouteOptimizer:Next() end,
-        "Advance the active route to its next node.")
-    Button(route, "Clear route", 92, 192, -218, function() GT.UI.RouteOptimizer:Clear() end,
+    Button(route, "Build route", 92, 0, -240, function() GT.RouteLine.Show(); GT.UI.RouteOptimizer:Plan() end,
+        "Build a route from the selected resources. Auto line uses known spots; otherwise it uses active timers.")
+    Button(route, "Clear route", 92, 96, -240, function() GT.RouteLine.Hide(); GT.UI.RouteOptimizer:Clear() end,
         "Stop following the route and remove its map line and waypoint.")
     local status = GT.Font(route, nil, "OVERLAY", "GameFontNormalSmall")
-    status:SetPoint("TOPLEFT", 2, -244)
-    Note(route, -270, "Pick one resource or all enabled. Builds a route through active timers. Auto-arrow needs TomTom.")
+    status:SetPoint("TOPLEFT", 2, -266)
+    local function RefreshRouteStatus()
+        if GT.UI.RouteOptimizer:IsActive() then
+            GT.SetTextIfChanged(status, GT.TR("Route:") .. " " .. GT.UI.RouteOptimizer:GetStatus())
+        else
+            GT.SetTextIfChanged(status, "")
+        end
+    end
+    local progressBar = CreateFrame("Frame", nil, route)
+    progressBar:SetSize(284, 6)
+    progressBar:SetPoint("TOPLEFT", 2, -280)
+    local progressTrack = progressBar:CreateTexture(nil, "BACKGROUND")
+    progressTrack:SetAllPoints()
+    progressTrack:SetTexture("Interface\\Buttons\\WHITE8X8")
+    progressTrack:SetVertexColor(0.18, 0.18, 0.18, 1)
+    local progressFill = progressBar:CreateTexture(nil, "ARTWORK")
+    progressFill:SetSize(48, 6)
+    progressFill:SetTexture("Interface\\Buttons\\WHITE8X8")
+    progressFill:SetVertexColor(1, 0.72, 0.12, 1)
+    progressBar:Hide()
+    Note(route, -292, "Select multiple resources or all enabled. Auto line uses known spots; otherwise routes through active timers. Auto-arrow needs TomTom.")
 
     --------------------------------------------------------------- Markers
     Check(markers, -4,  "Show spawn pins on map and minimap", function() return cfg().showSpawns end,
@@ -395,17 +471,42 @@ GT.panelBuilders.Nav = function(panel, content)
     ------------------------------------------------------------- show/update
     panel:SetScript("OnShow", function() ShowSub(active) end)
     local t = 0
+    local progressX, progressDirection = 0, 1
+    local wasCalculating = false
     panel:SetScript("OnUpdate", function(_, elapsed)
         t = t + elapsed
+        local calculating = active == "route" and GT.RouteLine and GT.RouteLine.IsCalculating
+            and GT.RouteLine.IsCalculating()
+        if calculating then
+            wasCalculating = true
+            progressBar:Show()
+            progressX = progressX + elapsed * 180 * progressDirection
+            if progressX >= 284 - 48 then progressX, progressDirection = 284 - 48, -1
+            elseif progressX <= 0 then progressX, progressDirection = 0, 1 end
+            progressFill:ClearAllPoints()
+            progressFill:SetPoint("LEFT", progressBar, "LEFT", progressX, 0)
+            GT.SetTextIfChanged(status, GT.TR("Building route line..."))
+        else
+            progressBar:Hide()
+            if wasCalculating and active == "route" then
+                RefreshRouteStatus()
+            end
+            wasCalculating = false
+        end
         if t >= 1 then
             t = 0
             if active == "route" then                       -- only while the Route tab is open
-                GT.SetTextIfChanged(status, GT.TR("Route:") .. " " .. GT.UI.RouteOptimizer:GetStatus())
+                local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+                if mapID ~= lastRouteMapID
+                    or (GT.spawnDataRevision or 0) ~= lastRouteSpawnRevision then
+                    RefreshRouteItem()
+                end
+                if not calculating then RefreshRouteStatus() end
             elseif active == "skill" and (GT.spawnDataRevision or 0) ~= lastSkillDataRevision then
                 RefreshSkillPane()
             end
         end
     end)
-    GT.SetTextIfChanged(status, GT.TR("Route:") .. " " .. GT.UI.RouteOptimizer:GetStatus())
+    RefreshRouteStatus()
     ShowSub("route")
 end

@@ -17,7 +17,7 @@
 ## Notes-zhCN: 草药和矿石的刷新计时、刷新点位、采集路线，以及全屏小地图 HUD (/gt, /gt hud)。
 ## Notes-zhTW: 草藥與礦石的重生計時、刷新點位、採集路線，以及全螢幕小地圖 HUD (/gt, /gt hud)。
 ## Author: miRidinsa
-## Version: 0.26.9
+## Version: 0.27.0
 ## X-License: GPL-3.0-or-later
 ## X-Website: https://github.com/ridinsa/GatherTimes
 ## SavedVariables: GatherTimesDB, GatherTimesHUNDB
@@ -36,6 +36,8 @@ Libs\HereBeDragons\HereBeDragons-Pins-2.0.lua
 
 # core (namespace, helpers, data, saved settings)
 Core\Compat.lua
+Core\CompatCheck.lua
+Core\Perf.lua
 Core\Core.lua
 Core\Modules.lua
 Media\SoundList.lua
@@ -107,6 +109,7 @@ Gathering\Groups.lua
 Gathering\Learn.lua
 Gathering\Detect.lua
 Navigation\Route.lua
+Navigation\RouteLine.lua
 Navigation\Pins.lua
 Navigation\TomTom.lua
 Gathering\Timers.lua

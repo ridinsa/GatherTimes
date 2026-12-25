@@ -71,6 +71,7 @@ loadAddonFile(root .. "Gathering\\Skills.lua")
 loadAddonFile(root .. "Gathering\\Groups.lua")
 loadAddonFile(root .. "Gathering\\Learn.lua")
 loadAddonFile(root .. "Navigation\\Route.lua")
+loadAddonFile(root .. "Navigation\\RouteLine.lua")
 loadAddonFile(root .. "Gathering\\Timers.lua")
 loadAddonFile(root .. "Gathering\\Detect.lua")
 loadAddonFile(root .. "Gathering\\Loot.lua")
@@ -722,6 +723,205 @@ test("route confirmed-only option excludes low-confidence timer spots", function
     GT.cprint, GT.UI.ClearTomTom, GT.routeTarget = oldPrint, oldClearTomTom, oldTarget
     for _, sid in ipairs(ids) do GT.spawnBySid[sid] = oldSpawns[sid] end
     assertTrue(ok, tostring(err))
+end)
+
+test("route line loop visits every stop once, merges close spots and does not cross itself", function()
+    local points = {}
+    for _, p in ipairs({ { 0, 0 }, { 500, 500 }, { 500, 0 }, { 0, 500 }, { 5, 5 } }) do
+        points[#points + 1] = { x = p[1] / 1000, y = p[2] / 1000, wx = p[1], wy = p[2] }
+    end
+    local loop = GT.RouteLine.BuildLoop(points)
+    assertTrue(#loop == 4, "the two spots 7 yd apart are one stop")
+    local total = 0
+    for i = 1, #loop do
+        local a, b = loop[i], loop[i % #loop + 1]
+        total = total + math.sqrt((a.wx - b.wx) ^ 2 + (a.wy - b.wy) ^ 2)
+    end
+    assertTrue(total < 2010, "loop should follow the square, got " .. total)
+end)
+
+test("route line work can yield in bounded chunks", function()
+    local points = {}
+    for i = 1, 600 do
+        points[i] = { x = i / 600, y = 0.5, wx = i * 40, wy = 0 }
+    end
+    local work, resumes, result = 0, 0, nil
+    local co = coroutine.create(function()
+        return GT.RouteLine.BuildLoop(points, function()
+            work = work + 1
+            if work == 25 then work = 0; coroutine.yield() end
+        end)
+    end)
+    repeat
+        local ok, value = coroutine.resume(co)
+        assertTrue(ok, tostring(value))
+        if coroutine.status(co) == "dead" then result = value end
+        resumes = resumes + 1
+    until coroutine.status(co) == "dead"
+    assertTrue(resumes > 2 and result and #result > 1, "long route work should yield and then finish")
+end)
+
+test("route line combines known spots from multiple selected resources", function()
+    local cfg = GT.cfg()
+    local first, second = GT.order[1], GT.order[2]
+    local oldRouteItem, oldDraw, oldAuto = cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoLine
+    local oldHBD, oldSpawnsOnMap = GT.HBD, GT.SpawnsOnMap
+    local oldGatherMate, oldFindSpawn, oldGetTime = GT.GatherMateSpots, GT.FindSpawn, GetTime
+    local oldRequested, oldHidden = GT.RouteLine.autoRequested, GT.RouteLine.hidden
+    local ok, err = pcall(function()
+        cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoLine = { [first] = true, [second] = true }, true, true
+        GT.HBD = {
+            GetWorldCoordinatesFromZone = function(_, x, y)
+                return x * 1000, y * 1000, 1
+            end,
+        }
+        GT.SpawnsOnMap = function(key)
+            return key == first
+                and { { x = 0.1, y = 0.1 }, { x = 0.2, y = 0.2 } }
+                or { { x = 0.7, y = 0.7 }, { x = 0.8, y = 0.8 } }
+        end
+        GT.GatherMateSpots = function() return {} end
+        GT.FindSpawn = function() return nil end
+        GetTime = function() return 100 end
+
+        assertTrue(GT.RouteLine.Keys()[1] == first and GT.RouteLine.Keys()[2] == second)
+        assertTrue(GT.RouteLine.Key() == nil, "multiple resources do not resolve to one resource")
+        GT.RouteLine.Hide()
+        GT.RouteLine.Report()
+        assertTrue(not GT.RouteLine.PathFor(85), "selecting resources alone should not build a route line")
+        assertTrue(not GT.RouteLine.IsCalculating(), "selecting resources alone should not start route calculation")
+        GT.RouteLine.Show()
+        local path = GT.RouteLine.PathFor(85)
+        assertTrue(path and path.spots == 4 and path.closed, "the loop should include both resources' known spots")
+    end)
+    cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoLine = oldRouteItem, oldDraw, oldAuto
+    GT.HBD, GT.SpawnsOnMap = oldHBD, oldSpawnsOnMap
+    GT.GatherMateSpots, GT.FindSpawn, GetTime = oldGatherMate, oldFindSpawn, oldGetTime
+    GT.RouteLine.autoRequested, GT.RouteLine.hidden = oldRequested, oldHidden
+    assertTrue(ok, tostring(err))
+end)
+
+test("route resource choices include only nodes present on the current map", function()
+    local first, second = GT.order[1], GT.order[2]
+    local oldSpawnsOnMap, oldGatherMate = GT.SpawnsOnMap, GT.GatherMateSpots
+    local ok, err = pcall(function()
+        GT.SpawnsOnMap = function(key)
+            return key == first and { { x = 0.1, y = 0.1 } } or {}
+        end
+        GT.GatherMateSpots = function(key)
+            return key == second and { { x = 0.2, y = 0.2 } } or {}
+        end
+        local keys = GT.RouteLine.KeysOnMap(85)
+        assertTrue(#keys == 2 and keys[1] == first and keys[2] == second,
+            "the menu should include GatherTimes and GatherMate2 resources on this map")
+        assertTrue(#GT.RouteLine.KeysOnMap(nil) == 0, "no zone should produce no specific resource choices")
+    end)
+    GT.SpawnsOnMap, GT.GatherMateSpots = oldSpawnsOnMap, oldGatherMate
+    assertTrue(ok, tostring(err))
+end)
+
+test("route resource checkboxes can toggle an individual selection off", function()
+    local cfg, key = GT.cfg(), GT.order[1]
+    local oldSelection = cfg.routeItem
+    cfg.routeItem = { [key] = true }
+    local ok, err = pcall(function()
+        assertTrue(GT.ToggleRouteResourceSelection(key), "the resource key should be accepted")
+        assertTrue(cfg.routeItem[key] ~= true, "clicking a selected resource should remove it")
+        GT.ToggleRouteResourceSelection(key)
+        assertTrue(cfg.routeItem[key] == true, "clicking it again should select it")
+    end)
+    cfg.routeItem = oldSelection
+    assertTrue(ok, tostring(err))
+end)
+
+test("large route lines build incrementally without blocking the caller", function()
+    local cfg = GT.cfg()
+    local first, second = GT.order[3], GT.order[4]
+    local oldRouteItem, oldDraw, oldAuto = cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoLine
+    local oldHBD, oldSpawnsOnMap = GT.HBD, GT.SpawnsOnMap
+    local oldGatherMate, oldFindSpawn, oldGetTime = GT.GatherMateSpots, GT.FindSpawn, GetTime
+    local oldRequested, oldHidden = GT.RouteLine.autoRequested, GT.RouteLine.hidden
+    local oldCreateFrame, oldMap, oldPrint = CreateFrame, C_Map, GT.cprint
+    local ok, err = pcall(function()
+        local function spots(offset)
+            local out = {}
+            for i = 1, 300 do out[i] = { x = offset + i / 1000, y = 0.5 } end
+            return out
+        end
+        local byKey = { [first] = spots(0), [second] = spots(0.5) }
+        cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoLine = { [first] = true, [second] = true }, true, true
+        GT.HBD = {
+            GetWorldCoordinatesFromZone = function(_, x, y)
+                return x * 1000, y * 1000, 1
+            end,
+        }
+        GT.SpawnsOnMap = function(key) return byKey[key] or {} end
+        GT.GatherMateSpots = function() return {} end
+        GT.FindSpawn = function() return nil end
+        GetTime = function() return 30000 end
+        CreateFrame = function() end
+        C_Map = { GetBestMapForUnit = function() return 85 end }
+        local messages = {}
+        GT.cprint = function(message) messages[#messages + 1] = message end
+
+        GT.RouteLine.Show()
+        GT.RouteLine.Report()
+        assertTrue(GT.RouteLine.IsCalculating(), "the progress indicator should be active during route calculation")
+        assertTrue(#messages == 0, "route reporting should wait for the background calculation")
+        local path
+        for _ = 1, 100 do
+            path = GT.RouteLine.PathFor(85)
+            if path then break end
+        end
+        assertTrue(path and path.spots == 600, "the route should include every selected resource spot")
+        assertTrue(not GT.RouteLine.IsCalculating(), "the progress indicator should stop when the route is ready")
+        assertTrue(#messages == 1 and messages[1]:find("600 known spots", 1, true),
+            "the deferred route report should complete")
+    end)
+    cfg.routeItem, cfg.routeDrawMap, cfg.routeAutoLine = oldRouteItem, oldDraw, oldAuto
+    GT.HBD, GT.SpawnsOnMap = oldHBD, oldSpawnsOnMap
+    GT.GatherMateSpots, GT.FindSpawn, GetTime = oldGatherMate, oldFindSpawn, oldGetTime
+    CreateFrame, C_Map, GT.cprint = oldCreateFrame, oldMap, oldPrint
+    GT.RouteLine.autoRequested, GT.RouteLine.hidden = oldRequested, oldHidden
+    assertTrue(ok, tostring(err))
+end)
+
+test("route line reads GatherMate2 nodes of the picked resource, with or without an import", function()
+    local oldHerb, oldData, oldMine = GatherMate2HerbDB, GatherMateData2HerbDB, GatherMate2MineDB
+    local oldTime, now = GetTime, 5000
+    local ok, err = pcall(function()
+        GetTime = function() return now end
+        -- coord = x * 10000 * 1000000 + y * 10000 * 100 (424 = Gromsblood, 402 = Silverleaf)
+        GatherMate2HerbDB = { [1448] = { [1000200000] = 424, [5000600000] = 424, [3000300000] = 402 } }
+        GatherMateData2HerbDB = { [1449] = { [2000200000] = 424 } }
+        local spots = GT.GatherMateSpots("gromsblood", 1448)
+        assertTrue(#spots == 2, "only the Gromsblood nodes of this map")
+        assertTrue(spots[1].x == 0.1 and spots[1].y == 0.2, "coordinates decoded")
+        GatherMate2HerbDB[1448] = { [9000800000] = 424 }
+        now = 5005
+        assertTrue(#GT.GatherMateSpots("gromsblood", 1448) == 2, "cached spots should remain valid for the cache window")
+        now = 5011
+        local refreshed = GT.GatherMateSpots("gromsblood", 1448)
+        assertTrue(#refreshed == 1 and refreshed[1].x == 0.9 and refreshed[1].y == 0.8,
+            "expired spot data should be refreshed")
+        assertTrue(#GT.GatherMateSpots("gromsblood", 1449) == 1, "GatherMate2_Data fills an empty zone")
+        GatherMate2HerbDB[1451] = { [1000200000] = 424 }
+        GatherMateData2HerbDB[1451] = { [1000200000] = 424, [7000700000] = 424 }
+        assertTrue(#GT.GatherMateSpots("gromsblood", 1451) == 2, "own nodes must not hide the data nodes")
+        assertTrue(#GT.GatherMateSpots("gromsblood", 1450) == 0)
+        assertTrue(#GT.GatherMateSpots("swiftthistle", 1448) == 0, "no GatherMate2 node id")
+    end)
+    GatherMate2HerbDB, GatherMateData2HerbDB, GatherMate2MineDB, GetTime = oldHerb, oldData, oldMine, oldTime
+    assertTrue(ok, tostring(err))
+end)
+
+test("route line segments are clipped to the minimap", function()
+    local x1, y1, x2, y2 = GT.RouteLine.Clip(-100, 0, 100, 0, 50)
+    assertTrue(x1 == -50 and x2 == 50 and y1 == 0 and y2 == 0)
+    assertTrue(GT.RouteLine.Clip(-100, 60, 100, 60, 50) == nil)
+    assertTrue(GT.RouteLine.Clip(40, 45, 45, 45, 50) == nil)
+    assertTrue(GT.RouteLine.Clip(40, 45, 45, 45, 50, true) == 40)
+    assertTrue(GT.RouteLine.Clip(-100, 60, 100, 60, 50, true) == nil)
 end)
 
 test("soft-interact coordinates refine spawn positions and invalidate cached groups", function()
@@ -1391,7 +1591,7 @@ test("auction scan button and full scan work with the modern auction house API",
     local oldTimer, oldPrint, oldReport = C_Timer, GT.cprint, GT.ReportError
     local oldScanPrice, oldScanSearch, oldAddScanPrice = GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice
     local ok, err = pcall(function()
-        local frames, replicated, ready, reject = {}, false, false, false
+        local frames, replicated, ready, reject, cleared = {}, false, false, false, 0
         CreateFrame = function(_, _, parent)
             local frame = { scripts = {}, parent = parent }
             function frame:Hide() self.shown = false end
@@ -1436,6 +1636,7 @@ test("auction scan button and full scan work with the modern auction house API",
         QueryAuctionItems, GetNumAuctionItems, GetAuctionItemInfo, GetAuctionItemLink = nil, nil, nil, nil
         C_AuctionHouse = {
             IsThrottledMessageSystemReady = function() return ready end,
+            ClearBrowseResults = function() cleared = cleared + 1 end,
             ReplicateItems = function()
                 if reject then return false end
                 replicated = true
@@ -1488,6 +1689,8 @@ test("auction scan button and full scan work with the modern auction house API",
         local scan = GatherTimesDB.ahPrices[GT.RealmName()]
         assertTrue(scan and scan.p[300] == 15000, "the cheapest replicated unit price should be saved")
         assertTrue(scan.names[300] == "Runecloth", "replicated item names should be saved")
+        eventFrame.scripts.OnEvent(eventFrame, "AUCTION_HOUSE_CLOSED")
+        assertTrue(cleared >= 1, "auction browse result caches should be cleared when the scan stops")
     end)
     CreateFrame, GameTooltip, TooltipDataProcessor, Enum = oldCreateFrame, oldTooltip, oldProcessor, oldEnum
     UIParent = oldUIParent
@@ -1774,7 +1977,7 @@ test("ready-node circles remain visible inside the HUD ring", function()
     assertTrue(ok, tostring(err))
 end)
 
-test("skill route plans only spots that can still give a skill-up", function()
+test("skill routes filter skill-ups and normal routes support multiple resources", function()
     local herbs, ores = {}, {}
     for _, k in ipairs(GT.order) do
         local def = GT.nodes[k]
@@ -1821,10 +2024,11 @@ test("skill route plans only spots that can still give a skill-up", function()
         guidance = GT.RouteOptimizerGuidance()
         assertTrue(guidance and guidance.total == 2, "mining skill route should keep the two orange ore spots only")
 
-        -- the Route tab's normal plan is unchanged: every enabled spot counts
+        -- a normal route can combine selected resources and omit other resources
+        cfg.routeItem = { [hGreen] = true, [oOrange] = true }
         GT.UI.RouteOptimizer:Plan()
         guidance = GT.RouteOptimizerGuidance()
-        assertTrue(guidance and guidance.total == 5, "a plain route should still include every eligible spot")
+        assertTrue(guidance and guidance.total == 4, "a multi-resource route should include only its selected items")
         GT.UI.RouteOptimizer:Clear()
     end)
     for _, field in ipairs(fields) do cfg[field] = oldCfg[field] end

@@ -1,12 +1,15 @@
 # GTMouse
 
+## 0.27.0
+- Version sync.
+
 ## 0.26.9
 - Fixed mount activation after login or reload.
 
 ## 0.26.8
 - Hardened sensitivity settings.
 
-## 0.27.0
+## 0.26.7
 - Added pause/resume, bindings and presets.
 - Organized settings into two tabs.
 

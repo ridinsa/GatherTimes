@@ -1,5 +1,8 @@
 # GTBag
 
+## 0.27.0
+- Version sync.
+
 ## 0.26.9
 - Bag slot icons and clearer backgrounds.
 - Added four WoW Forever backpack slots.

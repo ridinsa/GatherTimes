@@ -9,6 +9,29 @@ local DB_VERSION = 3          -- 1 = before realm tagging, 2 = timers carry thei
 local STASH_MAX_AGE = 6 * 3600   -- parked timers older than this are long expired: dropped
 
 function GT.cfg() return GatherTimesDB._cfg end
+function GT.RouteResourceSelected(key)
+    local selection = GT.cfg().routeItem
+    return selection == nil or selection == "all" or selection == key
+        or (type(selection) == "table" and selection[key] == true)
+end
+function GT.ToggleRouteResourceSelection(key)
+    if not nodes[key] then return false end
+    local selection, selected = GT.cfg().routeItem, {}
+    if type(selection) == "table" then
+        for selectedKey, value in pairs(selection) do
+            if value then selected[selectedKey] = true end
+        end
+    elseif selection == "all" or selection == nil then
+        for _, selectedKey in ipairs(GT.order) do
+            if GT.IsEnabled(selectedKey) then selected[selectedKey] = true end
+        end
+    elseif type(selection) == "string" then
+        selected[selection] = true
+    end
+    if selected[key] then selected[key] = nil else selected[key] = true end
+    GT.cfg().routeItem = selected
+    return true
+end
 
 -- Per-character options, saved in GatherTimesDB._char["Name-Realm"].  A character that never set the option gets the default.
 local function CharKey()
@@ -206,9 +229,18 @@ local function InitCfg()
     c.routeTimeWindow = GT.Clamp(c.routeTimeWindow, 60, 1800, 600)
     if c.routeLowStock == nil then c.routeLowStock = false end
     c.routeStockTarget = math.floor(GT.Clamp(c.routeStockTarget, 1, 200, 20) + 0.5)
-    if type(c.routeItem) ~= "string" or (c.routeItem ~= "all" and not nodes[c.routeItem]) then c.routeItem = "all" end
+    if type(c.routeItem) == "string" then
+        if c.routeItem ~= "all" and not nodes[c.routeItem] then c.routeItem = "all" end
+    elseif type(c.routeItem) == "table" then
+        for key, selected in pairs(c.routeItem) do
+            if not nodes[key] or selected ~= true then c.routeItem[key] = nil end
+        end
+    else
+        c.routeItem = "all"
+    end
     if c.routeAutoArrow == nil then c.routeAutoArrow = false end
     if c.routeDrawMap == nil then c.routeDrawMap = true end
+    if c.routeAutoLine == nil then c.routeAutoLine = true end
     c.readyLinger = math.max(30, math.min(1800, tonumber(c.readyLinger) or GT.READY_LINGER or 120))  -- seconds a node stays READY before it goes Idle
     for key, def in pairs(nodes) do
         local t = tonumber(c.timers[key])
