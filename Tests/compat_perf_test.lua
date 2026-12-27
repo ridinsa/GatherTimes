@@ -62,6 +62,19 @@ test("compat: a missing required API is reported by name", function()
     eq(r.eventsChecked, false)
 end)
 
+test("compat: legacy map globals do not satisfy the required C_Map namespace", function()
+    local GT = {}
+    loadModule("CompatCheck.lua", GT)
+    local CC = GT.CompatCheck
+    local env = FullEnv(CC)
+    env.C_Map = nil
+    env.GetBestMapForUnit = function() end
+    env.GetPlayerMapPosition = function() end
+    local r = CC.Scan(env, nil)
+    eq(has(r.missingRequired, "C_Map.GetBestMapForUnit"), true)
+    eq(has(r.missingRequired, "C_Map.GetPlayerMapPosition"), true)
+end)
+
 test("compat: a name with alternatives is satisfied by the older global", function()
     local GT = {}
     loadModule("CompatCheck.lua", GT)

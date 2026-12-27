@@ -91,7 +91,7 @@ GT.panelBuilders.Nav = function(panel, content)
     local route   = AddSub("route",   "Route",   1, "Plan and manage an optimized gathering route.")
     local markers = AddSub("markers", "Markers", 2, "Control spawn pins and group labels on the map and minimap.")
     local arrow   = AddSub("arrow",   "Arrow",   3, "Configure the direction arrow and TomTom waypoint options.")
-    local skill   = AddSub("skill",   "Skill",   4, "Track Herbalism or Mining skill and find known zones with eligible nodes.")
+    local skill   = AddSub("skill",   "Skill",   4, "Track Herbalism or Mining skill, find known zones, and browse the herb / ore guide.")
 
     local function Check(parent, y, text, get, set, description)
         local cb = GT:CreateCheckLabel(parent, text, get, set)
@@ -334,38 +334,45 @@ GT.panelBuilders.Nav = function(panel, content)
 
     ----------------------------------------------------------------- Skill
     local profession = "Herbalism"
-    local herbButton = GT:CreateFlatButton(skill, "Herbalism", 140, 20)
+    local herbButton = GT:CreateFlatButton(skill, "Herbalism", 93, 20)
     herbButton:SetPoint("TOPLEFT", 0, 0)
-    local miningButton = GT:CreateFlatButton(skill, "Mining", 140, 20)
-    miningButton:SetPoint("TOPRIGHT", 0, 0)
+    local miningButton = GT:CreateFlatButton(skill, "Mining", 93, 20)
+    miningButton:SetPoint("TOPLEFT", 97, 0)
+    local guideButton = GT:CreateFlatButton(skill, "Guide", 93, 20)
+    guideButton:SetPoint("TOPRIGHT", 0, 0)
+    AddTip(guideButton, "Guide", "All herbs and ores: required skill, best zones, and open a zone on the map. Click again to return.",
+        "ANCHOR_TOP")
+    local mine = CreateFrame("Frame", nil, skill)        -- everything about your own skill (hidden by the guide)
+    mine:SetAllPoints(skill)
+    local guide = GT.BuildGuideView(skill)
 
-    local skillText = GT.Font(skill, nil, "OVERLAY", "GameFontNormalSmall")
+    local skillText = GT.Font(mine, nil, "OVERLAY", "GameFontNormalSmall")
     skillText:SetPoint("TOPLEFT", 2, -28)
     skillText:SetWidth(284)
-    local progress = skill:CreateTexture(nil, "ARTWORK")
+    local progress = mine:CreateTexture(nil, "ARTWORK")
     progress:SetTexture("Interface\\Buttons\\WHITE8X8")
     progress:SetVertexColor(0.25, 0.75, 0.25, 1)
     progress:SetPoint("TOPLEFT", 2, -49)
     progress:SetSize(1, 7)
-    local etaText = GT.Font(skill, nil, "OVERLAY", "GameFontDisableSmall")
+    local etaText = GT.Font(mine, nil, "OVERLAY", "GameFontDisableSmall")
     etaText:SetPoint("TOPLEFT", 2, -61)
     etaText:SetWidth(284)
-    local zonesTitle = GT.Font(skill, nil, "OVERLAY", "GameFontNormalSmall")
+    local zonesTitle = GT.Font(mine, nil, "OVERLAY", "GameFontNormalSmall")
     zonesTitle:SetPoint("TOPLEFT", 2, -84)
     zonesTitle:SetText(GT.TR("Best known zones for skill-ups"))
-    local routeSkill = GT:CreateFlatButton(skill, "Route skill-ups", 112, 20)
-    routeSkill:SetPoint("TOPRIGHT", skill, "TOPRIGHT", 0, -82)
+    local routeSkill = GT:CreateFlatButton(mine, "Route skill-ups", 112, 20)
+    routeSkill:SetPoint("TOPRIGHT", mine, "TOPRIGHT", 0, -82)
     routeSkill:SetScript("OnClick", function()
         GT.UI.RouteOptimizer:Plan({ skillProfession = profession })
     end)
     AddTip(routeSkill, "Route skill-ups",
         "Plan a route through the spots on this map that can still give a skill-up for the selected profession. "
         .. "Uses the Route tab's settings (ready-only, time window, range).", "ANCHOR_TOP")
-    local emptyZones = GT.Font(skill, nil, "OVERLAY", "GameFontDisableSmall")
+    local emptyZones = GT.Font(mine, nil, "OVERLAY", "GameFontDisableSmall")
     emptyZones:SetPoint("TOPLEFT", 2, -111)
     emptyZones:SetWidth(284)
 
-    local zoneList = GT:CreateScrollList(skill, 288, 168, 34,
+    local zoneList = GT:CreateScrollList(mine, 288, 168, 34,
         function(list)
             local row = CreateFrame("Button", nil, list)
             row:EnableMouse(true)
@@ -376,22 +383,7 @@ GT.panelBuilders.Nav = function(panel, content)
             row.info:SetPoint("TOPLEFT", 2, -17)
             row.info:SetWidth(270)
             row:SetScript("OnClick", function(self)
-                if not self.item then return end
-                local frame = WorldMapFrame
-                if not (frame and frame.SetMapID) then
-                    GT.cprint(GT.TR("The world map is unavailable."))
-                    return
-                end
-                local ok, err = pcall(function()
-                    if not frame:IsShown() then
-                        if ShowUIPanel then ShowUIPanel(frame) else frame:Show() end
-                    end
-                    frame:SetMapID(self.item.mapID)
-                end)
-                if not ok then
-                    if GT.ReportError then GT.ReportError("skill zone map", err) end
-                    GT.cprint(GT.TR("Could not open that zone map."))
-                end
+                if self.item then GT.OpenZoneMap(self.item.mapID, self.item.keys) end
             end)
             AddTip(row, "Open zone map", "Open the selected zone on the world map.")
             return row
@@ -407,21 +399,30 @@ GT.panelBuilders.Nav = function(panel, content)
             row.info:SetText(GT.TRF("%d spots (%d confirmed): %s", zone.spots, zone.confirmed,
                 table.concat(names, ", ")))
         end)
-    zoneList:SetPoint("TOPLEFT", skill, "TOPLEFT", 0, -108)
-    Note(skill, -285, "Rankings use saved known spots; imported or sparse data may be incomplete.")
-    Note(skill, -306, "Click a zone to open its map.")
+    zoneList:SetPoint("TOPLEFT", mine, "TOPLEFT", 0, -108)
+    Note(mine, -285, "Rankings use saved known spots; imported or sparse data may be incomplete.")
+    Note(mine, -306, "Click a zone to open its map.")
 
     local function SelectProfession(value)
         profession = value
         GT:SetButtonActive(herbButton, profession == "Herbalism")
         GT:SetButtonActive(miningButton, profession == "Mining")
+        guide.SetProfession(profession)
         if RefreshSkillPane then RefreshSkillPane() end
     end
+    guideButton:SetScript("OnClick", function()
+        local show = not guide.frame:IsShown()
+        guide.frame:SetShown(show)
+        mine:SetShown(not show)
+        GT:SetButtonActive(guideButton, show)
+        if show then guide.Refresh() else RefreshSkillPane() end
+    end)
     herbButton:SetScript("OnClick", function() SelectProfession("Herbalism") end)
     miningButton:SetScript("OnClick", function() SelectProfession("Mining") end)
     local lastSkillDataRevision = GT.spawnDataRevision or 0
     RefreshSkillPane = function()
         lastSkillDataRevision = GT.spawnDataRevision or 0
+        if guide.frame:IsShown() then guide.Refresh() end
         local current, cap = GT.PlayerSkill(profession, true)
         if not GT.IsFiniteNumber(current) then
             skillText:SetText(GT.TRF("%s is not learned.", GT.TR(profession)))

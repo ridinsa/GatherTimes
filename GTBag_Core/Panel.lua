@@ -353,7 +353,13 @@ local function Build()
     P.search = CreateFrame("EditBox", nil, P.frame, "InputBoxTemplate")
     P.search:SetHeight(20)
     P.search:SetAutoFocus(false)
-    P.search:SetPoint("LEFT", sortIconBtn, "RIGHT", 12, 0)
+    -- Filter: category chips and saved searches in one menu; the search box follows it
+    local filterBtn = P.SmallButton(P.frame, "Filter", 44)
+    filterBtn:SetHeight(20)
+    filterBtn:SetPoint("LEFT", sortIconBtn, "RIGHT", 8, 0)
+    filterBtn:SetScript("OnClick", function(self) if P.ShowFilterMenu then P.ShowFilterMenu(self) end end)
+    P.frame.filterBtn = filterBtn
+    P.search:SetPoint("LEFT", filterBtn, "RIGHT", 6, 0)
     P.search:SetPoint("RIGHT", viewBtn, "LEFT", -6, 0)
     P.search:SetTextInsets(0, 30, 0, 0)    -- room for the All button inside the box
 
@@ -450,6 +456,12 @@ local function Build()
     P.frame.free:SetPoint("BOTTOMRIGHT", P.frame, "BOTTOMRIGHT", -P.PAD, 8)   -- same line as the money
     P.frame.freeBar = CreateFrame("Frame", nil, P.frame)
     P.frame.freeBar:SetSize(56, 5)
+    -- herb / ore / box summary: on the footer row, between the gold and the free-slot bar
+    P.frame.extra = P.frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    P.frame.extra:SetJustifyH("LEFT")
+    P.frame.extra:SetWordWrap(false)
+    P.frame.extra:SetPoint("LEFT", P.frame.money, "RIGHT", 14, 0)
+    P.frame.extra:SetPoint("RIGHT", P.frame.freeBar, "LEFT", -10, 0)
     P.frame.freeBar:SetPoint("RIGHT", P.frame.free, "LEFT", -8, 0)
     P.frame.freeBar.bg = P.frame.freeBar:CreateTexture(nil, "BACKGROUND")
     P.frame.freeBar.bg:SetAllPoints()

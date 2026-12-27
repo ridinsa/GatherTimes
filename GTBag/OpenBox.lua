@@ -20,6 +20,9 @@ local DEFAULT_PATTERNS = { "Lockbox", "Clam", "Strongbox", "Coffer", "Chest", "C
 local DEFAULT_EXCLUDE = { "Key", "Pick" }
 local KEY_WORDS = { "Key", "Pick" }       -- what a key or lockpick is called (their name, in your bags or a saved bag)
 local PICK_LOCK_SPELL = 1804            -- the Pick Lock spell: a character that knows it can open a locked box
+-- items that are never a box, though their game data can look like one: Hearthstone (6948) is a teleport. Opening it
+-- with /gtopen add would use it, so it is never suggested either.
+local NEVER_SUGGEST_IDS = { [6948] = true }
 
 local function Print(text) print(PREFIX .. text) end
 
@@ -211,6 +214,7 @@ local function LooksLikeBox(link)
     if type(getInstant) ~= "function" then return false end
     local ok, itemID, _, _, _, _, classID, subclassID = pcall(getInstant, link)
     if not ok or not itemID or classID ~= 15 or subclassID ~= 0 then return false end
+    if NEVER_SUGGEST_IDS[itemID] then return false end
     local getSpell = (C_Item and C_Item.GetItemSpell) or GetItemSpell
     if type(getSpell) ~= "function" then return false end
     local okSpell, spell = pcall(getSpell, itemID)
@@ -275,7 +279,7 @@ local function OpenOne(now)
                             return "open"
                         end
                     end
-                elseif b.suggest and not suggested[info.hyperlink] and LooksLikeBox(info.hyperlink) then
+                elseif b.suggest and not suggested[info.hyperlink] and not Contains(b.exclude, name) and LooksLikeBox(info.hyperlink) then
                     suggested[info.hyperlink] = true
                     Print(name .. " may be a box. If it opens when used, add it with /gtopen add " .. name)
                 end
@@ -395,6 +399,7 @@ GTBagOpenBox = {
     ExcludeText = function() return ListText(Settings().exclude) end,
     SetExcludeText = function(text) Settings().exclude = ParseList(text); Request(0) end,
     SessionText = SessionText,
+    OpenedCount = function() return session.opened or 0 end,   -- boxes opened this session (the bag footer shows it)
     LockpickText = LockpickText,
     ResetLists = function()
         local b = Settings()

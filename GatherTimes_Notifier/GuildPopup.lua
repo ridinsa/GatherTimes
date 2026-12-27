@@ -218,9 +218,21 @@ local function PickedVoice()
     return order[1]
 end
 
+-- the game's own default voice (Settings > Sound > Text to Speech), the one the Friends Health Monitor uses: a voice
+-- the game accepts for playback. nil when the game does not give one.
+local function DefaultVoiceID()
+    if C_TTSSettings and C_TTSSettings.GetVoiceOptionID and Enum and Enum.TtsVoiceType then
+        local ok, id = pcall(C_TTSSettings.GetVoiceOptionID, Enum.TtsVoiceType.Standard)
+        if ok and type(id) == "number" then return id end
+    end
+    return nil
+end
+
+-- the voice to speak with: the one picked in Settings, else the game's default; nil when there is none at all
 function GT.GuildVoiceID()
     local v = PickedVoice()
-    return v and v.id or 0
+    if v then return v.id end
+    return DefaultVoiceID()
 end
 
 -- the text of the Settings button: "Voice off", or a short voice name: "Microsoft Zira Desktop - English (United
@@ -257,10 +269,58 @@ function GT.GuildVoiceStep(step)
     return true
 end
 
+-- WoW Forever and Retail run the newer engine: SpeakText has no destination argument there. Passing one anyway
+-- shifts the values, so the volume arrives as 0 and nothing is heard. The interface number covers a client whose
+-- project id is not recognised.
+local function ModernSpeech()
+    if GT.flavor == "forever" or GT.flavor == "retail" then return true end
+    local toc = GetBuildInfo and select(4, GetBuildInfo())
+    if type(toc) == "number" and ((toc >= 16000 and toc < 20000) or toc >= 120000) then return true end
+    return (C_TTSSettings and C_TTSSettings.GetVoiceOptionID) and true or false
+end
+
+-- one chat line per session when the game cannot speak, so a silent voice has a visible reason
+local speechReported = false
+local function SpeechProblem(reason)
+    if speechReported or not GT.cprint then return end
+    speechReported = true
+    GT.cprint(GT.TRF("Notifier voice could not speak: %s", tostring(reason)))
+end
+
 -- Speaks a line with the game's text-to-speech. Modern clients use (voice, text, rate, volume); legacy clients also
--- take a destination. C_TTSSettings identifies the modern signature even if the legacy destination enum remains.
+-- take a destination.
 -- A new line cuts off one still being spoken.
 local speakToken = 0
+local lastLine                  -- the line being spoken, so it can be tried again with another voice
+local retried = false           -- that line was already sent again with the game's default voice
+
+local function SpeakNow(voice, text)
+    local api = C_VoiceChat
+    local dest = not ModernSpeech() and Enum and Enum.VoiceTtsDestination
+    if dest and dest.LocalPlayback then
+        return pcall(api.SpeakText, voice, text, dest.LocalPlayback, 0, 100)
+    end
+    return pcall(api.SpeakText, voice, text, 0, 100)   -- speed 0 = normal, volume 100
+end
+
+-- The game refused playback (the status comes with the event). The voice picked in Settings can be one it will not
+-- play, so the line is spoken once more with the game's default voice; only a second refusal is reported.
+if CreateFrame then
+    local watcher = CreateFrame("Frame")
+    if watcher and watcher.RegisterEvent then
+        pcall(watcher.RegisterEvent, watcher, "VOICE_CHAT_TTS_PLAYBACK_FAILED")
+        watcher:SetScript("OnEvent", function(_, _, status)
+            local fallback = DefaultVoiceID()
+            if lastLine and not retried and fallback and fallback ~= GT.GuildVoiceID() then
+                retried = true
+                SpeakNow(fallback, lastLine)
+                return
+            end
+            SpeechProblem(status)
+        end)
+    end
+end
+
 local function SpeakLine(text)
     local api = C_VoiceChat
     if not (api and api.SpeakText) or type(text) ~= "string" or text == "" then return end
@@ -272,16 +332,13 @@ local function SpeakLine(text)
     C_Timer.After(0.3, function()
         if token ~= speakToken then return end
         local voice = GT.GuildVoiceID()
-        if C_TTSSettings and C_TTSSettings.GetVoiceOptionID then
-            pcall(api.SpeakText, voice, text, 0, 100)
+        if not voice then
+            SpeechProblem("no voice")
             return
         end
-        local dest = Enum and Enum.VoiceTtsDestination
-        if dest and dest.LocalPlayback then
-            pcall(api.SpeakText, voice, text, dest.LocalPlayback, 0, 100)
-        else
-            pcall(api.SpeakText, voice, text, 0, 100)             -- speed 0 = normal, volume 100
-        end
+        lastLine, retried = text, false
+        local ok, err = SpeakNow(voice, text)
+        if not ok then SpeechProblem(err) end
     end)
 end
 

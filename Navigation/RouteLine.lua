@@ -84,11 +84,12 @@ local function Merge(points, radius, tick)
 end
 
 -- Closed loop: nearest neighbour, then 2-opt until nothing crosses any more (bounded).
-function Line.OrderLoop(points, tick)
+function Line.OrderLoop(points, tick, report)
     local n = #points
     if n < 4 then return points end
     local route, used = { points[1] }, { [1] = true }
     for i = 2, n do
+        if report then report(0.35 + 0.2 * i / n) end
         local from, best, bestD = route[i - 1]
         for j = 1, n do
             if tick then tick() end
@@ -104,6 +105,7 @@ function Line.OrderLoop(points, tick)
     while improved and passes < 4 do
         improved, passes = false, passes + 1
         for i = 1, n - 2 do
+            if report then report(0.55 + 0.45 * (passes - 1 + i / n) / 4) end
             for j = i + 2, (i == 1) and n - 1 or n do
                 if tick then tick() end
                 local a, b, c, d = route[i], route[i + 1], route[j], route[j % n + 1]
@@ -122,7 +124,7 @@ function Line.OrderLoop(points, tick)
     return route
 end
 
-function Line.BuildLoop(points, tick)
+function Line.BuildLoop(points, tick, report)
     local radius = MERGE_YARDS
     local stops = Merge(points, radius, tick)
     while #stops > MAX_STOPS do
@@ -130,7 +132,7 @@ function Line.BuildLoop(points, tick)
         radius = radius * math.min(4, math.max(1.5, math.sqrt(#stops / MAX_STOPS)))
         stops = Merge(points, radius, tick)
     end
-    return Line.OrderLoop(stops, tick)
+    return Line.OrderLoop(stops, tick, report)
 end
 
 -- The part of segment (x1,y1)-(x2,y2) inside a circle (or a square) of radius r around 0,0; nil when outside.
@@ -166,7 +168,7 @@ local function World(x, y, mapID)
     if ok and wx then return wx, wy, inst end
 end
 
-local function ZonePoints(keys, mapID, tick)
+local function ZonePoints(keys, mapID, tick, report)
     local points, sum, inst = {}, 0, nil
     local function Add(x, y)
         local wx, wy, i = World(x, y, mapID)
@@ -176,7 +178,8 @@ local function ZonePoints(keys, mapID, tick)
             sum = sum + x * 7 + y * 13
         end
     end
-    for _, key in ipairs(keys) do
+    for k, key in ipairs(keys) do
+        if report then report(0.2 * (k - 1) / #keys) end
         for _, sp in ipairs(GT.SpawnsOnMap(key, mapID)) do
             if tick then tick() end
             Add(sp.x, sp.y)
@@ -220,16 +223,18 @@ local function ZonePath(selectionID, keys, mapID)
     if c.ready or not c.worker then
         ForgetWorker(c)
         local previousSig, previousPath = c.sig, c.path
-        c.ready, c.error = false, nil
+        c.ready, c.error, c.progress = false, nil, 0
+        local function Progress(f) if f > c.progress then c.progress = math.min(1, f) end end   -- never goes back
         c.worker = coroutine.create(function()
             local work = 0
             local function Tick()
                 work = work + 1
                 if work >= 400 then work = 0; coroutine.yield() end
             end
-            local points, sig, inst = ZonePoints(keys, mapID, Tick)
+            local points, sig, inst = ZonePoints(keys, mapID, Tick, Progress)
             if sig == previousSig then return previousPath, sig end
-            local stops = #points >= 2 and Line.BuildLoop(points, Tick) or {}
+            Progress(0.2)
+            local stops = #points >= 2 and Line.BuildLoop(points, Tick, Progress) or {}
             local path = #stops >= 2 and {
                 points = stops, closed = #stops > 2, inst = inst,
                 key = #keys == 1 and keys[1] or nil, spots = #points,
@@ -256,7 +261,14 @@ local function ZonePath(selectionID, keys, mapID)
         c.reportPending = nil
         if Line.Report then Line.Report() end
     end
-    return c.ready and c.path or nil, not c.ready, c.error
+    return c.path or nil, not c.ready, c.error        -- while re-checking, the previous line stays
+end
+
+-- 0..1 while the first line for this map is being calculated, else nil
+function Line.Progress(mapID)
+    local c = mapID and cache[mapID]
+    if c and c.worker and not c.path then return c.progress or 0 end
+    return nil
 end
 
 local function PlannedPath(mapID)
@@ -309,10 +321,29 @@ function Line.Key()
     return keys and #keys == 1 and keys[1] or nil
 end
 
--- The path for one map, or nil.  A planned route wins over the automatic zone loop.
+-- The loop asked for with "open map" (guide / Skill tab): these resources, in that zone only.
+-- Returns the number of known spots there; a line needs at least 2.
+function Line.ShowZone(keys, mapID)
+    local count = 0
+    for _, key in ipairs(keys) do
+        count = count + #GT.SpawnsOnMap(key, mapID)
+        if GT.GatherMateSpots then
+            for _, p in ipairs(GT.GatherMateSpots(key, mapID)) do
+                if not GT.FindSpawn(key, mapID, p.x, p.y) then count = count + 1 end
+            end
+        end
+    end
+    Line.zone = count >= 2 and { mapID = mapID, keys = keys, id = "zone:" .. table.concat(keys, "\1") } or nil
+    return count
+end
+
+-- The path for one map, or nil.  On its own map the "open map" loop wins; then a planned route, then the
+-- automatic zone loop.
 function Line.PathFor(mapID)
     local c = GT.cfg()
     if not (mapID and c.routeDrawMap) then return nil end
+    local zone = Line.zone
+    if zone and zone.mapID == mapID then return ZonePath(zone.id, zone.keys, mapID) or nil end
     local planned = PlannedPath(mapID)
     if planned then return planned end
     local keys = Line.Keys()
@@ -324,10 +355,12 @@ end
 
 -- Build route explicitly requests the automatic known-spots loop.
 function Line.Show()
+    Line.zone = nil
     Line.hidden = nil
     Line.autoRequested = true
 end
 function Line.Hide()
+    Line.zone = nil
     Line.autoRequested = false
     local keys = Line.Keys()
     Line.hidden = keys and table.concat(keys, "\1") or nil
@@ -439,12 +472,42 @@ local function DrawMinimap()
     if mini then Finish(mini) end
 end
 
+-- progress bar at the top of the world map while the line is being calculated
+local BAR_W = 220
+local bar
+local function ShowProgress(map, fraction)
+    if not fraction then
+        if bar then bar:Hide() end
+        return
+    end
+    if not bar then
+        local parent = map.ScrollContainer or map          -- not the canvas: the bar must not zoom with the map
+        bar = CreateFrame("Frame", nil, parent)
+        bar:SetSize(BAR_W, 18)
+        bar:SetPoint("TOP", parent, "TOP", 0, -12)
+        bar:SetFrameStrata("TOOLTIP")
+        local back = bar:CreateTexture(nil, "BACKGROUND")
+        back:SetAllPoints()
+        back:SetColorTexture(0, 0, 0, 0.8)
+        bar.fill = bar:CreateTexture(nil, "ARTWORK")
+        bar.fill:SetPoint("TOPLEFT", 2, -2)
+        bar.fill:SetHeight(14)
+        bar.fill:SetColorTexture(0.85, 0.65, 0.1, 0.9)
+        bar.text = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        bar.text:SetPoint("CENTER")
+    end
+    bar.fill:SetWidth(math.max(1, (BAR_W - 4) * fraction))
+    bar.text:SetText(GT.TRF("Drawing route line... %d%%", math.floor(fraction * 100)))
+    bar:Show()
+end
+
 local function DrawWorldMap()
     local map = WorldMapFrame
     if not (map and map:IsShown() and map.GetMapID) then return end
     local canvas = map:GetCanvas()
     if world then world.used = 0 end
     local path = Line.PathFor(map:GetMapID())
+    ShowProgress(map, not path and Line.Progress(map:GetMapID()) or nil)
     local w, h = canvas:GetWidth(), canvas:GetHeight()
     if path and w > 0 and h > 0 then
         world = world or NewLayer(canvas, 2000)      -- above the map art and the explored-area overlays
@@ -468,11 +531,12 @@ driver:SetScript("OnUpdate", function(_, elapsed)
     if failed or not GT.ready then return end
     local c = GT.cfg()
     local ro = GT.UI and GT.UI.RouteOptimizer
-    local wanted = c.routeDrawMap and ((Line.autoRequested and c.routeAutoLine)
+    local wanted = c.routeDrawMap and (Line.zone or (Line.autoRequested and c.routeAutoLine)
         or (ro and ro.IsActive and ro:IsActive()))
     if not wanted then
         if mini and mini.used > 0 then mini.used = 0; Finish(mini) end
         if world and world.used > 0 then world.used = 0; Finish(world) end
+        if bar then bar:Hide() end
         sinceMini, sinceWorld = 0, 0
         return
     end
@@ -482,7 +546,10 @@ driver:SetScript("OnUpdate", function(_, elapsed)
         sinceMini = 0
         ok, err = pcall(DrawMinimap)
     end
-    if ok and sinceWorld >= 0.2 then
+    -- while a line is being calculated for the open map, work on it every frame instead of 5 times a second
+    local map = WorldMapFrame
+    local busy = map and map:IsShown() and map.GetMapID and Line.Progress(map:GetMapID())
+    if ok and (busy or sinceWorld >= 0.2) then
         sinceWorld = 0
         ok, err = pcall(DrawWorldMap)
     end

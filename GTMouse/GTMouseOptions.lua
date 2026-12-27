@@ -372,22 +372,27 @@ AddSlider("gtmoveArrowOpacity", "Arrow opacity", -80, 10, 100, 5,
 AddCheckbox("gtmoveArrowHideStationary", "Fade while stationary", -104)
 AddSlider("gtmoveArrowStationaryDelay", "Fade delay", -126, 0, 10, 0.5,
     function(value) return value .. " s" end)
+AddCheckbox("gtmoveTargetArrow", "Arrow points to the nearest ready node", -148)
 ------------------------------------------------------------------------------------------------------------------
 -- cursor aids (WoW cannot move the real cursor)
 ------------------------------------------------------------------------------------------------------------------
 
-AddSection("Cursor", -160)
-AddCheckbox("gtmoveCursorTrail", "Cursor trail after looking", -182)
-AddColorSwatch("gtmoveTrailColor", 232, -180)
-AddSlider("gtmoveTrailOpacity", "Trail opacity", -206, 10, 100, 5,
+AddSection("Cursor", -184)
+AddCheckbox("gtmoveCursorTrail", "Cursor trail after looking", -206)
+AddColorSwatch("gtmoveTrailColor", 232, -204)
+AddSlider("gtmoveTrailOpacity", "Trail opacity", -230, 10, 100, 5,
     function(value) return value .. "%" end)
-AddCheckbox("gtmoveCursorSpot", "Show cursor spot while looking", -230)
-AddLabel("Spot colour", MARGIN, -254, nil, 20)
-HoverArea(MARGIN, -256, 96, 16, "gtmoveSpotColor")
-AddColorSwatch("gtmoveSpotColor", 112, -254)
-AddSlider("gtmoveSpotOpacity", "Spot opacity", -280, 10, 100, 5,
+AddCheckbox("gtmoveCursorSpot", "Show cursor spot while looking", -254)
+AddLabel("Spot colour", MARGIN, -278, nil, 20)
+HoverArea(MARGIN, -280, 96, 16, "gtmoveSpotColor")
+AddColorSwatch("gtmoveSpotColor", 112, -278)
+AddSlider("gtmoveSpotOpacity", "Spot opacity", -304, 10, 100, 5,
     function(value) return value .. "%" end)
-AddCheckbox("gtmoveCharMarker", "Character marker without a HUD", -304)
+AddCheckbox("gtmoveCharMarker", "Character marker without a HUD", -328)
+
+AddSection("Idle", -354)
+AddSlider("gtmoveIdleMinutes", "Turn off after", -376, 0, 30, 1,
+    function(value) return value == 0 and "Off" or (value .. " min") end)
 
 -- size dropdown on the same line as the spot checkbox: a button that opens a short list
 do
@@ -395,7 +400,7 @@ do
     local function Current()
         return math.max(1, math.min(4, tonumber(mouse.GetSetting("gtmoveCursorSpotSize")) or 3))
     end
-    local drop = AddButton("", 232, -228, 84, 20, nil)
+    local drop = AddButton("", 232, -252, 84, 20, nil)
     drop.text:SetFontObject("GameFontHighlightSmall")
     Tip(drop, "gtmoveCursorSpotSize")
     -- the list is a top-level frame anchored under the button, so the controls below it cannot cover it

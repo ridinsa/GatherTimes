@@ -29,6 +29,7 @@ local XP_BTN_W = 30         -- the "XP" button right after the dropdown (GatherT
 local LEAD = 6 + DD_W + 4 + XP_BTN_W + 10   -- where the chips start: padding + dropdown + XP button + a little air
 local PAD = 6               -- left padding
 local BTN_W = 18            -- the red "x" button
+local MUTE_W = GT.ICON_FONT_ENABLED and BTN_W or 46   -- the mute button: an icon, or the words "Sound" / "Muted"
 local EDGE_W = 3            -- coloured edge on the left of a chip
 local PROG_H = 2            -- progress bar along the bottom of a chip
 local TEXT_PAD, MID_GAP = 6, 14
@@ -150,6 +151,7 @@ function GT.BuildMiniBarData()
             local tag = multiItems and GT.ItemTag(it.key)
             r.disp = tag and (tag .. " " .. r.label) or r.label        -- what the chip shows; r.label stays the group name (tooltips)
             r.count = (it.ready or 0) + (it.waiting or 0)
+            r.nReady, r.nWaiting = it.ready or 0, it.waiting or 0
             r.key, r.gi = it.key, it.gi
             r.status = status
             -- "Idle" and "Ready" stay as words.  While nodes are waiting the status is the soonest timer; if some
@@ -291,7 +293,7 @@ local function PaintBarBackground(f)
     f.gtBorderAlpha = math.min(1, a)             -- kept, so a skin repaint does not bring the solid border back
     f:SetBackdropBorderColor(br, bg, bb, math.min(1, a))
     -- the item dropdown, XP, "<" / ">" and "x" buttons follow the same opacity (their text stays solid)
-    for _, b in ipairs({ f.dropdown, f.xpBtn, f.bagsBtn, f.pagePrev, f.pageNext, f.closeBtn, f.switchBtn }) do
+    for _, b in ipairs({ f.dropdown, f.xpBtn, f.bagsBtn, f.pagePrev, f.pageNext, f.closeBtn, f.switchBtn, f.restoreBtn, f.muteBtn }) do
         if b then
             b.gtSkinAlpha = a / 0.95
             b.gtBorderAlpha = math.min(1, a)
@@ -396,12 +398,13 @@ end
 -- target alpha of the whole bar for the auto-fade options (1 = fully visible)
 local function FadeTarget(f)
     local c = GT.cfg and GT.cfg()
-    if not c or not (c.miniFadeCombat or c.miniFadeMouse) then return 1 end
+    if not c or not (c.miniFadeCombat or c.miniFadeMouse or c.miniFadeIdle) then return 1 end
     -- the mouse over the bar (or its open dropdown / bags strip) always shows it fully
-    if f:IsMouseOver() or f.bagsOpen or (f.groupsFrame and f.groupsFrame:IsShown() and f.groupsFrame:IsMouseOver()) or (f.dropdown and f.dropdown.list and f.dropdown.list:IsShown()) or (f.groupsFrame and f.groupsFrame.dropdown and f.groupsFrame.dropdown.list:IsShown()) then return 1 end
+    if f:IsMouseOver() or f.bagsOpen or (f.groupsFrame and f.groupsFrame:IsShown() and f.groupsFrame:IsMouseOver()) or (f.dropdown and f.dropdown.list and f.dropdown.list:IsShown()) or (f.groupsFrame and f.groupsFrame.dropdown and f.groupsFrame.dropdown.list:IsShown()) then f.lastChangeAt = GetTime(); return 1 end
     local faded = false
     if c.miniFadeCombat and (InCombatLockdown() or (UnitAffectingCombat and UnitAffectingCombat("player"))) then faded = true end
     if c.miniFadeMouse then faded = true end       -- (the mouse is not over it: checked above)
+    if c.miniFadeIdle and f.lastChangeAt and (GetTime() - f.lastChangeAt) >= (c.miniFadeIdleSecs or 30) then faded = true end
     if not faded then return 1 end
     return math.max(0, math.min(100, tonumber(c.miniFadeAlpha) or 30)) / 100
 end
@@ -425,8 +428,33 @@ function GT:ApplyBarFade()
     f:SetAlpha(t * (f._trans or 1))
 end
 
+-- the "^" button: opens the main window; with the main window open it hides it and brings the bar back
+function GT:ToggleMainWindow()
+    if self.main and self.main:IsShown() then
+        self:SetMinimized(true)
+    else
+        self:OpenMainFrame()
+    end
+end
+
 -- Right-click on the bar: bring the main window back (nothing else opens; the Minimize settings stay on the right-click of
 -- the "-" button in the main window's title bar).
+-- the quick mute: the ping sound and the Friend / Guild voice together (the Minimize settings keep them apart)
+function GT.IsMuted()
+    local c = GT.cfg and GT.cfg()
+    return c ~= nil and c.miniPingSound == false and c.guildSpeak == false
+end
+
+function GT:ToggleMute()
+    local c = GT.cfg()
+    local mute = not GT.IsMuted()
+    c.miniPingSound = not mute
+    c.guildSpeak = not mute
+    if mute and GT.StopPingSound then GT.StopPingSound() end
+    for _, fn in ipairs(GT.uiRefresh or {}) do pcall(fn) end
+    GT:UpdateMiniBar()
+end
+
 function GT:OpenMainFrame()
     if self.main and not self.main:IsShown() then self:SetMinimized(false) end
     if self.Tip then self.Tip:Hide() end
@@ -704,7 +732,11 @@ local function ShowMoreTip(owner)
     local base, shown, n = f.moreBase or 0, f.moreShown or 0, f.moreN or 0
     local tip = GT.Tip
     tip:SetOwner(owner, "ANCHOR_BOTTOM")
-    tip:AddLine(GT.TRF("+%d more", math.max(0, n - shown)), 1, 0.82, 0)
+    if (f.morePages or 1) > 1 then
+        tip:AddDoubleLine(GT.TRF("+%d more", math.max(0, n - shown)), GT.TRF("Page %d of %d", f.page or 1, f.morePages), 1, 0.82, 0, 1, 0.82, 0)
+    else
+        tip:AddLine(GT.TRF("+%d more", math.max(0, n - shown)), 1, 0.82, 0)
+    end
     local MAXL, listed = 30, 0
     for i = 1, n do
         if i <= base or i > base + shown then
@@ -725,9 +757,9 @@ end
 -- In Groups frame mode this frame replaces the bar and shows every group as a chip (same colours, timers and tooltips as the bar's chips).
 local POP_H, POP_GAP = 18, 3          -- compact chips in the frame (the bar's own chips are CELL_H high, GAP apart)
 -- columns picked from the number of chips: roughly square, at most 4 wide (6 for a very long list)
+-- columns for the chips: about a square block (7 chips: 3 columns), so the card stays narrow
 local function AutoCols(m)
-    local c = math.ceil(math.sqrt(m * 1.8))
-    return math.max(1, math.min(m > 40 and 6 or 4, c, m))
+    return math.max(1, math.min(6, math.ceil(math.sqrt(m)), m))
 end
 
 local function PopChip(f, i)
@@ -742,7 +774,11 @@ local function PopChip(f, i)
     end)
     pc:SetScript("OnLeave", function(s) s.hovered = false; GT.Tip:Hide() end)
     pc:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" then GT:OpenMainFrame() end
+        if button == "RightButton" then
+            GT:OpenMainFrame()
+        elseif button == "LeftButton" and GT.cfg().miniGroupsPickClose == true then
+            GT:SetBarMode("bar")          -- option: a click on a chip closes the card and goes back to the bar
+        end
     end)
     pc.bg = pc:CreateTexture(nil, "BACKGROUND")
     pc.bg:SetAllPoints()
@@ -790,6 +826,45 @@ local HEAD_H = 26                        -- header row: item dropdown, XP button
 -- XP summary card metrics: minimum width, gap between the loot names and values, the history button's minimum width,
 -- vertical gap between the card's blocks (bar / text / loot table / button)
 local SUM = { minW = 230, lootGap = 16, histW = 132, gap = 8 }
+-- the card's title: how many groups are ready, waiting and idle (a group with a node waiting counts as waiting)
+-- a caption button: plain text with no border; gold while its setting is on, grey while it is off, white on hover
+local function CaptionButton(parent, text, w, h)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    b.gtActive = false
+    b.label = GT.Font(b, nil, "OVERLAY", "GameFontNormalSmall")
+    b.label:SetPoint("CENTER")
+    b.label:SetText(GT.TR(text))
+    local function paint()
+        if b.gtActive then b.label:SetTextColor(1, 0.82, 0) else b.label:SetTextColor(0.55, 0.55, 0.55) end
+    end
+    b.paint = paint
+    paint()
+    b:SetScript("OnEnter", function() b.label:SetTextColor(1, 1, 1) end)
+    b:SetScript("OnLeave", function() paint() end)
+    return b
+end
+
+local function SetCaptionActive(b, on)
+    on = on and true or false
+    if b.gtActive == on then return end
+    b.gtActive = on
+    b.paint()
+end
+
+local function StatusCountText(n)
+    local ready, waiting, idle = 0, 0, 0
+    for i = 1, n do
+        local r = recs[i]
+        if r then
+            if (r.nWaiting or 0) > 0 then waiting = waiting + 1
+            elseif (r.nReady or 0) > 0 then ready = ready + 1
+            else idle = idle + 1 end
+        end
+    end
+    return string.format("%s  |  %s  |  %s", GT.TRF("%d ready", ready), GT.TRF("%d waiting", waiting), GT.TRF("%d idle", idle))
+end
+
 local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line, summary)
     local gf = f.groupsFrame
     if not gf then return end
@@ -805,6 +880,7 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line, summary)
     end
     local PADX, TOPH = 8, HEAD_H + 5     -- side padding; the chips start below the header band and its divider
     local xpMode = line ~= nil            -- text (the XP summary, or the "nothing here" note) instead of the chips
+    TOPH = HEAD_H + (xpMode and 5 or 22)  -- chip mode: room for the status line under the header
     local xpSummary = summary and xpMode
     local ui = GatherTimesDB and GatherTimesDB._ui
     if xpSummary and GT.MiniXP.CompactText then
@@ -830,6 +906,8 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line, summary)
         if modeChanged then PaintBarBackground(f) end        -- the XP summary frame is more see-through than the groups frame
         local rows = xpMode and 0 or math.ceil(n / cols)
         gf.title:SetText(summary and "" or string.format("(%d)", n))     -- (the XP button names the XP summary)
+        GT.SetTextIfChanged(gf.statusLine, StatusCountText(n))
+        gf.statusLine:SetShown(not xpMode)
         -- the count sits right after the dropdown (after the XP button when it is shown)
         gf.title:ClearAllPoints()
         gf.title:SetPoint("LEFT", btnOn and gf.xpBtn or gf.dropdown, "RIGHT", 6, 0)
@@ -839,6 +917,10 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line, summary)
         gf.gridW = xpMode and 0 or (PADX * 2 + cols * cellW + (cols - 1) * POP_GAP)   -- the frame is as wide as its content
         gf.chipsH = xpMode and (TOPH + 16) or (TOPH + rows * (POP_H + POP_GAP) - POP_GAP)   -- (XP summary: the height follows the text below)
         gf.colsPrev:SetShown(not xpMode); gf.colsNext:SetShown(not xpMode)     -- no chips to arrange in XP / note mode
+        gf.idleBtn:SetShown(not xpMode); gf.sortBtn:SetShown(not xpMode)       -- the quick settings: chip mode only
+        local idleOn, sortOn = GT.cfg().miniHideIdle == true, GT.cfg().miniSortUrgency == true
+        SetCaptionActive(gf.idleBtn, idleOn)
+        SetCaptionActive(gf.sortBtn, sortOn)
         gf.xpText:ClearAllPoints()
         gf.xpText:SetPoint("TOPLEFT", gf, "TOPLEFT", PADX, -(TOPH + 1))
         gf.lastH = nil
@@ -979,7 +1061,9 @@ local function UpdateGroupsFrame(f, n, cellW, statusW, auto, line, summary)
     elseif UpdateGroupsInfo then
         footH, needW = UpdateGroupsInfo(f, gf, PADX)
     end
-    local W = math.max(gf.gridW or 0, gf.headW or 0, needW + PADX * 2)
+    -- chip mode: as wide as the status line plus the Idle and Sort buttons on its right
+    local statusW = (gf.statusLine:IsShown() and math.ceil(gf.statusLine:GetStringWidth() or 0) + PADX * 2 + 8 + 64) or 0
+    local W = math.max(gf.gridW or 0, gf.headW or 0, needW + PADX * 2, statusW)
     if gf.curW ~= W then gf.curW = W; gf:SetWidth(W) end
     local H = gf.chipsH + footH + PADX
     if gf.lastH ~= H then gf.lastH = H; gf:SetHeight(H) end
@@ -1238,6 +1322,8 @@ local function SetBarHidden(f, hidden)
         f.dropdown:Show()
         f.closeBtn:Show()
         f.switchBtn:Show()
+        f.restoreBtn:Show()
+        f.muteBtn:Show()
     end
     PaintBarBackground(f)
     if GT.BarDock then GT.BarDock.Sync() end         -- the game frames make room for the strip that is left
@@ -1245,7 +1331,7 @@ end
 
 local function HidePinnedBar(f)
     f.dropdown:Hide(); f.xpBtn:Hide(); f.bagsBtn:Hide(); f.itemIcon:Hide()
-    f.gold:Hide(); f.goldHit:Hide(); f.closeBtn:Hide(); f.switchBtn:Hide()
+    f.gold:Hide(); f.goldHit:Hide(); f.closeBtn:Hide(); f.switchBtn:Hide(); f.restoreBtn:Hide(); f.muteBtn:Hide()
     f.note:Hide(); f.noteHit:Hide(); f.pagePrev:Hide(); f.pageNext:Hide(); f.xpLine:Hide()
     for _, chip in ipairs(f.chips) do chip.blink = nil; chip.hovered = nil; chip:Hide() end
     f.blinkCount = 0
@@ -1259,13 +1345,24 @@ local function Layout(f, n, total, bags, gold, iconId, idleHidden)
     local availW = UIParent:GetWidth() * UIParent:GetEffectiveScale() / f:GetEffectiveScale()
     -- Groups frame mode (switched with the "G" / "B" buttons): the bar is hidden and the frame replaces it
     local pinned = (GT.cfg().miniBarMode == "groups") and f.groupsFrame ~= nil
+    -- idle fade: remember when a group last changed status (ready, waiting, idle); timers counting down do not count
+    local sigParts = {}
+    for i = 1, n do
+        local r = recs[i]
+        sigParts[i] = r and ((r.key or "") .. "=" .. (r.status or "")) or ""
+    end
+    local sig = table.concat(sigParts, ";")
+    if sig ~= f.statusSig then f.statusSig = sig; f.lastChangeAt = GetTime() end
     SetBarHidden(f, pinned)
 
     -- while the strip is open the arrow turns to ">" (click to close); the numbers are in the strip
     if bags and f.bagsOpen then bags = ">" end
 
     -- right side, from the right edge: red "x", gold, bags, then the strip (when open)
-    local right = 3 + BTN_W + 4 + BTN_W + 4          -- the red "x" and the "G" (Groups frame) button
+    local right = 3 + BTN_W + 4 + BTN_W + 4 + BTN_W + 4 + MUTE_W + 4   -- the red "x", "G", "^" and the mute button
+    local isMuted = GT.IsMuted()
+    GT.SetIcon(f.muteBtn.label, "volume", isMuted and "Muted" or "Sound", 13)
+    f.muteBtn.label:SetTextColor(1, isMuted and 0.35 or 1, isMuted and 0.35 or 1)     -- muted: red speaker
     local goldW = gold and Measure(f.gold, GOLD .. gold .. "|r") or 0
     f.gold:SetShown(gold ~= nil)
     if gold then
@@ -1676,8 +1773,10 @@ function GT:CreateMiniBar()
     f.note:SetWordWrap(false)
     -- "<" / ">" next to "+N more": slide to the previous / next page of chips (wraps around)
     f.page = 1
-    f.pagePrev = self:CreateFlatButton(f, "<", PAGE_BTN_W, BAG_BTN_H)
-    f.pageNext = self:CreateFlatButton(f, ">", PAGE_BTN_W, BAG_BTN_H)
+    f.pagePrev = self:CreateFlatButton(f, "", PAGE_BTN_W, BAG_BTN_H)
+    GT.SetIcon(f.pagePrev.label, "chevron-left", "<", 12)
+    f.pageNext = self:CreateFlatButton(f, "", PAGE_BTN_W, BAG_BTN_H)
+    GT.SetIcon(f.pageNext.label, "chevron-right", ">", 12)
     f.pagePrev:SetScript("OnClick", function()
         f.page = (f.page or 1) - 1
         GT:UpdateMiniBar()
@@ -1725,6 +1824,9 @@ function GT:CreateMiniBar()
     gf.hint = GT.Font(gf, nil, "OVERLAY", "GameFontDisableSmall")
     gf.hint:SetPoint("LEFT", gf.title, "RIGHT", 10, 0)
     gf.hint:SetText(GT.TR("Drag to move, right-click to reset"))
+    -- the status line under the header: ready / waiting / idle counts
+    gf.statusLine = GT.Font(gf, nil, "OVERLAY", "GameFontDisableSmall")
+    gf.statusLine:SetPoint("TOPLEFT", gf, "TOPLEFT", 8, -(HEAD_H + 4))
     -- header row: the same item dropdown and XP button as on the bar (they share the pick and the XP mode with it)
     gf.dropdown = self:CreateDropdown(gf, DD_W, DD_H, { GT.TR("All checked") }, function(index, _, checked)
         GT:PickMainItem(index, checked)
@@ -1756,6 +1858,22 @@ function GT:CreateMiniBar()
     gf.switchBtn:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -(3 + BTN_W + 4), -4)
     gf.switchBtn:SetScript("OnClick", function() GT:SetBarMode("bar") end)
     ModeTip(gf.switchBtn, "Switch to the normal bar")
+
+    -- "Idle" / "Sort": the Hide idle and Sort by urgency settings, on the card so they change without the settings
+    gf.idleBtn = CaptionButton(gf, "Idle", 30, BTN_W)
+    gf.idleBtn:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -(8 + 30 + 4), -(HEAD_H + 4))   -- right end of the status line
+    gf.idleBtn:SetScript("OnClick", function()
+        GT.cfg().miniHideIdle = not (GT.cfg().miniHideIdle == true)
+        GT:UpdateMiniBar()
+    end)
+    ModeTip(gf.idleBtn, "Hide idle groups")
+    gf.sortBtn = CaptionButton(gf, "Sort", 30, BTN_W)
+    gf.sortBtn:SetPoint("TOPRIGHT", gf, "TOPRIGHT", -8, -(HEAD_H + 4))
+    gf.sortBtn:SetScript("OnClick", function()
+        GT.cfg().miniSortUrgency = not (GT.cfg().miniSortUrgency == true)
+        GT:UpdateMiniBar()
+    end)
+    ModeTip(gf.sortBtn, "Sort by urgency")
     -- "<" ">": chips per line, 3 to 10 (saved in _ui.groupsCols; until the first click the number follows the group count)
     local function StepCols(delta)
         local ui = GatherTimesDB and GatherTimesDB._ui
@@ -1890,7 +2008,8 @@ function GT:CreateMiniBar()
     PaintBarBackground(f)
 
     -- red "x" at the far right: hides the bar (UI\MiniBar.lua GT:CloseBar)
-    local closeBtn = self:CreateFlatButton(f, "x", BTN_W, BTN_W)
+    local closeBtn = self:CreateFlatButton(f, "", BTN_W, BTN_W)
+    GT.SetIcon(closeBtn.label, "x", "x", 13)
     closeBtn:SetPoint("RIGHT", f, "RIGHT", -3, 0)
     closeBtn:SetScript("OnClick", function() GT:CloseBar() end)
     f.closeBtn = closeBtn
@@ -1902,6 +2021,20 @@ function GT:CreateMiniBar()
     f.switchBtn:SetPoint("RIGHT", f, "RIGHT", -(3 + BTN_W + 4), 0)
     f.switchBtn:SetScript("OnClick", function() GT:SetBarMode("groups") end)
     ModeTip(f.switchBtn, "Switch to the Groups frame")
+
+    -- "^": brings the main window back (the same as a right-click on the bar)
+    f.restoreBtn = self:CreateFlatButton(f, "", BTN_W, BTN_W)
+    GT.SetIcon(f.restoreBtn.label, "maximize", "^", 13)
+    f.restoreBtn:SetPoint("RIGHT", f, "RIGHT", -(3 + 2 * (BTN_W + 4)), 0)
+    f.restoreBtn:SetScript("OnClick", function() GT:ToggleMainWindow() end)
+    ModeTip(f.restoreBtn, "Show or hide the main window")
+
+    -- "Sound" / "Muted": one click turns the ping sound and the Friend / Guild voice off or on together
+    f.muteBtn = self:CreateFlatButton(f, "", MUTE_W, BTN_W)
+    GT.SetIcon(f.muteBtn.label, "volume", "Sound", 13)
+    f.muteBtn:SetPoint("RIGHT", f, "RIGHT", -(3 + 2 * (BTN_W + 4) + BTN_W + 4), 0)
+    f.muteBtn:SetScript("OnClick", function() GT:ToggleMute() end)
+    ModeTip(f.muteBtn, "Mute or unmute the ping sound and the Friend / Guild voice")
 
     PaintBarBackground(f)                          -- the "<" and "x" buttons exist now: give them the bar opacity too
 

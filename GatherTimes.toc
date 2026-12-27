@@ -17,7 +17,7 @@
 ## Notes-zhCN: 草药和矿石的刷新计时、刷新点位、采集路线，以及全屏小地图 HUD (/gt, /gt hud)。
 ## Notes-zhTW: 草藥與礦石的重生計時、刷新點位、採集路線，以及全螢幕小地圖 HUD (/gt, /gt hud)。
 ## Author: miRidinsa
-## Version: 0.27.0
+## Version: 0.27.1
 ## X-License: GPL-3.0-or-later
 ## X-Website: https://github.com/ridinsa/GatherTimes
 ## SavedVariables: GatherTimesDB, GatherTimesHUNDB
@@ -73,6 +73,7 @@ Locales\GatherExtra.lua
 Locales\Nodes.lua
 
 # window / layout
+UI\Icons.lua
 UI\Style.lua
 UI\Skin.lua
 UI\Tip.lua
@@ -82,6 +83,7 @@ UI\Widgets.lua
 UI\Panels.lua
 UI\Panels\PanelTimers.lua
 UI\Panels\PanelNodes.lua
+UI\Panels\PanelGuide.lua
 UI\Panels\PanelNav.lua
 UI\Panels\PanelTiming.lua
 UI\Panels\PanelSettings.lua
@@ -98,6 +100,7 @@ UI\MainFrame.lua
 Core\Util.lua
 Core\Data.lua
 Gathering\Skills.lua
+Gathering\GuideData.lua
 Gathering\ItemInfo.lua
 Gathering\AuctionScan.lua
 Core\Config.lua

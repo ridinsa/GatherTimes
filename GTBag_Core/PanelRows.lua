@@ -283,7 +283,31 @@ function P.UpdateFooter()
         local col = r < 0.7 and "ffffffff" or (r < 0.9 and "ffffd100" or "ffff4040")
         text = total > 0 and string.format("|c%s%d / %d|r free", col, free, total) or ""   -- nothing to count yet
     end
+    -- bags only: the herbs and ore in the bags with what they are worth (the same value the tooltips use), and the
+    -- boxes opened this session (GTBag's box opener)
+    local extraText = ""
+    if tab == "bags" and src.self and not src.items then
+        local herbN, herbV, oreN, oreV = 0, 0, 0, 0
+        ns.EachSlot(src, function(info)
+            if not info then return end
+            local key = ns.Category(info)
+            if key == "herbs" or key == "ore" then
+                local n = info.count or 1
+                local v = (ns.UnitValue(info.id, info.link) or 0) * n
+                if key == "herbs" then herbN, herbV = herbN + n, herbV + v
+                else oreN, oreV = oreN + n, oreV + v end
+            end
+        end)
+        local extra = {}
+        if herbN > 0 then extra[#extra + 1] = string.format("Herbs %d (%s)", herbN, ns.MoneyDots(herbV)) end
+        if oreN > 0 then extra[#extra + 1] = string.format("Ore %d (%s)", oreN, ns.MoneyDots(oreV)) end
+        local boxes = (_G.GTBagOpenBox and GTBagOpenBox.OpenedCount and GTBagOpenBox.OpenedCount()) or 0
+        if boxes > 0 then extra[#extra + 1] = string.format("Boxes %d", boxes) end
+        extraText = table.concat(extra, "   ")
+    end
     P.frame.free:SetText(text)
+    -- the herb / ore / box summary has its own line above the footer, so it never runs into the free-slot text
+    if P.frame.extra then P.frame.extra:SetText(extraText) end
 
     -- slim fill bar left of the free-slot text (amber, then orange, then red as the bags fill up)
     local bar = P.frame.freeBar

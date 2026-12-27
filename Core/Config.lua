@@ -7,6 +7,7 @@ local spawnBySid = GT.spawnBySid
 
 local DB_VERSION = 3          -- 1 = before realm tagging, 2 = timers carry their realm, 3 = the realm tag also carries Hardcore
 local STASH_MAX_AGE = 6 * 3600   -- parked timers older than this are long expired: dropped
+local MAX_AH_PRICE_REALMS = 8   -- auction prices are a replaceable cache; bound account-wide realm history
 
 function GT.cfg() return GatherTimesDB._cfg end
 function GT.RouteResourceSelected(key)
@@ -52,6 +53,31 @@ function GT.CharSet(key, value)
     if type(GatherTimesDB._char) ~= "table" then GatherTimesDB._char = {} end
     if type(GatherTimesDB._char[k]) ~= "table" then GatherTimesDB._char[k] = {} end
     GatherTimesDB._char[k][key] = value
+end
+
+function GT.PruneAuctionPriceRealms(db)
+    local all = type(db) == "table" and db.ahPrices
+    if type(all) ~= "table" then return 0 end
+    local realms = {}
+    for realm, scan in pairs(all) do
+        local last = 0
+        if type(scan) == "table" then
+            if GT.IsFiniteNumber(scan.t) then last = math.max(last, scan.t) end
+            if GT.IsFiniteNumber(scan.lastFullScan) then last = math.max(last, scan.lastFullScan) end
+        end
+        realms[#realms + 1] = { name = realm, last = last }
+    end
+    if #realms <= MAX_AH_PRICE_REALMS then return 0 end
+    table.sort(realms, function(a, b)
+        if a.last ~= b.last then return a.last > b.last end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    local removed = 0
+    for i = MAX_AH_PRICE_REALMS + 1, #realms do
+        all[realms[i].name] = nil
+        removed = removed + 1
+    end
+    return removed
 end
 
 local function InitCfg()
@@ -174,7 +200,8 @@ local function InitCfg()
     if type(c.miniSummaryAll) ~= "boolean" then c.miniSummaryAll = true end     -- minimized bar tooltip: all items / checked items only
     if type(c.miniSortUrgency) ~= "boolean" then c.miniSortUrgency = false end     -- minimized bar: urgency within each item
     if type(c.miniBagZone) ~= "boolean" then c.miniBagZone = false end               -- bag items on the bar: only this zone's items
-    if type(c.miniHideIdle) ~= "boolean" then c.miniHideIdle = false end           -- minimized bar: only running / ready groups
+    if type(c.miniHideIdle) ~= "boolean" then c.miniHideIdle = false end
+    if type(c.miniGroupsPickClose) ~= "boolean" then c.miniGroupsPickClose = false end   -- Groups card: a left-click on a chip closes it           -- minimized bar: only running / ready groups
     -- minimized bar mode: "bar" = normal paged chips, "groups" = a separate frame with every chip
     if c.miniBarMode ~= "bar" and c.miniBarMode ~= "groups" then c.miniBarMode = (c.miniGroupsFrame == true) and "groups" or "bar" end
     c.miniGroupsFrame = nil
@@ -198,6 +225,8 @@ local function InitCfg()
     c.tipSecs = GT.Clamp(c.tipSecs, 0, 60, 1)                      -- GTTips: unit tooltip hides this many seconds after the cursor leaves the unit
     if type(c.miniFadeCombat) ~= "boolean" then c.miniFadeCombat = false end      -- minimized bar: fade while in combat
     if type(c.miniFadeMouse) ~= "boolean" then c.miniFadeMouse = false end        -- minimized bar: fade while the mouse is not over it
+    if type(c.miniFadeIdle) ~= "boolean" then c.miniFadeIdle = false end             -- minimized bar: fade when no group changes for a while
+    c.miniFadeIdleSecs = GT.Clamp(c.miniFadeIdleSecs, 10, 120, 30)                   -- ... after this many seconds
     c.miniFadeAlpha = GT.Clamp(c.miniFadeAlpha, 0, 100, 30)        -- minimized bar: opacity while faded, percent
     if type(c.miniUrgencyColors) ~= "boolean" then c.miniUrgencyColors = false end -- minimized bar: white / yellow / red progress bar
     if type(c.miniAlwaysShow) ~= "boolean" then c.miniAlwaysShow = true end        -- minimized bar: open by itself when the addon loads
@@ -658,6 +687,7 @@ function GT.SanitizeDB()
                 scan.sellers = nil
             end
         end
+        GT.PruneAuctionPriceRealms(db)
     end
     local realm = GT.RealmName()
     GT.MigrateRealm(db, realm, GetServerTime and GetServerTime() or 0)

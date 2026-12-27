@@ -65,6 +65,7 @@ Choose what you track and how.
 
 - Route: choose one enabled herb / ore or all enabled resources, then Build route plans a path through active timers. Next step moves on, Clear route removes it. Options include only-ready nodes, map drawing, auto arrow, max nodes, and time window. Prioritize low-inventory resources to favor resources below the target stock amount (bags only).
 - Markers: show spawn pins on the map and minimap, show group labels (G1, G2...), dots for other items, hide spots gathered during this session, right-click a spot for the group menu, node offset while gathering, and Refresh pins. The gathered-spot filter clears when you reset the session.
+- Skill > Guide: every herb and ore with the skill it needs and suggested zones. Click a zone to open its map. "Farm this" ticks the suggested items and opens that zone. Opening a zone also draws a route line through its known spots (Clear route removes it).
 - Arrow: TomTom integration, arrow to the nearest node, auto-switch to the next node in a route, arrow distance, Waypoint to nearest. Needs the TomTom addon.
 
 ]] .. H .. "Timing" .. E .. [[
@@ -277,7 +278,7 @@ TOPICS[#TOPICS + 1] = { "cmds", "Cmds", H .. "Slash commands" .. E .. [[
 /gthud reset - reset the current profile
 /gthud help - show command help]] }
 
-TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.27.0" .. E .. [[
+TOPICS[#TOPICS + 1] = { "credits", "Credits", H .. "GatherTimes 0.27.1" .. E .. [[
 
 Author: miRidinsa
 Website: https://github.com/ridinsa/
@@ -285,14 +286,17 @@ License: GNU GPL v3 or later (see the LICENSE file in the addon folder).
 
 ]] .. H .. "What's new" .. E .. [[
 
-- Multi-resource route loops on the world map and minimap.
-- GatherMate2 nodes work directly, no import needed.
-- HUD option to show or hide the route line.
+- Minimized bar: restore (^) and mute (speaker) buttons; icon font.
+- Groups card: narrower, status line, Idle and Sort captions.
+- Minimize settings: scrolling tabs, Look preset dropdown, sound picker speaker button.
+- GTBag: Filter menu, herb and ore value and box count in the footer.
+- GTMouse: arrow can point to the nearest ready node; idle turn-off.
 
 ]] .. H .. "Libraries" .. E .. [[
 
 - HereBeDragons-2.0 and HereBeDragons-Pins-2.0 by Nevcairiel: the positions of the pins on the minimap and the world map.
 - LibStub and CallbackHandler-1.0 (WoW Ace libraries): library loading and callbacks.
+- Tabler Icons (MIT licence): the icons on the minimized bar.
 
 ]] .. H .. "Random Name" .. E .. [[
 

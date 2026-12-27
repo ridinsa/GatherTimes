@@ -9,6 +9,8 @@ local _, GT = ...
 
 local COOLDOWN = 15 * 60          -- the server's limit for a full scan
 local CHUNK = 1500                -- auctions read per frame, so a big realm does not freeze the game
+local SLICE_BUDGET_MS = 3         -- also stop early on slow clients
+local PROFILE_CHECK_EVERY = 50
 local TIMEOUT = 45                -- seconds to wait for the server before giving up
 
 local function Now() return (GetServerTime and GetServerTime()) or time() end
@@ -205,6 +207,7 @@ local function Finish(best, names)
     local all = GatherTimesDB.ahPrices
     if type(all) ~= "table" then all = {}; GatherTimesDB.ahPrices = all end
     all[Realm()] = { t = Now(), p = best, names = names or {}, lastFullScan = lastStart }
+    GT.PruneAuctionPriceRealms(GatherTimesDB)
     local n = 0
     for _ in pairs(best) do n = n + 1 end
     runner:Hide()
@@ -252,10 +255,17 @@ local function ProcessListings(batch, first, readAuction)
     local best, names, i = {}, {}, first
     runner:SetScript("OnUpdate", function()
         local last = math.min(i + CHUNK - 1, first + batch - 1)
+        local started = debugprofilestop and debugprofilestop()
+        local nextIndex = last + 1
         for k = i, last do
             RecordAuction(best, names, readAuction(k))
+            if started and (k - i + 1) % PROFILE_CHECK_EVERY == 0
+                and debugprofilestop() - started > SLICE_BUDGET_MS then
+                nextIndex = k + 1
+                break
+            end
         end
-        i = last + 1
+        i = nextIndex
         local done = math.min(i - first, batch)
         SetStatus(GT.TRF("Reading... %d%%", math.floor(100 * done / batch)))
         if done >= batch then Finish(best, names) end

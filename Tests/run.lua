@@ -278,6 +278,25 @@ test("malformed group overrides and cache entries are removed", function()
     assertTrue(ok and groups and #groups.groups == 1)
 end)
 
+test("auction price cache keeps only the eight most recently used realms", function()
+    local oldPrices = GatherTimesDB.ahPrices
+    local cache = {}
+    for i = 1, 10 do
+        cache["Realm " .. i] = { t = i, lastFullScan = i, p = {}, names = {} }
+    end
+    cache["Realm 1"].lastFullScan = 20
+    GatherTimesDB.ahPrices = cache
+    local ok, err = pcall(GT.SanitizeDB)
+    local sanitized = GatherTimesDB.ahPrices
+    GatherTimesDB.ahPrices = oldPrices
+    assertTrue(ok, tostring(err))
+    local count = 0
+    for _ in pairs(sanitized) do count = count + 1 end
+    assertTrue(count == 8, "the cache should have a fixed realm limit")
+    assertTrue(sanitized["Realm 1"] and sanitized["Realm 10"], "the most recently scanned realms should remain")
+    assertTrue(not sanitized["Realm 2"] and not sanitized["Realm 3"], "older realm snapshots should be pruned")
+end)
+
 test("route invalidation refreshes the automatic waypoint", function()
     local updates = 0
     local oldUpdate = GT.UI.UpdateTomTom
@@ -1469,11 +1488,13 @@ test("auction scan search returns matching item names and last-scan prices", fun
     local oldProcessor, oldEnum, oldAuctionFrame, oldItemAPI = TooltipDataProcessor, Enum, AuctionFrame, C_Item
     local oldTimer, oldQuery, oldCanQuery = C_Timer, QueryAuctionItems, CanSendAuctionQuery
     local oldAuctionCount, oldAuctionInfo, oldAuctionClose = GetNumAuctionItems, GetAuctionItemInfo, AuctionFrameCloseButton
+    local oldProfiler = debugprofilestop
     local oldPrices = GatherTimesDB.ahPrices
     local oldScanPrice, oldScanSearch, oldAddScanPrice = GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice
     local oldPrint = GT.cprint
     local ok, err = pcall(function()
         local frames = {}
+        local profile, auctionReads = 0, 0
         CreateFrame = function()
             local frame = { scripts = {} }
             function frame:Hide() self.shown = false end
@@ -1517,8 +1538,11 @@ test("auction scan search returns matching item names and last-scan prices", fun
         C_Timer = nil
         CanSendAuctionQuery = function() return true, true end
         QueryAuctionItems = function() end
-        GetNumAuctionItems = function() return 2 end
+        GetNumAuctionItems = function() return 125 end
+        debugprofilestop = function() return profile end
         GetAuctionItemInfo = function(_, index)
+            profile = profile + 0.1
+            auctionReads = auctionReads + 1
             if index == 1 then
                 return "Wool Cloth", nil, 2, nil, nil, nil, nil, nil, nil, 500,
                     nil, nil, nil, nil, nil, nil, 303, true
@@ -1536,6 +1560,9 @@ test("auction scan search returns matching item names and last-scan prices", fun
                 names = { [101] = "Linen Cloth", [202] = "Heavy Linen Bandage" },
             },
         }
+        for i = 1, 10 do
+            GatherTimesDB.ahPrices["Old Realm " .. i] = { t = i, lastFullScan = i, p = {}, names = {} }
+        end
         loadAddonFile(root .. "Gathering\\AuctionScan.lua")
 
         local rows, count = GT.ScanSearch("linen", 1)
@@ -1563,9 +1590,20 @@ test("auction scan search returns matching item names and last-scan prices", fun
         eventFrame.scripts.OnEvent(eventFrame, "AUCTION_ITEM_LIST_UPDATE")
         assertTrue(frames[1].scripts.OnUpdate, "auction results should be processed")
         frames[1].scripts.OnUpdate(frames[1])
+        assertTrue(auctionReads == 50, "auction work should stop at the time budget instead of running the whole batch")
+        local slices = 0
+        while frames[1].scripts.OnUpdate and slices < 10 do
+            frames[1].scripts.OnUpdate(frames[1])
+            slices = slices + 1
+        end
+        assertTrue(frames[1].scripts.OnUpdate == nil, "the remaining results should finish across later frames")
         local scan = GatherTimesDB.ahPrices[realm]
         assertTrue(scan.names[303] == "Wool Cloth", "full scans should persist item names with prices")
         assertTrue(scan.sellers == nil, "full scans should no longer persist seller names")
+        local realmCount = 0
+        for _ in pairs(GatherTimesDB.ahPrices) do realmCount = realmCount + 1 end
+        assertTrue(realmCount == 8 and not GatherTimesDB.ahPrices["Old Realm 1"],
+            "finishing a scan should prune old realm snapshots immediately")
         rows, count = GT.ScanSearch("wool", 10)
         assertTrue(count == 1 and rows[1].price == 200,
             "search should return the cheapest listing's price")
@@ -1575,6 +1613,7 @@ test("auction scan search returns matching item names and last-scan prices", fun
     TooltipDataProcessor, Enum, AuctionFrame, C_Item = oldProcessor, oldEnum, oldAuctionFrame, oldItemAPI
     C_Timer, QueryAuctionItems, CanSendAuctionQuery = oldTimer, oldQuery, oldCanQuery
     GetNumAuctionItems, GetAuctionItemInfo, AuctionFrameCloseButton = oldAuctionCount, oldAuctionInfo, oldAuctionClose
+    debugprofilestop = oldProfiler
     GatherTimesDB.ahPrices = oldPrices
     GT.ScanPrice, GT.ScanSearch, GT.AddScanPrice = oldScanPrice, oldScanSearch, oldAddScanPrice
     GT.cprint = oldPrint

@@ -10,8 +10,7 @@ GT.CompatCheck = CompatCheck
 CompatCheck.REQUIRED_APIS = {
     { "C_Timer.After" }, { "C_Timer.NewTicker" }, { "C_Timer.NewTimer" },
     { "CreateFrame" }, { "GetTime" }, { "UnitGUID" },
-    { "C_Map.GetBestMapForUnit", "GetBestMapForUnit" },
-    { "C_Map.GetPlayerMapPosition", "GetPlayerMapPosition" },
+    { "C_Map.GetBestMapForUnit" }, { "C_Map.GetPlayerMapPosition" },
     { "C_Map.GetMapInfo", "GetMapInfo" },
     { "C_Spell.GetSpellName", "GetSpellInfo" },
     { "C_Item.GetItemInfo", "GetItemInfo" },

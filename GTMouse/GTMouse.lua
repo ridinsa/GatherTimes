@@ -15,6 +15,8 @@ local DEFAULTS = {
     gtmoveArrowOpacity   = 75,      -- percent
     gtmoveArrowHideStationary = false,
     gtmoveArrowStationaryDelay = 2, -- seconds before fading the arrow while stationary
+    gtmoveTargetArrow    = false,   -- the arrow points to the nearest READY node of GatherTimes instead of your facing
+    gtmoveIdleMinutes    = 0,       -- mouse-look ends after this many idle minutes (0 = off)
     gtmoveAutoPauseUI    = true,    -- pause mouse-look over game panels and resume when they close
     gtmoveNoteTop        = 160,     -- 40-400 px from the top of the screen
     gtmoveNoteSecs       = 3,       -- 1-10 s
@@ -661,6 +663,7 @@ local UI_PAUSE_FRAME_NAMES = {
     "MerchantFrame", "FriendsFrame", "BankFrame", "MailFrame", "AuctionHouseFrame",
     "SettingsPanel", "VideoOptionsFrame", "InterfaceOptionsFrame", "CollectionsJournal",
     "EncounterJournal", "ProfessionsFrame", "GossipFrame", "PlayerChoiceFrame",
+    "LootFrame", "TradeFrame",
 }
 
 local function AnyBlockingUIShown()
@@ -815,11 +818,46 @@ local function LayoutArrow()
     arrowFrame:SetFrameLevel(10)
 end
 
--- With a rotating minimap the arrow always points up; otherwise it has to turn with the player.
+-- Option gtmoveTargetArrow: the arrow points to the nearest READY node of GatherTimes instead of your facing.
+-- TARGET_AXIS flips the east/west sign; if the arrow turns the wrong way round in game, change it to 1.
+local TARGET_AXIS = -1
+local function Atan2(y, x)
+    if math.atan2 then return math.atan2(y, x) end
+    if x > 0 then return math.atan(y / x) end
+    if x < 0 then return math.atan(y / x) + (y >= 0 and math.pi or -math.pi) end
+    return (y >= 0) and math.pi / 2 or -math.pi / 2
+end
+
+-- the direction of the nearest ready node, in the game's facing convention; checked twice a second
+local targetCheckedAt, targetFacing = -1, nil
+local function TargetFacing()
+    if GetSetting("gtmoveTargetArrow") ~= true then return nil end
+    local now = GetTime()
+    if now - targetCheckedAt >= 0.5 then
+        targetCheckedAt = now
+        targetFacing = nil
+        local GT = _G.GatherTimesAddon
+        if GT and GT.NearestReadyVector then
+            local ok, dx, dy = pcall(GT.NearestReadyVector)
+            if ok and dx then targetFacing = Atan2(TARGET_AXIS * dx, dy) end
+        end
+    end
+    return targetFacing
+end
+
+-- With a rotating minimap the arrow always points up, so it shows the target relative to your facing; otherwise
+-- it shows the target (or your facing when no ready node is known) against north.
 local function TurnArrow()
     local rotates = GetCVar and GetCVar("rotateMinimap") == "1"
-    local facing = (not rotates) and GetPlayerFacing and GetPlayerFacing() or 0
-    arrowTexture:SetRotation(-(facing or 0))
+    local facing = GetPlayerFacing and GetPlayerFacing() or 0
+    local target = TargetFacing()
+    local angle
+    if target then
+        angle = rotates and (target - facing) or target
+    else
+        angle = rotates and 0 or facing
+    end
+    arrowTexture:SetRotation(-angle)
 end
 
 local function UpdateArrowVisibility(elapsed)
@@ -957,6 +995,7 @@ local AFTER_CHANGE = {
     gtmoveAutoPauseUI = function() if GetSetting("gtmoveAutoPauseUI") ~= true then resumeAfterUI = false end end,
     gtmoveMount = function() if MountCheck then MountCheck() end end,
     gtmoveDoubleRight = function() SyncDoubleRightWatch() end,
+    gtmoveTargetArrow = function() UpdateArrow() end,
 }
 
 local api = {
@@ -1088,6 +1127,32 @@ function api.ApplyPreset(name) return ApplyPreset(name) end
 _G.GTMouse = api
 
 ------------------------------------------------------------------------------------------------------------------
+-- Idle turn-off (option gtmoveIdleMinutes, 0 = off): while mouse-look is on, it ends after this many minutes with no
+-- movement, no turning and no change of facing. Checked twice a second; the timer starts when mouse-look starts.
+local idleWatch = CreateFrame("Frame")
+local idleElapsed, idleFacing, idleLastActive = 0, nil, nil
+idleWatch:SetScript("OnUpdate", function(_, delta)
+    idleElapsed = idleElapsed + delta
+    if idleElapsed < 0.5 then return end
+    idleElapsed = 0
+    local now = GetTime()
+    if not (ownLook and IsMouseLooking()) then
+        idleLastActive, idleFacing = nil, nil
+        return
+    end
+    local facing = GetPlayerFacing and GetPlayerFacing() or nil
+    local speed = GetUnitSpeed and GetUnitSpeed("player") or 0
+    local turned = facing and idleFacing and math.abs(facing - idleFacing) > 0.01
+    if not idleLastActive or speed > 0.1 or turned then idleLastActive = now end
+    idleFacing = facing
+    local minutes = tonumber(GetSetting("gtmoveIdleMinutes")) or 0
+    if minutes > 0 and now - idleLastActive >= minutes * 60 then
+        idleLastActive = nil
+        SetMouseLooking(false, true)
+        Note("Mouse-look turned off after " .. minutes .. " min without movement.")
+    end
+end)
+
 -- slash commands
 ------------------------------------------------------------------------------------------------------------------
 

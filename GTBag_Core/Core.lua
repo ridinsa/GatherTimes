@@ -14,7 +14,7 @@ end
 ns.defaults = { view = "category", cols = 10, scale = 1, replace = true, ilvl = true, slotsRow = false, toolbar = false, bagBar = true,
                 replaceBank = true, replaceGuild = true, sort = "priority", ignoreEmpty = false,
                 boe = true, pawn = true, boeCorner = "TOPLEFT", ilvlCorner = "BOTTOMLEFT",
-                pawnCorner = "TOPRIGHT", badgePriority = "pawn,boe,ilvl", searchMode = "filter", warnFree = 5,
+                pawnCorner = "TOPRIGHT", badgePriority = "pawn,boe,ilvl", searchMode = "filter", warnFree = 5, savedSearches = {},
                 liveActions = false, autoSort = false, mergeBags = false, scrambleNames = false, privacyAtLogin = false,
     autoSortVendor = false, autoSortBank = false, autoSortCombat = false,
                 warnAmmo = 100, autoSellJunk = false, routeBags = true, sortSkipHidden = true, theme = "fresh", fadeMoving = false, moveAlpha = 0.35,
@@ -1508,6 +1508,14 @@ local function FreeNow()
     return free, total
 end
 
+-- A suggestion for the low-bags warning: the junk items that could be sold. It only suggests; nothing is sold.
+function ns.RoomSuggestion()
+    if not ns.JunkList then return nil end
+    local ok, _, total = pcall(ns.JunkList)
+    if not ok or not total or total <= 0 then return nil end
+    return string.format("Suggestion: %d junk item%s could be sold (Junk category, or /gtbag junk).", total, total == 1 and "" or "s")
+end
+
 -- Sample after bag updates and once more after loading screens settle. Warnings repeat only after the count recovers.
 local checkQueued = false
 function ns.Sample()
@@ -1527,6 +1535,8 @@ function ns.Sample()
                         local hint = ns.RoomHint and ns.RoomHint() or ""
                         if f2 == 0 then print("|cffffd100GTBag|r: your bags are full." .. hint)
                         else print(string.format("|cffffd100GTBag|r: only %d free bag slot%s left.", f2, f2 == 1 and "" or "s") .. hint) end
+                        local suggestion = ns.RoomSuggestion and ns.RoomSuggestion()
+                        if suggestion then print("|cffffd100GTBag|r: " .. suggestion) end
                     end
                 end)
             end

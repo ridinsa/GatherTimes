@@ -200,6 +200,48 @@ function P.ShowMenu(anchor, entries, openRight)
     P.menu:Raise()
 end
 
+-- Filter menu: category chips use the search language (cat:...), so they combine with any typed search.
+local FILTER_CHIPS = {
+    { "Herbs", "cat:herbs" }, { "Ore", "cat:ore" }, { "Trade goods", "cat:trade" }, { "Quest", "cat:quest" },
+    { "Equipment", "cat:equip" }, { "Junk", "cat:junk" },
+}
+local SAVED_MAX = 10
+
+function P.SetSearch(text)
+    if P.search then P.search:SetText(text or "") end
+end
+
+function P.SaveCurrentSearch()
+    local q = P.query
+    if not q or q == "" then return end
+    local list = {}
+    for _, e in ipairs(ns.Opt("savedSearches") or {}) do
+        if e.query ~= q then list[#list + 1] = e end
+    end
+    table.insert(list, 1, { name = q, query = q })
+    while #list > SAVED_MAX do table.remove(list) end
+    ns.SetOpt("savedSearches", list)
+end
+
+function P.ShowFilterMenu(anchor)
+    local entries = { { text = "Clear search", func = function() P.SetSearch("") end } }
+    for _, chip in ipairs(FILTER_CHIPS) do
+        entries[#entries + 1] = { text = chip[1], checked = P.query == chip[2], func = function() P.SetSearch(chip[2]) end }
+    end
+    local saved = ns.Opt("savedSearches") or {}
+    if #saved > 0 then
+        entries[#entries + 1] = { text = "Saved searches", enabled = false }
+        for _, e in ipairs(saved) do
+            entries[#entries + 1] = { text = e.name, checked = P.query == e.query, func = function() P.SetSearch(e.query) end }
+        end
+        entries[#entries + 1] = { text = "Clear saved searches", func = function() ns.SetOpt("savedSearches", {}) end }
+    end
+    local cur = P.query and P.query ~= "" and P.query or nil
+    entries[#entries + 1] = { text = cur and ("Save \"" .. cur .. "\"") or "Save current search (type one first)",
+        enabled = cur ~= nil, func = function() P.SaveCurrentSearch() end }
+    P.ShowMenu(anchor, entries)
+end
+
 function P.CharMenu(anchor)
     if ns.MergeHardcoreTwins then pcall(ns.MergeHardcoreTwins) end      -- one character saved under two keys: show it once
     local entries, me, cur = {}, ns.MyKey(), ns.ViewKey()

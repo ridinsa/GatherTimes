@@ -173,6 +173,46 @@ function GT.GetDistanceXY(mapID, x, y)
     return nil
 end
 
+-- Offset in yards from the player to the nearest READY node on this map (the same nodes as the Eagle HUD's
+-- auto-zoom): dx east, dy north, and the distance. nil when no ready node is known here. GTMouse's arrow uses it.
+function GT.NearestReadyVector()
+    if not (HBD and C_Map and C_Map.GetBestMapForUnit and GT.order and GT.spawns) then return nil end
+    local mapID = C_Map.GetBestMapForUnit("player")
+    if not mapID then return nil end
+    local px, py, pInst = PlayerWorldPosition()
+    if not px then return nil end
+    local bestD, bestX, bestY
+    local function consider(x, y)
+        local ok, nx, ny, nInst = pcall(HBD.GetWorldCoordinatesFromZone, HBD, x, y, mapID)
+        if not (ok and nx) or nInst ~= pInst then return end
+        local dx, dy = nx - px, ny - py
+        local d = math.sqrt(dx * dx + dy * dy)
+        if not bestD or d < bestD then bestD, bestX, bestY = d, dx, dy end
+    end
+    local now = GetServerTime()
+    for _, key in ipairs(GT.order) do
+        if GT.IsShown(key) then
+            local spots = GT.spawns[key]
+            if spots and #spots > 0 then
+                local idx = GT.BuildTimerIndex(key) or false
+                for i = 1, #spots do
+                    local sp = spots[i]
+                    if sp.mapID == mapID and not GT.HasActiveTimerAt(key, sp, idx) then consider(sp.x, sp.y) end
+                end
+            end
+            local list, def = GatherTimesDB[key], GT.nodes[key]
+            if list and def then
+                for i = 1, #list do
+                    local n = list[i]
+                    if n.mapID == mapID and def.timer - (now - n.time) <= 0 then consider(n.x, n.y) end
+                end
+            end
+        end
+    end
+    if not bestD then return nil end
+    return bestX, bestY, bestD
+end
+
 -- Which of two spots gets a map dot first when there are more spots than dots: spots on the map you are on
 -- (own = 0, other map = 1) come first, then the nearest; an unknown distance counts as the farthest, and the
 -- list position breaks ties so the order is stable.  Pure function, so Tests\run.lua covers it.
